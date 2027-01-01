@@ -29,3 +29,15 @@ cp dist/malha.js dist/malha.css ../
 ```
 
 O `index.html` da raiz carrega `malha.js` e `malha.css`.
+
+## Cruzamento 3D (teste)
+
+`cruzamento.html` é um protótipo separado, num arquivo só: abre com dois cliques, sem servidor. Ligue as duas ruas à avenida, escolha a sinalização e solte o trânsito.
+
+```
+cd fonte
+npm run dev                # depois abra /cruzamento.html
+npm run build:cruzamento   # gera ../cruzamento.html
+```
+
+O código fica em `fonte/src/cruzamento`. `sim.ts` é a simulação e não depende do desenho; `scripts/check-cruzamento.ts` confere as regras dela.
