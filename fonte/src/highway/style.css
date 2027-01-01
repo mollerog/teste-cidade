@@ -59,7 +59,7 @@ button[aria-pressed="true"] { border-color: var(--tinta); background: var(--tint
 .carta svg { display: block; }
 #tracos { display: grid; grid-template-columns: repeat(7, auto); gap: 4px; }
 #tracos svg { width: 20px; height: 20px; }
-#encaixes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 4px; }
+#encaixes { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin-top: 4px; }
 #mesa #encaixes button { border-style: dashed; border-radius: 20px; }
 #encaixes svg { width: 18px; height: 18px; }
 #mesa #encaixes button[aria-pressed="true"] { border: 1px solid #1c7a52; background: #1c7a52; }

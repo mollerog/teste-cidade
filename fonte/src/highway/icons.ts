@@ -49,6 +49,7 @@ export const ICON = {
   demolir: line('<path d="M6 6l14 14M20 6L6 20"/>'),
   desfazer: line('<path d="M5 10h11a5 5 0 0 1 0 10h-5M9 5l-5 5 5 5"/>'),
   ligar: line('<path d="M3 17h20M13 17V5"/>', dot(13, 17)),
+  guias: line('<path d="M4 22l7-7"/><path d="M14 12l2-2M19 7l3-3"/>', dot(11, 15)),
   angulo: line('<path d="M5 21h16M5 21L17 6M14 21a10 10 0 0 0-3-7"/>'),
   grade: line('<path d="M9 4v18M17 4v18M4 9h18M4 17h18" stroke-width="1.8"/>'),
   emendar: line('<path d="M4 20L10 9l6 9 6-12"/>'),

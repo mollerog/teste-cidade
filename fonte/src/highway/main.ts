@@ -519,7 +519,15 @@ const wreck = tool("Demolir", ICON.demolir, () => {
 const undoer = tool("Desfazer", ICON.desfazer, () => {});
 undoer.id = "desfazer";
 $("tracos").append(...Object.values(shapes), swap, wreck, undoer);
-const AIDS = { ligar: "Ligar", angulo: "Ângulo", grade: "Grade", emendar: "Emendar" } as const;
+const AIDS = { ligar: "Ligar", guias: "Guias", angulo: "Ângulo", grade: "Grade", emendar: "Emendar" } as const;
+const AID_USE: Record<keyof typeof AIDS, string> = {
+  ligar: "Ligar: o ponto gruda nas pontas e nas vias próximas, e as vias se conectam.",
+  guias: "Guias: uma linha laranja mostra quando o ponto está alinhado com outra via.",
+  angulo: "Ângulo: a reta gira de 15 em 15 graus e chega às vias em ângulo reto; a curva vira de 15 em 15 graus.",
+  grade: "Grade: longe das vias, o ponto cai de 10 em 10 metros.",
+  emendar: "Emendar: depois de construir, a próxima via já sai da ponta.",
+};
+let hint = "";
 const aids = (Object.keys(AIDS) as (keyof typeof AIDS)[]).map((k) => {
   const b = tool(AIDS[k], ICON[k], () => {
     view.aids[k] = !view.aids[k];
@@ -528,6 +536,8 @@ const aids = (Object.keys(AIDS) as (keyof typeof AIDS)[]).map((k) => {
     if (k === "angulo" && view.aids.angulo) view.aids.grade = false;
     draw();
   });
+  b.onpointerenter = (e) => { if (e.pointerType === "mouse") { hint = AID_USE[k]; draw(); } };
+  b.onpointerleave = () => { if (hint) { hint = ""; draw(); } };
   return { k, b };
 });
 $("encaixes").append(...aids.map((a) => a.b));
@@ -687,10 +697,10 @@ function leftAction(): string {
   if (tool.kind === "trocar" || tool.kind === "demolir") return view.over === "via" ? (tool.kind === "demolir" ? (view.hand?.tip ?? "") : swapText()) : "";
   if (tool.kind !== "via") return "";
   if (tool.draw === "rotatoria" && !view.from) return "Marcar o centro";
-  if (!view.from) return view.over === "ponto" ? "Começar aqui" : "";
+  if (!view.from) return view.snapped ? `Começar ${view.snapped}` : "";
   if (tool.draw === "arco" && !view.bend) return "Marcar o canto";
   const p = view.planned;
-  return p ? (p.ok ? `${p.ring ? `Raio ${p.ring.r} m. ` : ""}Construir por ${money(p.cost)}` : p.why) : "";
+  return p ? (p.ok ? `${p.ring ? `Raio ${p.ring.r} m. ` : ""}Construir por ${money(p.cost)}${view.snapped ? `, ${view.snapped}` : ""}` : p.why) : "";
 }
 
 function pointerAids() {
@@ -771,7 +781,9 @@ function draw() {
   for (const { k, b } of aids) press(b, view.aids[k]);
   for (const b of all("[data-carta-de]")) press(b, b.dataset.cartaDe === $("obra").dataset.carta);
   $<HTMLButtonElement>("desfazer").disabled = !undo.length && !view.from;
-  if (!n) $("ajuda").textContent = building && peek
+  if (!n) $("ajuda").textContent = building && hint
+    ? hint
+    : building && peek
     ? purpose(peek)
     : !building
     ? "Clique num cruzamento para mexer na preferência e no semáforo sem parar o trânsito."

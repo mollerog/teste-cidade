@@ -359,10 +359,10 @@ export class Net {
 
   // ---- Obra -------------------------------------------------------------
 
-  /** Sem `link`, só gruda quase em cima de uma ponta ou de uma via. */
+  /** Sem `link`, só pega quando o ponto cai exatamente na ponta ou na via. */
   snap(p: V, from?: Snap, link = true): Snap {
     let best: Snap = { kind: "free", p };
-    let d = link ? 9 : 3.5;
+    let d = link ? 9 : 1.5;
     for (const n of this.nodes.values()) {
       if (n.place || n.deco) continue;
       if (from?.kind === "node" && from.id === n.id) continue;
@@ -372,7 +372,7 @@ export class Net {
       }
     }
     if (best.kind === "node") return best;
-    d = link ? 8 : 2.5;
+    d = link ? 8 : 1.5;
     for (const e of this.edges.values()) {
       if (e.deco || e.level !== 0) continue;
       const path = this.path(e);
@@ -407,7 +407,50 @@ export class Net {
   }
 
   /** Direção em que uma via nova deve sair deste ponto para encaixar bem. */
-  private leave(s: Snap, toward: V, ramp?: "sai" | "entra"): V | null {
+  /**
+   * Linhas que prolongam as pontas soltas, ou saem delas em ângulo reto, e passam perto de `p`.
+   * Devolve o ponto alinhado e de onde vem cada linha; onde duas se cruzam, fica no cruzamento.
+   */
+  guide(p: V, from?: Snap): { p: V; roots: V[] } | null {
+    const near: { root: V; d: V; q: V; gap: number }[] = [];
+    for (const n of this.nodes.values()) {
+      const arms = this.armsOf(n.id);
+      if (n.place || n.deco || arms.length !== 1) continue;
+      const own = from?.kind === "node" && from.id === n.id;
+      const ahead = neg(arms[0].dir);
+      for (const d of own ? [ahead] : [ahead, right(ahead)]) {
+        const run = dot(d, { x: p.x - n.x, z: p.z - n.z });
+        if (Math.abs(run) < 10 || Math.abs(run) > 150 || (d === ahead && run < 0)) continue;
+        const q = add(n, d, run);
+        const gap = dist(p, q);
+        if (gap < 5) near.push({ root: { x: n.x, z: n.z }, d, q, gap });
+      }
+    }
+    near.sort((a, b) => a.gap - b.gap);
+    const a = near[0];
+    if (!a) return null;
+    for (const b of near.slice(1)) {
+      const k = cross(a.d, b.d);
+      if (Math.abs(k) < 0.35) continue;
+      const q = add(a.root, a.d, cross({ x: b.root.x - a.root.x, z: b.root.z - a.root.z }, b.d) / k);
+      if (dist(p, q) < 7) return { p: q, roots: [a.root, b.root] };
+    }
+    return { p: a.q, roots: [a.root] };
+  }
+
+  /** O ponto da via em que uma reta vinda de `a` chega em ângulo reto, se ele está perto de `s`. */
+  square(a: V, s: Snap & { kind: "edge" }): Snap | null {
+    const path = this.path(this.edges.get(s.id)!);
+    let best: Snap | null = null;
+    let worst = 0.03;
+    for (let at = Math.max(14, s.s - 16); at <= Math.min(path.length - 14, s.s + 16); at += 0.25) {
+      const off = Math.abs(dot(unit(a, path.at(at)), path.dir(at)));
+      if (off < worst) { worst = off; best = { kind: "edge", id: s.id, s: at, p: path.at(at) }; }
+    }
+    return best;
+  }
+
+  leave(s: Snap, toward: V, ramp?: "sai" | "entra"): V | null {
     const aim = unit(s.p, toward);
     if (s.kind === "free") return null;
     const through = s.kind === "node" && ramp ? this.armsOf(s.id).filter((a) => isHighway(a.edge.cls)) : [];
@@ -435,20 +478,24 @@ export class Net {
     return aim;
   }
 
-  plan(from: Snap, to: Snap, cls: Cls, level: Height, shape: "reta" | "curva" | V = "curva"): Plan {
+  plan(from: Snap, to: Snap, cls: Cls, level: Height, shape: "reta" | "curva" | V = "curva", even = false): Plan {
     const a = from.p;
     const b = to.p;
     const d = dist(a, b);
     const bend = typeof shape === "object" ? shape : null;
     const da = shape === "curva" ? this.leave(from, b, cls === "alca" ? "sai" : undefined) : null;
     const db = shape === "curva" ? this.leave(to, a, cls === "alca" ? "entra" : undefined) : null;
-    const k = d * 0.42;
+    // Curva por igual: chega virada o mesmo tanto que a reta entre as pontas desvia da saída.
+    const u = unit(a, b);
+    const turn = even && da && !db ? 2 * dot(u, da) : 0;
+    const round = turn > 0.2 && da ? { x: da.x - turn * u.x, z: da.z - turn * u.z } : null;
+    const k = d * (round ? 0.36 : 0.42);
     let pts: V[];
     if (bend) pts = bezier(a, lerp(a, bend, 2 / 3), lerp(b, bend, 2 / 3), b, Math.max(24, Math.round(d / 2.5)));
     else if (!da && !db) pts = bezier(a, add(a, unit(a, b), d / 3), add(b, unit(b, a), d / 3), b, 24);
     else {
       const c1 = da ? add(a, da, k) : null;
-      const c2 = db ? add(b, db, k) : null;
+      const c2 = db ?? round ? add(b, (db ?? round)!, k) : null;
       const p1 = c1 ?? add(a, unit(a, c2!), k);
       const p2 = c2 ?? add(b, unit(b, c1!), k);
       pts = bezier(a, p1, p2, b, Math.max(24, Math.round(d / 2.5)));

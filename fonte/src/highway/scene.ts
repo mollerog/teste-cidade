@@ -151,7 +151,9 @@ export class View {
   tool: Tool = { kind: "via", cls: "avenida", level: 0, draw: "curva" };
   hand: Hand | null = null;
   /** Ajudas de encaixe. */
-  aids = { ligar: true, angulo: false, grade: false, emendar: true };
+  aids = { ligar: true, guias: true, angulo: false, grade: false, emendar: true };
+  /** Em que o ponto sob o mouse encaixou, em palavras; vazio quando está solto. */
+  snapped = "";
   /** Canto do arco, escolhido antes do fim. */
   bend: V | null = null;
   /** De onde sai a via que o jogador está puxando. */
@@ -191,6 +193,7 @@ export class View {
   private quat = new Quaternion();
   private routes = new Mesh(undefined, new MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.95, side: DoubleSide, toneMapped: false }));
   private trail = new Mesh(undefined, new MeshBasicMaterial({ vertexColors: true, side: DoubleSide, toneMapped: false, depthTest: false }));
+  private rail = new Mesh(undefined, new MeshBasicMaterial({ vertexColors: true, side: DoubleSide, toneMapped: false, depthTest: false }));
   private keys = new Set<string>();
   private fly: { target: Vector3; at: Vector3 } | null = null;
   private home0: { target: Vector3; at: Vector3 } | null = null;
@@ -265,7 +268,9 @@ export class View {
     this.grid.visible = false;
     this.scene.add(this.grid);
     this.routes.frustumCulled = false;
-    this.scene.add(this.roads, this.ghost, this.spot, this.control, this.routes, this.trail, this.over3);
+    this.scene.add(this.roads, this.ghost, this.spot, this.control, this.routes, this.trail, this.rail, this.over3);
+    this.rail.visible = this.rail.frustumCulled = false;
+    this.rail.renderOrder = 2;
     this.over3.visible = this.over3.frustumCulled = false;
     this.over3.renderOrder = 2;
     this.trail.visible = this.trail.frustumCulled = false;
@@ -547,6 +552,8 @@ export class View {
   private move(e: PointerEvent) {
     const p = this.at(e);
     this.over = null;
+    this.snapped = "";
+    this.rail.visible = false;
     if (!p) return;
     const ringing = this.tool.kind === "via" && this.tool.draw === "rotatoria" && this.game.phase === "obra" && this.selected === null;
     const edits = !this.from && !ringing && (this.tool.kind === "via" || this.tool.kind === "nada" || this.game.phase !== "obra");
@@ -583,7 +590,7 @@ export class View {
     const s = this.aim(p);
     this.canvas.style.cursor = s.kind === "free" && !this.from ? "grab" : "crosshair";
     this.over = s.kind === "free" ? "chao" : "ponto";
-    this.spot.visible = s.kind !== "free";
+    this.spot.visible = !!this.snapped;
     this.spot.position.set(s.p.x, 0.6, s.p.z);
     if (this.from) this.sketch(s);
   }
@@ -593,20 +600,47 @@ export class View {
     const from = this.from ?? undefined;
     // O raio da rotatória é livre; só o centro procura um cruzamento para trocar.
     if (this.from && this.tool.kind === "via" && this.tool.draw === "rotatoria") return { kind: "free", p };
+    const draw = this.tool.kind === "via" ? this.tool.draw : "reta";
+    const origin = draw === "arco" && this.bend ? this.bend : from?.p;
     const s = this.net.snap(p, from, this.aids.ligar);
-    if (s.kind !== "free") return s;
-    let q = p;
-    if (this.aids.grade) q = { x: Math.round(p.x / GRID) * GRID, z: Math.round(p.z / GRID) * GRID };
-    else if (this.aids.angulo && from) {
-      const o = this.tool.kind === "via" && this.tool.draw === "arco" && this.bend ? this.bend : from.p;
-      const d = Math.hypot(p.x - o.x, p.z - o.z);
-      // A partir de uma via, o ângulo conta do sentido dela.
-      const t = from.kind === "edge" ? this.net.path(this.net.edges.get(from.id)!).dir(from.s) : from.kind === "node" ? (this.net.armsOf(from.id)[0]?.dir ?? { x: 1, z: 0 }) : { x: 1, z: 0 };
-      const base = Math.atan2(t.z, t.x);
-      const a = base + Math.round((Math.atan2(p.z - o.z, p.x - o.x) - base) / STEP) * STEP;
-      q = { x: o.x + Math.cos(a) * d, z: o.z + Math.sin(a) * d };
+    if (s.kind === "node") return this.hold(s, "na ponta da via");
+    if (s.kind === "edge") {
+      // Com o ângulo ligado, a reta procura a chegada em ângulo reto.
+      const flat = this.aids.angulo && origin && draw !== "curva" ? this.net.square(origin, s) : null;
+      return flat ? this.hold(flat, "em ângulo reto com a via") : this.hold(s, "na via");
     }
-    return { kind: "free", p: q };
+    const line = this.aids.guias ? this.net.guide(p, from) : null;
+    if (line) {
+      const m = new Mesher();
+      for (const root of line.roots) {
+        const path = new Path([root, line.p]);
+        for (let a = 0; a < path.length; a += 7) m.ribbon(path.cut(a, Math.min(path.length, a + 4.5)), -0.45, 0.45, 0.7, "#ffb02e");
+      }
+      this.rail.geometry.dispose();
+      this.rail.geometry = m.build();
+      this.rail.visible = true;
+      return this.hold({ kind: "free", p: line.p }, line.roots.length > 1 ? "alinhado com duas vias" : "alinhado com a via");
+    }
+    if (this.aids.grade) return this.hold({ kind: "free", p: { x: Math.round(p.x / GRID) * GRID, z: Math.round(p.z / GRID) * GRID } }, "na grade");
+    if (this.aids.angulo && from && origin) {
+      const d = Math.hypot(p.x - origin.x, p.z - origin.z);
+      // O ângulo conta do sentido em que a via sai; sem via, conta do leste.
+      const t = (origin === from.p && this.net.leave(from, p)) || { x: 1, z: 0 };
+      // Na curva, a chegada vira o dobro: meio passo aqui dá um passo inteiro lá.
+      const curve = draw === "curva" && from.kind !== "free";
+      const step = curve ? STEP / 2 : STEP;
+      const base = Math.atan2(t.z, t.x);
+      const k = Math.round((Math.atan2(p.z - origin.z, p.x - origin.x) - base) / step);
+      const a = base + k * step;
+      const turn = Math.round(Math.abs(((k * step * 180) / Math.PI + 540) % 360 - 180) * (curve ? 2 : 1));
+      return this.hold({ kind: "free", p: { x: origin.x + Math.cos(a) * d, z: origin.z + Math.sin(a) * d } }, turn ? `${curve ? "curva" : "ângulo"} de ${turn}°` : "em linha reta");
+    }
+    return s;
+  }
+
+  private hold(s: Snap, name: string) {
+    this.snapped = name;
+    return s;
   }
 
   /** Mostra ou esconde a grade da área de obra. */
@@ -619,7 +653,7 @@ export class View {
     const { cls, level, draw } = this.tool;
     // No arco, o primeiro toque depois do começo marca o canto.
     if (draw === "rotatoria") this.plan = this.net.planRing(this.from.p, Math.hypot(to.p.x - this.from.p.x, to.p.z - this.from.p.z), cls);
-    else this.plan = this.net.plan(this.from, to, cls, level, draw === "arco" ? (this.bend ?? "reta") : draw);
+    else this.plan = this.net.plan(this.from, to, cls, level, draw === "arco" ? (this.bend ?? "reta") : draw, this.aids.angulo);
     this.ghost.geometry.dispose();
     this.ghost.geometry = ghostGeometry(this.net, this.plan);
     this.ghost.visible = true;
@@ -690,7 +724,7 @@ export class View {
     this.from = null;
     this.bend = null;
     this.plan = null;
-    this.ghost.visible = this.spot.visible = false;
+    this.ghost.visible = this.spot.visible = this.rail.visible = false;
     this.onPlan(null);
   }
 
