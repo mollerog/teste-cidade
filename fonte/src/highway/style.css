@@ -96,7 +96,7 @@ button[aria-pressed="true"] { border-color: var(--tinta); background: var(--tint
 .no { position: absolute; top: 0; left: 0; min-height: 32px; padding: 3px 10px; border: 2px solid #fff; border-radius: 16px; background: #1a5fae; color: #fff; font-size: 13px; white-space: nowrap; pointer-events: auto; }
 .no:hover { background: #164f92; }
 .no::after { content: ""; position: absolute; inset: -8px; }
-.no[data-alerta="true"], .no[data-alerta="true"]:hover { background: #b3261e; }
+#nos .no[data-alerta="true"] { background: #b3261e; }
 .no[data-modo="livre"] { background: #5d665f; }
 #faixas { position: fixed; inset: 0; z-index: 1; pointer-events: none; overflow: hidden; }
 .faixa, .saida, .poste { position: absolute; top: 0; left: 0; padding: 0 6px; pointer-events: auto; color: #14201f; font-size: 13px; line-height: 1; }
@@ -162,8 +162,8 @@ button[aria-pressed="true"] { border-color: var(--tinta); background: var(--tint
   #painel { flex-wrap: wrap; gap: 2px 12px; }
   #painel h1 { width: 100%; }
   #fps { position: absolute; top: 50px; right: 0; }
-  #rotas { top: 102px; }
-  #nota { top: 148px; }
+  #rotas { top: 122px; z-index: 3; }
+  #nota { top: 166px; }
   #mesa { padding: 7px; }
   .grupo { width: 100%; gap: 5px; }
   #mesa .grupo button { flex: 1; padding: 0 2px; }

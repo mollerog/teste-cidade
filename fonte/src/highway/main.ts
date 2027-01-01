@@ -192,6 +192,7 @@ foldRoutes(innerWidth >= 1116 && !TOUCH);
 let tokens: { el: HTMLElement; place: () => { x: number; y: number }; tick?: () => void }[] = [];
 function pick(id: number | null) {
   view.cancel();
+  if (id !== null) trace((pinned = null));
   view.open(id);
   draw();
   sheet();
@@ -774,6 +775,8 @@ function draw() {
 
   routeStats();
   $("rotas").hidden = !!n;
+  // Sem isto, a etiqueta taparia o centro do cruzamento que vira rotatória.
+  $("nos").hidden = building && tool.kind === "via" && tool.draw === "rotatoria";
   $("dias").hidden = !building;
   for (const b of all("[data-dia]")) {
     const d = level.days.find((x) => x.id === b.dataset.dia)!;
