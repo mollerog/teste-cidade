@@ -1,0 +1,4 @@
+node_modules/
+fonte/node_modules/
+fonte/dist/
+.DS_Store
