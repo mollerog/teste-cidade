@@ -16,7 +16,8 @@ const cityName = (id: string) => level.places.find((p) => p.id === id)!.name;
 const money = (k: number) => (k >= 1000 ? `R$ ${(k / 1000).toFixed(2).replace(".", ",")} mi` : `R$ ${k} mil`);
 
 const MODE: Record<Mode, string> = { livre: "Sem placa", preferencia: "Preferência", pare: "Pare", semaforo: "Semáforo" };
-const HOW = matchMedia("(pointer: coarse)").matches ? "Use dois dedos para girar e aproximar." : "WASD move a câmera, a roda aproxima e o botão direito volta.";
+const TOUCH = matchMedia("(pointer: coarse)").matches;
+const HOW = TOUCH ? "" : "WASD move a câmera, a roda aproxima e o botão direito volta.";
 const RULE: Record<Rule, string> = { segue: "passa direto", cede: "cede a vez", para: "para sempre" };
 
 // ---- Obra salva no navegador ----
@@ -466,7 +467,9 @@ const heightsUi = ([-3, -2, -1, 0, 1, 2, 3] as Height[]).map((h) => {
   return { h, b };
 });
 for (const b of all("[data-carta-de]")) b.onclick = () => {
-  $("obra").dataset.carta = b.dataset.cartaDe;
+  // Tocar de novo na aba aberta recolhe o painel e deixa o mapa livre.
+  const open = $("obra").dataset.carta === b.dataset.cartaDe;
+  $("obra").dataset.carta = open ? "" : b.dataset.cartaDe;
   draw();
 };
 view.onSwap = (id) => {
