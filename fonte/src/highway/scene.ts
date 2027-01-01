@@ -977,8 +977,11 @@ export class View {
     this.over3.visible &&= building && this.selected === null;
     this.controls.enablePan = !(this.down?.touch && this.from) && !(this.handy && this.hand!.grabs);
     if (!building) this.spot.visible = this.ghost.visible = false;
+    // Na obra, com a aba Semáforo aberta, as luzes mostram a fase que está sendo editada.
+    const shown = building && this.selected !== null && this.sheet.tab === "sinal" ? this.net.nodes.get(this.selected) : undefined;
+    const open = shown?.mode === "semaforo" ? this.net.phasesOf(shown)[this.sheet.phase]?.open : undefined;
     for (const l of this.lamps) {
-      const on = g.light(l.node, l.key);
+      const on = open && l.node === shown ? (open.includes(l.key) ? "verde" : "vermelho") : g.light(l.node, l.key);
       for (const k of ["verde", "amarelo", "vermelho"] as const) l.mats[k].color.set(on === k ? LAMP[k] : "#3a4142");
       l.bar.color.set(LAMP[on]);
     }
