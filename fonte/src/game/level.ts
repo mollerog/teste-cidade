@@ -79,8 +79,8 @@ export const CLASS_INFO: Record<
   RoadClass,
   { label: string; rate: number; speed: number; lanes: number; width: number }
 > = {
-  street: { label: "Rua", rate: 3.2, speed: 70, lanes: 1, width: 15 },
-  avenue: { label: "Avenida", rate: 6.4, speed: 102, lanes: 2, width: 26 },
+  street: { label: "Rua", rate: 3.2, speed: 70, lanes: 1, width: 22 },
+  avenue: { label: "Avenida", rate: 6.4, speed: 102, lanes: 2, width: 34 },
 };
 
 export const HEIGHTS = [

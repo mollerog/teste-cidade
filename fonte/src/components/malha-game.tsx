@@ -82,7 +82,7 @@ export function MalhaGame() {
       const dpr = canvas.width / Math.max(1, canvas.clientWidth);
       const view = viewOf();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.fillStyle = "#5c783c";
+      ctx.fillStyle = "#6d8444";
       ctx.fillRect(0, 0, canvas.clientWidth, canvas.clientHeight);
       ctx.setTransform(dpr * view.scale, 0, 0, dpr * view.scale, dpr * view.ox, dpr * view.oy);
       paint(ctx, sim);
@@ -155,8 +155,8 @@ export function MalhaGame() {
     hud.phase === "run" ? "Pausar" : hud.phase === "pause" ? "Continuar" : "Soltar trânsito";
 
   return (
-    <main className="flex h-dvh flex-col bg-field text-ink">
-      <div className="relative min-h-0 flex-1">
+    <main className="relative h-dvh overflow-hidden bg-field text-ink">
+      <div className="absolute inset-0">
         <canvas
           ref={canvasRef}
           className="h-full w-full touch-none"
@@ -300,8 +300,8 @@ export function MalhaGame() {
         ) : null}
       </div>
 
-      <footer className="shrink-0 border-t border-line bg-paper px-3 py-3">
-        <div className="mx-auto flex max-w-5xl flex-col gap-3 lg:flex-row lg:items-end">
+      <footer className="absolute inset-x-0 bottom-3 z-10 px-3">
+        <div className="mx-auto flex max-w-5xl flex-col gap-2 rounded-2xl bg-paper/95 px-3 py-2 shadow-lg lg:flex-row lg:items-end">
           <div className="flex gap-2">
             <ToolButton active={hud.tool === "draw"} label="Reta" onClick={() => pickTool("draw")}>
               <Pencil size={16} />
@@ -328,8 +328,7 @@ export function MalhaGame() {
                       : "border-line bg-paper-2"
                   }`}
                 >
-                  <RoadSwatch cls={cls} />
-                  <span className="mt-1 block text-sm font-semibold">{info.label}</span>
+                  <span className="block text-sm font-semibold">{info.label}</span>
                   <span className="block text-xs text-muted">
                     ${info.rate}/m · {info.lanes}+{info.lanes}
                   </span>
@@ -369,11 +368,7 @@ export function MalhaGame() {
             </button>
           </div>
         </div>
-        <p className="mx-auto mt-2 max-w-5xl text-xs text-muted">
-          {LEVEL.title}. Clique num pontinho branco e depois no outro. Curva pede o meio. Botão
-          direito ou Esc cancela. Fluxo: {hud.cars} na via, {hud.arrived} chegaram.
-        </p>
-        <div className="mx-auto mt-2 flex max-w-5xl flex-wrap gap-3 text-xs text-muted">
+        <div className="mx-auto mt-2 flex max-w-5xl flex-wrap justify-center gap-3 rounded-full bg-paper/90 px-3 py-1 text-xs text-muted shadow">
           {hud.places.map((place) => (
             <span key={place.id} data-meter={place.id} data-band={place.band}>
               <i
