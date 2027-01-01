@@ -1,7 +1,8 @@
 import type { V } from "./geo";
 
-export type Cls = "rua" | "avenida" | "rodovia";
-export type Height = "solo" | "ponte" | "tunel";
+export type Cls = "rua" | "rua-unica" | "avenida" | "avenida-canteiro" | "avenida-unica" | "avenida-tripla" | "rodovia" | "alca" | "rodovia-unica" | "rodovia-tripla";
+/** 0 é o chão; 1 a 3, elevados; -1 a -3, túneis. */
+export type Height = -3 | -2 | -1 | 0 | 1 | 2 | 3;
 
 export type Place = {
   id: string;

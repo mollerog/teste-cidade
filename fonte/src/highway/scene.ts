@@ -8,7 +8,7 @@ import { MapControls } from "three/examples/jsm/controls/MapControls.js";
 import { Path, rng, type V } from "./geo";
 import { BUILD, WORLD, type Cls, type Height, type Place } from "./levels";
 import { Mesher } from "./mesher";
-import { halfOf, laneKey, LANE, LANES, laneAt, Net, STOP_GAP, type Arm, type Node, type Plan, type Snap } from "./net";
+import { halfOf, laneKey, lanesIn, LANE, laneAt, Net, STOP_GAP, type Arm, type Node, type Plan, type Snap } from "./net";
 import { shapeOf } from "./junction";
 import { ghostGeometry, poleSpot, roadGeometry, routeGeometry, Y } from "./roads";
 import { SIGN, type Car, type Traffic } from "./traffic";
@@ -118,7 +118,12 @@ const MOVE: Record<string, [number, number, number]> = {
   ArrowUp: [0, 1, 0], ArrowDown: [0, -1, 0], ArrowLeft: [-1, 0, 0], ArrowRight: [1, 0, 0],
 };
 
-export type Tool = { kind: "via"; cls: Cls; level: Height; straight: boolean } | { kind: "demolir" };
+/** Passo da grade, em metros, e do encaixe de ângulo. */
+const GRID = 10;
+const STEP = Math.PI / 12;
+
+export type Draw = "reta" | "curva" | "arco";
+export type Tool = { kind: "via"; cls: Cls; level: Height; draw: Draw } | { kind: "trocar"; cls: Cls } | { kind: "demolir" };
 
 export type Tab = "rotas" | "regras" | "sinal";
 export const ARM_TINT = ["#ff8a1f", "#3fa7ff", "#3ddc84", "#ff6fae"];
@@ -128,7 +133,11 @@ export class View {
   readonly renderer: WebGLRenderer;
   readonly camera = new PerspectiveCamera(30, 1, 10, 2400);
   readonly controls: MapControls;
-  tool: Tool = { kind: "via", cls: "avenida", level: "solo", straight: false };
+  tool: Tool = { kind: "via", cls: "avenida", level: 0, draw: "curva" };
+  /** Ajudas de encaixe. */
+  aids = { ligar: true, angulo: false, grade: false, emendar: true };
+  /** Canto do arco, escolhido antes do fim. */
+  bend: V | null = null;
   /** De onde sai a via que o jogador está puxando. */
   from: Snap | null = null;
   selected: number | null = null;
@@ -136,6 +145,7 @@ export class View {
   sheet: { tab: Tab; lane: string | null; phase: number } = { tab: "rotas", lane: null, phase: 0 };
   onBuild: (plan: Plan) => void = () => {};
   onPick: (node: number) => void = () => {};
+  onSwap: (edge: number) => void = () => {};
   onErase: (edge: number) => void = () => {};
   onPlan: (plan: Plan | null) => void = () => {};
   onNote: (text: string) => void = () => {};
@@ -145,6 +155,7 @@ export class View {
   private roads = new Mesh(undefined, this.paint);
   private ghost = new Mesh(undefined, new MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.72, side: DoubleSide }));
   private spot = new Group();
+  private grid = new Group();
   private trees: Tree[];
   private treeMesh = new Map<TreeKind, InstancedMesh>();
   private bodies = new Map<BodyKind, InstancedMesh>();
@@ -227,6 +238,12 @@ export class View {
     this.ghost.renderOrder = 2;
     this.spot.add(this.disc("#1fa37a"));
     this.routes.visible = false;
+    const mesh = new Mesher();
+    for (let x = -BUILD.x; x <= BUILD.x; x += GRID) mesh.ribbon([{ x, z: -BUILD.z }, { x, z: BUILD.z }], -0.1, 0.1, 0.12, "#fffaf0");
+    for (let z = -110; z <= 110; z += GRID) mesh.ribbon([{ x: -BUILD.x, z }, { x: BUILD.x, z }], -0.1, 0.1, 0.12, "#fffaf0");
+    this.grid.add(new Mesh(mesh.build(), new MeshBasicMaterial({ color: "#fffaf0", transparent: true, opacity: 0.45, depthWrite: false, side: DoubleSide })));
+    this.grid.visible = false;
+    this.scene.add(this.grid);
     this.routes.frustumCulled = false;
     this.scene.add(this.roads, this.ghost, this.spot, this.control, this.routes);
 
@@ -448,21 +465,46 @@ export class View {
     const p = this.at(e);
     if (!p) return;
     this.controls.enablePan = !(this.down?.touch && this.from);
-    if (this.tool.kind === "demolir") {
+    if (this.tool.kind !== "via") {
       this.canvas.style.cursor = this.net.edgeAt(p) ? "pointer" : "grab";
       return;
     }
-    const s = this.net.snap(p, this.from ?? undefined);
+    const s = this.aim(p);
     this.canvas.style.cursor = s.kind === "free" && !this.from ? "grab" : "crosshair";
     this.spot.visible = s.kind !== "free";
     this.spot.position.set(s.p.x, 0.6, s.p.z);
     if (this.from) this.sketch(s);
   }
 
+  /** Ponto da obra para onde o jogador aponta, com os encaixes ligados. */
+  private aim(p: V): Snap {
+    const from = this.from ?? undefined;
+    const s = this.net.snap(p, from, this.aids.ligar);
+    if (s.kind !== "free") return s;
+    let q = p;
+    if (this.aids.grade) q = { x: Math.round(p.x / GRID) * GRID, z: Math.round(p.z / GRID) * GRID };
+    else if (this.aids.angulo && from) {
+      const o = this.tool.kind === "via" && this.tool.draw === "arco" && this.bend ? this.bend : from.p;
+      const d = Math.hypot(p.x - o.x, p.z - o.z);
+      // A partir de uma via, o ângulo conta do sentido dela.
+      const t = from.kind === "edge" ? this.net.path(this.net.edges.get(from.id)!).dir(from.s) : from.kind === "node" ? (this.net.armsOf(from.id)[0]?.dir ?? { x: 1, z: 0 }) : { x: 1, z: 0 };
+      const base = Math.atan2(t.z, t.x);
+      const a = base + Math.round((Math.atan2(p.z - o.z, p.x - o.x) - base) / STEP) * STEP;
+      q = { x: o.x + Math.cos(a) * d, z: o.z + Math.sin(a) * d };
+    }
+    return { kind: "free", p: q };
+  }
+
+  /** Mostra ou esconde a grade da área de obra. */
+  showGrid() {
+    this.grid.visible = this.aids.grade && this.game.phase === "obra";
+  }
+
   private sketch(to: Snap) {
     if (this.tool.kind !== "via" || !this.from) return;
-    const { cls, level, straight } = this.tool;
-    this.plan = this.net.plan(this.from, to, cls, level, straight);
+    const { cls, level, draw } = this.tool;
+    // No arco, o primeiro toque depois do começo marca o canto.
+    this.plan = this.net.plan(this.from, to, cls, level, draw === "arco" ? (this.bend ?? "reta") : draw);
     this.ghost.geometry.dispose();
     this.ghost.geometry = ghostGeometry(this.net, this.plan);
     this.ghost.visible = true;
@@ -482,17 +524,29 @@ export class View {
       if (this.selected !== null) return;
     }
     if (this.game.phase !== "obra") return;
+    if (this.tool.kind === "trocar") {
+      const edge = this.net.edgeAt(p);
+      if (edge) this.onSwap(edge.id);
+      else this.onNote("Toque numa via construída por você.");
+      return;
+    }
     if (this.tool.kind === "demolir") {
       const edge = this.net.edgeAt(p);
       if (edge) this.onErase(edge.id);
       else this.onNote("Toque numa via construída por você.");
       return;
     }
-    const s = this.net.snap(p, this.from ?? undefined);
+    const s = this.aim(p);
     if (!this.from) {
       if (Math.abs(p.x) > BUILD.x || Math.abs(p.z) > BUILD.z) return this.onNote("Só dá para construir dentro da linha tracejada.");
       if (s.kind === "free" && this.net.inWater(p, 13)) return this.onNote("Comece em terra firme, longe da água.");
       this.from = s;
+      this.onPlan(null);
+      return;
+    }
+    if (this.tool.draw === "arco" && !this.bend) {
+      if (s.kind === "node" && this.from.kind === "node" && s.id === this.from.id) return;
+      this.bend = s.p;
       this.onPlan(null);
       return;
     }
@@ -502,11 +556,15 @@ export class View {
     this.cancel();
     this.onBuild(plan);
     // Ponta solta: continua a mesma via dali.
-    if (s.kind === "free") this.from = this.net.snap(s.p);
+    if (s.kind === "free" && this.aids.emendar) {
+      this.from = this.net.snap(s.p);
+      this.onPlan(null);
+    }
   }
 
   cancel() {
     this.from = null;
+    this.bend = null;
     this.plan = null;
     this.ghost.visible = this.spot.visible = false;
     this.onPlan(null);
@@ -560,7 +618,7 @@ export class View {
       if (n.mode === "livre") continue;
       const { busy } = shapeOf(this.net, n);
       for (const arm of this.net.armsOf(n.id)) {
-        const lanes = Array.from({ length: LANES[arm.edge.cls] }, (_, l) => l);
+        const lanes = Array.from({ length: lanesIn(arm) }, (_, l) => l);
         const rules = lanes.filter((l) => busy.has(laneKey(arm, l))).map((l) => this.net.ruleOf(n, arm, l)).filter((x) => x !== "segue");
         if (n.mode === "semaforo" || rules.length) this.post(n, arm, [...new Set(rules)]);
       }
@@ -577,7 +635,7 @@ export class View {
     post.position.set(p.x + t.z * base, 0, p.z - t.x * base);
     post.rotation.y = Math.atan2(t.x, t.z);
     const light = n.mode === "semaforo";
-    const lanes = Array.from({ length: LANES[arm.edge.cls] }, (_, l) => laneAt(arm.edge.cls, l));
+    const lanes = Array.from({ length: lanesIn(arm) }, (_, l) => laneAt(arm.edge.cls, l));
     // Afastamento de cada faixa medido a partir do poste.
     const over = lanes.map((l) => l - base);
     const m = new Mesher();
@@ -665,6 +723,7 @@ export class View {
       h.g.visible = building && this.tool.kind === "via";
       h.g.scale.setScalar(this.from?.kind === "node" && this.from.id === h.node ? 1.25 : pulse);
     }
+    this.showGrid();
     if (!building) this.spot.visible = this.ghost.visible = false;
     for (const l of this.lamps) {
       const on = g.light(l.node, l.key);

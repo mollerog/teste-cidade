@@ -1,9 +1,10 @@
 import "./style.css";
 import { Path } from "./geo";
+import { ICON, heightIcon, roadIcon } from "./icons";
 import { LEVELS, type Cls, type Height } from "./levels";
 import { laneNames, shapeOf } from "./junction";
-import { LANES, laneKey, MAX_PHASES, Net, type Arm, type Mode, type Rule, type State } from "./net";
-import { ARM_TINT, View, type Tab } from "./scene";
+import { lanesIn, lanesOut, laneKey, TIMES, MAX_PHASES, Net, oneWay, SPEC, type Arm, type Mode, type Rule, type State } from "./net";
+import { ARM_TINT, View, type Draw, type Tab } from "./scene";
 import { SIGN, Traffic } from "./traffic";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -165,7 +166,7 @@ function laneTokens() {
   const signal = tab === "sinal" && n.mode === "semaforo";
   const phase = net.phasesOf(n)[view.sheet.phase];
   arms.forEach((arm, i) => {
-    for (let l = 0; l < LANES[arm.edge.cls]; l++) {
+    for (let l = 0; l < Math.max(lanesIn(arm), lanesOut(arm)); l++) {
       const key = laneKey(arm, l);
       const name = names.get(key)!;
       const el = button(name, () => {
@@ -181,9 +182,10 @@ function laneTokens() {
         reshape(false);
       });
       el.className = "faixa";
+      if (l >= lanesIn(arm)) el.hidden = true;
       el.style.setProperty("--cor", ARM_TINT[i]);
       el.setAttribute("aria-label", `Faixa ${name}, chegando`);
-      press(el, signal ? phase.open.includes(key) : lane === key);
+      if (!el.hidden) press(el, signal ? phase.open.includes(key) : lane === key);
       put(el, () => view.lanePoint(n, arm, l, false), n.mode === "semaforo" && !building ? () => {
         const left = game.countdown(n, key);
         el.textContent = left === null ? name : `${name} ${left}`;
@@ -191,8 +193,8 @@ function laneTokens() {
       } : undefined);
 
       if (tab !== "rotas" || !lane || !building) continue;
-      const source = arms.find((a) => Array.from({ length: LANES[a.edge.cls] }, (_, k) => laneKey(a, k)).includes(lane));
-      if (source === arm) continue;
+      const source = arms.find((a) => Array.from({ length: lanesIn(a) }, (_, k) => laneKey(a, k)).includes(lane));
+      if (source === arm || l >= lanesOut(arm)) continue;
       const linked = net.routesAt(n).some((r) => r.key === lane && r.outKey === key);
       const exit = button(name, () => {
         net.toggleRoute(n, lane, key);
@@ -204,7 +206,7 @@ function laneTokens() {
       press(exit, linked);
       put(exit, () => view.lanePoint(n, arm, l, true));
     }
-    if (building && (signal || (tab === "regras" && n.mode !== "livre"))) poleHandle(n, arm, put);
+    if (building && lanesIn(arm) && (signal || (tab === "regras" && n.mode !== "livre"))) poleHandle(n, arm, put);
   });
 }
 
@@ -381,20 +383,89 @@ for (const b of all("[data-aba]")) b.onclick = () => {
 $("fechar").onclick = () => pick(null);
 
 // ---- Comandos ----
-function pickTool(change: { cls?: Cls; level?: Height; straight?: boolean }) {
-  const t = view.tool.kind === "via" ? view.tool : last;
-  view.tool = { ...t, ...change };
-  last = view.tool;
+type Road = Extract<View["tool"], { kind: "via" }>;
+let last = view.tool as Road;
+function pickTool(change: Partial<Road>) {
+  last = { ...last, ...change };
+  // Com a troca ligada, escolher outro tipo só muda para qual via trocar.
+  const swapping = view.tool.kind === "trocar" && change.cls && Object.keys(change).length === 1;
+  view.tool = swapping ? { kind: "trocar", cls: last.cls } : last;
+  if (change.draw) view.cancel();
   draw();
 }
-let last = view.tool as Extract<View["tool"], { kind: "via" }>;
-for (const b of all("[data-via]")) b.onclick = () => pickTool({ cls: b.dataset.via as Cls });
-for (const b of all("[data-nivel-via]")) b.onclick = () => pickTool({ level: b.dataset.nivelVia as Height });
-$("reta").onclick = () => pickTool({ straight: !last.straight });
-$("demolir").onclick = () => {
+function tool(text: string, icon: string, run: () => void) {
+  const b = button("", run);
+  b.innerHTML = icon;
+  const name = document.createElement("span");
+  name.textContent = text;
+  b.append(name);
+  return b;
+}
+const shapes: Record<Draw, HTMLButtonElement> = {
+  reta: tool("Reta", ICON.reta, () => pickTool({ draw: "reta" })),
+  curva: tool("Curva", ICON.curva, () => pickTool({ draw: "curva" })),
+  arco: tool("Arco", ICON.arco, () => pickTool({ draw: "arco" })),
+};
+const swap = tool("Trocar", ICON.trocar, () => {
+  view.cancel();
+  view.tool = view.tool.kind === "trocar" ? last : { kind: "trocar", cls: last.cls };
+  draw();
+});
+const wreck = tool("Demolir", ICON.demolir, () => {
   view.cancel();
   view.tool = view.tool.kind === "demolir" ? last : { kind: "demolir" };
   draw();
+});
+const undoer = tool("Desfazer", ICON.desfazer, () => {});
+undoer.id = "desfazer";
+$("tracos").append(...Object.values(shapes), swap, wreck, undoer);
+const AIDS = { ligar: "Ligar", angulo: "Ângulo", grade: "Grade", emendar: "Emendar" } as const;
+const aids = (Object.keys(AIDS) as (keyof typeof AIDS)[]).map((k) => {
+  const b = tool(AIDS[k], ICON[k], () => {
+    view.aids[k] = !view.aids[k];
+    // Grade e ângulo disputam o mesmo ponto; liga um por vez.
+    if (k === "grade" && view.aids.grade) view.aids.angulo = false;
+    if (k === "angulo" && view.aids.angulo) view.aids.grade = false;
+    draw();
+  });
+  return { k, b };
+});
+$("encaixes").append(...aids.map((a) => a.b));
+const roadsUi: { cls: Cls; b: HTMLButtonElement }[] = [];
+for (const group of ["Rua", "Avenida", "Rodovia"] as const) {
+  const box = document.createElement("div");
+  box.className = "familia";
+  box.setAttribute("role", "group");
+  box.setAttribute("aria-label", group);
+  const title = document.createElement("b");
+  title.textContent = group;
+  const list = document.createElement("div");
+  for (const cls of (Object.keys(SPEC) as Cls[]).filter((c) => SPEC[c].group === group)) {
+    const b = tool(SPEC[cls].name, roadIcon(cls), () => pickTool({ cls }));
+    b.title = `${money(SPEC[cls].rate * 100)} a cada 100 m`;
+    roadsUi.push({ cls, b });
+    list.append(b);
+  }
+  box.append(title, list);
+  $("vias").append(box);
+}
+const heightsUi = ([-3, -2, -1, 0, 1, 2, 3] as Height[]).map((h) => {
+  const b = tool(h ? `${TIMES[h].toFixed(1).replace(".", ",").replace(",0", "")}×` : "Chão", heightIcon(h), () => pickTool({ level: h }));
+  b.setAttribute("aria-label", h > 0 ? `Elevado, nível ${h}` : h < 0 ? `Túnel, nível ${-h}` : "No chão");
+  $("alturas").append(b);
+  return { h, b };
+});
+for (const b of all("[data-carta-de]")) b.onclick = () => {
+  $("obra").dataset.carta = b.dataset.cartaDe;
+  draw();
+};
+view.onSwap = (id) => {
+  const before = net.save();
+  const why = net.swap(id, last.cls);
+  if (why) return note(why);
+  undo.push(before);
+  changed();
+  note(oneWay(last.cls) ? "Via trocada. Toque de novo para inverter o sentido." : "Via trocada.");
 };
 $("desfazer").onclick = () => {
   if (view.from) view.cancel();
@@ -446,6 +517,10 @@ $("seguinte").onclick = () => {
   $("soltar").click();
 };
 addEventListener("keydown", (e) => {
+  if (e.code === "PageUp" || e.code === "PageDown") {
+    e.preventDefault();
+    pickTool({ level: Math.max(-3, Math.min(3, last.level + (e.code === "PageUp" ? 1 : -1))) as Height });
+  }
   if (e.key === "Escape") {
     if (view.from) view.cancel();
     else if (chosen()) pick(null);
@@ -472,17 +547,24 @@ function draw() {
   $("sinal").hidden = !n;
   $("rodape").hidden = building && !!n;
   const tool = view.tool;
-  for (const b of all("[data-via]")) press(b, tool.kind === "via" && b.dataset.via === tool.cls);
-  for (const b of all("[data-nivel-via]")) press(b, tool.kind === "via" && b.dataset.nivelVia === tool.level);
-  press($("reta"), tool.kind === "via" && tool.straight);
-  press($("demolir"), tool.kind === "demolir");
+  for (const { cls, b } of roadsUi) press(b, tool.kind !== "demolir" && cls === last.cls);
+  for (const { h, b } of heightsUi) press(b, tool.kind === "via" && h === last.level);
+  for (const k of Object.keys(shapes) as Draw[]) press(shapes[k], tool.kind === "via" && k === last.draw);
+  press(swap, tool.kind === "trocar");
+  press(wreck, tool.kind === "demolir");
+  for (const { k, b } of aids) press(b, view.aids[k]);
+  for (const b of all("[data-carta-de]")) press(b, b.dataset.cartaDe === $("obra").dataset.carta);
   $<HTMLButtonElement>("desfazer").disabled = !undo.length && !view.from;
   if (!n) $("ajuda").textContent = !building
     ? "Clique num cruzamento para mexer na preferência e no semáforo sem parar o trânsito."
     : tool.kind === "demolir"
       ? "Toque numa via construída por você para demolir."
+      : tool.kind === "trocar"
+        ? `Toque numa via sua para virar ${SPEC[tool.cls].group.toLowerCase()} (${SPEC[tool.cls].name.toLowerCase()}). Repetir na mão única inverte o sentido.`
+      : view.from && last.draw === "arco" && !view.bend
+        ? "Marque o canto do arco, depois o fim."
       : view.from
-        ? pricing || "Agora escolha onde a via termina."
+        ? pricing || (oneWay(last.cls) ? "Agora escolha o fim: os carros andam do começo para o fim." : "Agora escolha onde a via termina.")
         : `Toque num círculo laranja ou numa via para começar. ${HOW}`;
 
   $("dias").hidden = !building;

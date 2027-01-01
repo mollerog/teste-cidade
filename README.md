@@ -7,7 +7,12 @@ Abra o `index.html` da raiz com dois cliques. É um arquivo só e não precisa d
 ## Como jogar
 
 1. Cada cidade chega com uma ponta de via dentro da linha tracejada, que é a área de obra. Toque num círculo laranja e depois onde a via termina.
-2. Escolha rua, avenida ou rodovia, e solo, ponte ou túnel. Cruzar outra via no solo abre um cruzamento sozinho.
+2. Escolha no painel:
+   - **Traçado**: reta, curva ou arco. Trocar muda o tipo de uma via pronta e inverte a mão única. Encaixes: ligar, ângulo, grade e emendar trechos.
+   - **Via**: rua, avenida e rodovia, de mão dupla ou única, com até três faixas por sentido.
+   - **Altura**: chão, três níveis de elevado e três de túnel, com o custo de cada um. PageUp e PageDown mudam o nível.
+
+   Cruzar outra via no chão abre um cruzamento sozinho.
 3. Clique num cruzamento para editar:
    - **Rotas**: para quais faixas cada faixa pode ir. Se ninguém mais atravessa, o cruzamento some e a via passa direto.
    - **Preferência**: qual faixa passa direto, cede a vez ou para sempre.

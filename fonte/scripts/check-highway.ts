@@ -13,7 +13,7 @@ const check = (name: string, ok: boolean, extra: unknown = "") => {
 type Step = [number, number, number, number, Cls, Height?];
 const plan = (net: Net, [x, z, X, Z, cls, height]: Step) => {
   const a = net.snap({ x, z });
-  return net.plan(a, net.snap({ x: X, z: Z }, a), cls, height ?? "solo");
+  return net.plan(a, net.snap({ x: X, z: Z }, a), cls, height ?? 0);
 };
 function build(steps: Step[]) {
   const net = new Net(level);
@@ -86,9 +86,26 @@ check("poste recua a linha de parada", sig.stopOf(s.id, arm).back === 12 && sig.
 const copy = new Net(level);
 copy.load(sig.save());
 check("salvar e abrir mantém os ajustes", JSON.stringify(copy.save()) === JSON.stringify(sig.save()));
-sig.build(plan(sig, [-90, -46, -60, 60, "rua", "ponte"]));
+sig.build(plan(sig, [-90, -46, -60, 60, "rua", 1]));
 const after = sig.nodes.get(s.id)!;
 check("cruzamento novo ao lado não apaga os ajustes", after.custom?.phases?.length === 3 && Object.keys(after.stop ?? {}).length === 1);
+
+// ---- Mão única, níveis e troca ----
+// Trevo: as alças de São Paulo são de mão única e uma passa por cima da outra via.
+const ramp = new Net(level);
+for (const p of [[-136, -50, 0, -34, "avenida"], [0, -34, 136, -62, "avenida"]] as Step[]) ramp.build(plan(ramp, p));
+ramp.build(plan(ramp, [-30, 92, 76, -46, "rua-unica"]));
+check("só ida não basta", new Traffic(ramp, level).missing()?.join() === "guarulhos,sp", new Traffic(ramp, level).missing());
+const one = [...ramp.edges.values()].find((e) => e.cls === "rua-unica")!;
+const start = one.a;
+check("trocar de novo inverte a mão", ramp.swap(one.id, "rua-unica") === "" && ramp.edges.get(one.id)!.b === start);
+check("troca muda tipo e custo", ramp.swap(one.id, "avenida-tripla") === "" && ramp.edges.get(one.id)!.cost > one.cost);
+const over = new Net(level);
+over.build(plan(over, [-136, -50, 0, -34, "avenida"]));
+const price = ([1, 2, 3] as Height[]).map((h) => plan(over, [-60, -100, -60, 90, "rua", h]));
+check("elevado passa por cima sem abrir cruzamento", price.every((p) => p.ok) && over.build(price[0]) && junctions(over).length === 0, price.map((p) => p.why || p.cost));
+const dug = new Net(level);
+check("dois túneis na mesma profundidade não se cruzam", dug.build(plan(dug, [-75, -100, 25, 70, "rua", -1])) && !plan(dug, [45, -100, -55, 72, "rua", -1]).ok && plan(dug, [45, -100, -55, 72, "rua", -2]).ok, [plan(dug, [45, -100, -55, 72, "rua", -1]).why, plan(dug, [45, -100, -55, 72, "rua", -2]).why]);
 
 // ---- Obra ----
 const site = new Net(level);

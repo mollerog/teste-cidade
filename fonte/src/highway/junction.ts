@@ -1,5 +1,5 @@
 import { bezier, cross, crossings, dist, dot, neg, offset, Path, type V } from "./geo";
-import { armKey, laneAt, Net, STOP_GAP, type Arm, type Node, type Route } from "./net";
+import { armKey, laneAt, Net, oneWay, STOP_GAP, type Arm, type Node, type Route } from "./net";
 
 /** Linha que o carro percorre da faixa de chegada até a de saída. */
 export function routePath(net: Net, n: Node, r: Route) {
@@ -78,7 +78,7 @@ export function shapeOf(net: Net, n: Node): Shape {
   const through: [Arm, Arm][] = [];
   const arms = net.armsOf(n.id);
   arms.forEach((a, i) => arms.slice(i + 1).forEach((b) => {
-    if (dot(a.dir, b.dir) > -0.8) return;
+    if (dot(a.dir, b.dir) > -0.8 || oneWay(a.edge.cls) || oneWay(b.edge.cls)) return;
     const axis = axisOf(a, b);
     // Quem anda ao longo do eixo encosta nele, mas não atravessa.
     if (!routes.some((r) => crossings(new Path(r.path.pts), axis).length)) through.push([a, b]);

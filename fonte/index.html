@@ -26,22 +26,18 @@
     </div>
     <p id="nota" role="status"></p>
     <section id="mesa" aria-label="Painel de obra">
-      <div id="obra">
-        <div class="grupo" role="group" aria-label="Tipo de via">
-          <button type="button" data-via="rua">Rua</button>
-          <button type="button" data-via="avenida">Avenida</button>
-          <button type="button" data-via="rodovia">Rodovia</button>
+      <div id="obra" data-carta="via">
+        <div id="cartas" class="grupo" role="group" aria-label="Parte do painel">
+          <button type="button" data-carta-de="tracado">Traçado</button>
+          <button type="button" data-carta-de="via">Via</button>
+          <button type="button" data-carta-de="altura">Altura</button>
         </div>
-        <div class="grupo" role="group" aria-label="Nível">
-          <button type="button" data-nivel-via="solo">Solo</button>
-          <button type="button" data-nivel-via="ponte">Ponte</button>
-          <button type="button" data-nivel-via="tunel">Túnel</button>
+        <div class="carta" data-nome="tracado">
+          <div id="tracos" role="group" aria-label="Como desenhar"></div>
+          <div id="encaixes" role="group" aria-label="Encaixes"></div>
         </div>
-        <div class="grupo" role="group" aria-label="Ferramentas">
-          <button type="button" id="reta">Reta</button>
-          <button type="button" id="demolir">Demolir</button>
-          <button type="button" id="desfazer">Desfazer</button>
-        </div>
+        <div class="carta" data-nome="via"><div id="vias"></div></div>
+        <div class="carta" data-nome="altura"><b>Altura e custo</b><div id="alturas" role="group" aria-label="Altura e custo"></div></div>
       </div>
       <div id="sinal" hidden>
         <div class="grupo" role="group" aria-label="O que editar neste cruzamento">

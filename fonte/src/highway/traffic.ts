@@ -1,7 +1,7 @@
 import { neg, offset, Path, rng, type V } from "./geo";
 import type { Day, Level } from "./levels";
 import { clash, givesWay, routePath } from "./junction";
-import { LANES, laneAt, minCurve, Net, SPEED, STOP_GAP, type Arm, type Node, type Turn } from "./net";
+import { laneAt, minCurve, Net, SPEC, STOP_GAP, type Arm, type Node, type Turn } from "./net";
 
 export type Phase = "obra" | "pico" | "pausa" | "venceu" | "perdeu";
 export type Light = "verde" | "amarelo" | "vermelho";
@@ -153,14 +153,14 @@ export class Traffic {
         const centre = full.cut(cut0, full.length - cut1);
         const from = net.nodes.get(leavesA ? e.a : e.b)!;
         const to = net.nodes.get(leavesA ? e.b : e.a)!;
-        for (let lane = 0; lane < LANES[e.cls]; lane++) {
+        for (let lane = 0; lane < SPEC[e.cls].lanes[leavesA ? 0 : 1]; lane++) {
           const path = new Path(offset(centre, laneAt(e.cls, lane)));
           const k = (full.length - cut0 - cut1) / path.length;
           const seg: Seg = {
             id: this.segs.length, edge: e.id, lane, path,
             rise: (s) => net.heightAt(full, e.level, cut0 + s * k),
             hidden: (s) => net.hidden(full, e.level, cut0 + s * k),
-            vmax: Math.min(SPEED[e.cls], curve), node: to, from: from.place ?? null, to: to.place ?? null, outs: [], cars: [],
+            vmax: Math.min(SPEC[e.cls].speed, curve), node: to, from: from.place ?? null, to: to.place ?? null, outs: [], cars: [],
           };
           this.segs.push(seg);
           bySeat.set(seat(e.id, leavesA, lane), seg);
