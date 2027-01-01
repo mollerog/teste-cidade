@@ -9,24 +9,41 @@
 <body>
     <div id="header">
         <h1>🛣️ Teste Cidade</h1>
-        <p>Conecte as cidades e gerencie o trânsito!</p>
+        <p>Conecte as cidades com vias, pontes e túneis!</p>
     </div>
     <div id="ui">
         <div class="controls">
-            <label for="roadType">Tipo de via:</label>
+            <label>Tipo de via:</label>
             <select id="roadType">
-                <option value="street">🛤️ Rua (baixa)</option>
+                <option value="street">🛤️ Rua</option>
                 <option value="highway1">🛣️ Rodovia Simples</option>
                 <option value="highway2">🛣️🛣️ Rodovia Dupla</option>
             </select>
-            <button id="simulateBtn">▶️ Simular Tráfego</button>
+
+            <label>Elevação:</label>
+            <select id="elevation">
+                <option value="6">+6 (ponte alta)</option>
+                <option value="4">+4</option>
+                <option value="3">+3</option>
+                <option value="2">+2</option>
+                <option value="1">+1</option>
+                <option value="0" selected>0 (solo)</option>
+                <option value="-1">-1 (túnel raso)</option>
+                <option value="-2">-2</option>
+                <option value="-3">-3</option>
+                <option value="-4">-4</option>
+                <option value="-6">-6 (túnel profundo)</option>
+            </select>
+
+            <button id="simulateBtn">▶️ Simular</button>
             <button id="resetBtn">🔄 Resetar</button>
+            <button id="signalBtn">🚦 Semáforo no nó</button>
         </div>
         <div id="stats">
-            <span>Carros na rede: <strong id="flow">0</strong></span>
+            <span>Carros: <strong id="flow">0</strong></span>
             <span>Congestionamento: <strong id="cong">Baixo</strong></span>
         </div>
-        <p class="hint">Clique para começar uma via, clique de novo para terminar. Conecte as cidades!</p>
+        <p class="hint">Clique para iniciar a via → clique para terminar. Elevação define ponte (+) ou túnel (-).</p>
     </div>
     <canvas id="gameCanvas" width="1100" height="750"></canvas>
     <script src="script.js"></script>
