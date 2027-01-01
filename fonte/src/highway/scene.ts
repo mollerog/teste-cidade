@@ -8,7 +8,7 @@ import { MapControls } from "three/examples/jsm/controls/MapControls.js";
 import { Path, rng, type V } from "./geo";
 import { BUILD, WORLD, type Cls, type Height, type Place } from "./levels";
 import { Mesher } from "./mesher";
-import { halfOf, laneKey, lanesIn, LANE, laneAt, Net, STOP_GAP, type Arm, type Node, type Plan, type Route, type Snap, type Turn } from "./net";
+import { gapOf, halfOf, laneKey, lanesIn, LANE, laneAt, Net, type Arm, type Node, type Plan, type Route, type Snap, type Turn } from "./net";
 import { movements, type Movement } from "./tools/links";
 import { routePath, shapeOf } from "./junction";
 import { ghostGeometry, poleSpot, roadGeometry, routeGeometry, tripGeometry, Y } from "./roads";
@@ -503,7 +503,7 @@ export class View {
   /** Onde fica cada faixa do cruzamento aberto, na tela. */
   lanePoint(n: Node, arm: Arm, lane: number, out: boolean) {
     const stop = this.net.stopOf(n.id, arm);
-    const d = Math.min(arm.out.length, out ? arm.setback + 2 : arm.setback + STOP_GAP + stop.back + 3.2);
+    const d = Math.min(arm.out.length, out ? arm.setback + 2 : arm.setback + gapOf(arm.edge) + stop.back + 3.2);
     const p = arm.out.at(d);
     const t = arm.out.dir(d);
     const spot = (l: number) => {
@@ -523,7 +523,7 @@ export class View {
 
   /** Um ponto à frente da faixa, para a linha até o mouse sair no sentido dela. */
   laneAhead(n: Node, arm: Arm, lane: number) {
-    const d = arm.setback + STOP_GAP + this.net.stopOf(n.id, arm).back;
+    const d = arm.setback + gapOf(arm.edge) + this.net.stopOf(n.id, arm).back;
     const p = arm.out.at(d);
     const t = arm.out.dir(d);
     const k = -laneAt(arm.edge.cls, lane, arm.atA);
@@ -539,7 +539,7 @@ export class View {
       const [c, u] = [arm.out.at(s), arm.out.dir(s)];
       return this.project(c.x - u.z * (arm.half + 5), 0.4, c.z + u.x * (arm.half + 5));
     }
-    const d = Math.min(arm.out.length, arm.setback + STOP_GAP + this.net.stopOf(n.id, arm).back + 7 + lanes * 3.4);
+    const d = Math.min(arm.out.length, arm.setback + gapOf(arm.edge) + this.net.stopOf(n.id, arm).back + 7 + lanes * 3.4);
     const p = arm.out.at(d);
     const t = arm.out.dir(d);
     const k = -laneAt(arm.edge.cls, (lanes - 1) / 2, arm.atA);
@@ -560,7 +560,7 @@ export class View {
     const c = arm.out.at(s);
     const t = arm.out.dir(s);
     const side = (p.x - c.x) * t.z - (p.z - c.z) * t.x;
-    this.net.moveStop(n, arm, s - arm.setback - STOP_GAP, side < 0);
+    this.net.moveStop(n, arm, s - arm.setback - gapOf(arm.edge), side < 0);
     this.signal();
   }
 

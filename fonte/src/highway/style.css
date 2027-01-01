@@ -77,7 +77,21 @@ button[aria-pressed="true"] { border-color: var(--tinta); background: var(--tint
 #mesa #opcoes button[aria-pressed="true"] { border-color: var(--obra); background: #fff; color: inherit; box-shadow: inset 0 0 0 2px var(--obra); }
 #obra[data-so="trocar"] .carta:not([data-nome="via"]), #obra[data-so="trocar"] #cartas { display: none; }
 #obra[data-so="trocar"] .carta[data-nome="via"] { display: block; padding: 0; border: 0; }
-#dia { height: 30px; padding: 0 6px; border: 1px solid var(--linha); border-radius: 7px; background: #fff; color: inherit; font: inherit; font-size: 13.5px; font-weight: 600; }
+#dias { position: relative; }
+#painel:has(#dia[aria-expanded="true"]) { z-index: 1; }
+#dia { display: flex; gap: 8px; align-items: center; justify-content: space-between; width: 100%; min-height: 30px; padding: 0 10px; border-radius: 7px; background: #fff; font-size: 13.5px; white-space: nowrap; }
+#painel #dia span { overflow: hidden; color: inherit; font-size: inherit; text-overflow: ellipsis; }
+#dia svg { flex: none; }
+#dia[aria-expanded="true"] { border-color: var(--tinta); }
+#dia[aria-expanded="true"] svg { transform: rotate(180deg); }
+#topo:has(#dia[aria-expanded="true"]) { z-index: 4; }
+#dias-lista { position: absolute; top: calc(100% + 6px); left: 0; display: grid; width: max-content; min-width: 100%; padding: 5px; border: 1px solid var(--linha); border-radius: 10px; background: var(--papel); box-shadow: 0 4px 14px #23302f40; }
+#dias-lista button { display: flex; gap: 18px; align-items: center; justify-content: space-between; min-height: 36px; padding: 0 10px; border: 0; border-radius: 7px; background: none; font-size: 14px; white-space: nowrap; }
+#dias-lista button:hover { background: #fff; }
+#dias-lista button[aria-selected="true"] { background: #efe4cd; }
+#dias-lista button:focus-visible { outline-offset: -3px; }
+#painel #dias-lista span { color: inherit; }
+#dias-lista small { color: #a06200; font-size: 13px; letter-spacing: 1px; }
 #laco { position: fixed; z-index: 1; border: 2px solid #2f7fe0; border-radius: 3px; background: #2f7fe022; pointer-events: none; }
 .placa { position: absolute; top: 0; left: 0; width: 44px; min-height: 44px; padding: 0; border: 0; background: none; pointer-events: auto; filter: drop-shadow(0 2px 3px #0006); }
 .placa:hover { background: none; }
@@ -172,7 +186,7 @@ button[aria-pressed="true"] { border-color: var(--tinta); background: var(--tint
 #fim-metas li.feita::before { content: "★"; color: #b06c00; }
 #fim .grupo { padding: 0; justify-content: center; }
 @media (min-width: 1116px) { #nota { max-width: calc(100vw - 590px); } }
-@media (pointer: coarse) { #rotas button { min-height: 38px; } #mesa button, #mesa .carta button { min-height: 40px; } }
+@media (pointer: coarse) { #rotas button { min-height: 38px; } #dias-lista button { min-height: 44px; } #mesa button, #mesa .carta button { min-height: 40px; } }
 @media (max-width: 1115px) {
   #obra { grid-template-columns: minmax(0, 1fr); gap: 5px; }
   #cartas { display: flex; }
@@ -194,7 +208,7 @@ button[aria-pressed="true"] { border-color: var(--tinta); background: var(--tint
 @media (max-width: 720px) {
   #painel { flex-wrap: wrap; gap: 2px 12px; }
   #painel { max-width: 236px; }
-  #dia { flex: 1; max-width: 128px; }
+  #dias { flex: 1; max-width: 138px; }
   #cartas button { padding: 0; }
   #mesa #cartas button { min-height: 34px; }
   #ajuste svg { display: none; }

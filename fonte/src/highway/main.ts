@@ -719,11 +719,49 @@ $("desfazer").onclick = () => {
   draw();
 };
 const chosen = () => (view.selected === null ? undefined : net.nodes.get(view.selected));
-const day = $<HTMLSelectElement>("dia");
-for (const d of level.days) day.append(new Option(d.name, d.id));
-day.onchange = () => {
-  game.day = level.days.find((d) => d.id === day.value)!;
-  draw();
+// Lista de dias, no lugar da lista do navegador.
+const day = $<HTMLButtonElement>("dia");
+const dayList = $("dias-lista");
+const dayRows = level.days.map((d) => {
+  const row = document.createElement("button");
+  row.type = "button";
+  row.tabIndex = -1;
+  row.setAttribute("role", "option");
+  const name = document.createElement("span");
+  name.textContent = d.name;
+  row.append(name, document.createElement("small"));
+  row.onclick = () => {
+    game.day = d;
+    foldDays(false);
+    draw();
+  };
+  return row;
+});
+dayList.append(...dayRows);
+function foldDays(open: boolean) {
+  const inside = dayList.contains(document.activeElement);
+  dayList.hidden = !open;
+  day.setAttribute("aria-expanded", String(open));
+  if (open) dayRows[level.days.indexOf(game.day)].focus({ preventScroll: true });
+  else if (inside) day.focus({ preventScroll: true });
+}
+day.onclick = () => foldDays(dayList.hidden);
+// Na captura, porque o mapa segura os próprios cliques.
+addEventListener("pointerdown", (e) => {
+  if (!dayList.hidden && !$("dias").contains(e.target as HTMLElement)) foldDays(false);
+}, true);
+$("dias").onkeydown = (e) => {
+  const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
+  if (!step && (e.key !== "Escape" || dayList.hidden)) {
+    if (e.key === "Tab") foldDays(false);
+    return;
+  }
+  // Aqui as setas andam na lista, e Esc só fecha a lista.
+  e.preventDefault();
+  e.stopPropagation();
+  if (!step) foldDays(false);
+  else if (dayList.hidden) foldDays(true);
+  else dayRows[(dayRows.indexOf(document.activeElement as HTMLButtonElement) + step + dayRows.length) % dayRows.length].focus();
 };
 for (const b of all("[data-vel]")) b.onclick = () => {
   speed = Number(b.dataset.vel);
@@ -952,11 +990,17 @@ function draw() {
   // Sem isto, a etiqueta taparia o centro do cruzamento que vira rotatória.
   $("nos").hidden = building && tool.kind === "via" && tool.draw === "rotatoria";
   day.disabled = !building;
-  day.value = game.day.id;
+  if (!building && !dayList.hidden) foldDays(false);
+  if (day.firstElementChild!.textContent !== game.day.name) day.firstElementChild!.textContent = game.day.name;
   level.days.forEach((d, i) => {
     const won = saved.stars[d.id] ?? 0;
-    const text = won ? `${d.name} ${"★".repeat(won)}` : d.name;
-    if (day.options[i].text !== text) day.options[i].text = text;
+    const text = "★".repeat(won) + "☆".repeat(3 - won);
+    const stars = dayRows[i].lastElementChild!;
+    if (stars.textContent !== text) {
+      stars.textContent = text;
+      stars.setAttribute("aria-label", `${won} de 3 estrelas`);
+    }
+    dayRows[i].setAttribute("aria-selected", String(d === game.day));
   });
   $("parar").hidden = building;
   $("velocidade").hidden = building;
