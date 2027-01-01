@@ -1,43 +1,43 @@
 # Highway
 
-Jogo de navegador: ligue os lugares com ruas e avenidas, atravesse o riacho e segure o horário de pico.
+Jogo de trânsito em 3D para o navegador: ligue São Paulo, Guarulhos e Osasco, atravesse o Tietê e segure o horário de pico.
 
-Jogue abrindo o `index.html` da raiz, ou rode o código:
+Abra o `index.html` da raiz com dois cliques. É um arquivo só e não precisa de servidor.
+
+## Como jogar
+
+1. Cada cidade chega com uma ponta de via dentro da linha tracejada, que é a área de obra. Toque num círculo laranja e depois onde a via termina.
+2. Escolha no painel:
+   - **Traçado**: reta, curva ou arco. Trocar muda o tipo de uma via pronta e inverte a mão única. Encaixes: ligar, ângulo, grade e emendar trechos.
+   - **Via**: rua, avenida e rodovia, de mão dupla ou única, com até três faixas por sentido.
+   - **Altura**: chão, três níveis de elevado e três de túnel, com o custo de cada um. PageUp e PageDown mudam o nível.
+
+   Cruzar outra via no chão abre um cruzamento sozinho.
+3. Clique num cruzamento para editar:
+   - **Rotas**: para quais faixas cada faixa pode ir. Se ninguém mais atravessa, o cruzamento some e a via passa direto.
+   - **Preferência**: qual faixa passa direto, cede a vez ou para sempre.
+   - **Semáforo**: fases, ordem, tempo de verde, atraso do ciclo e posição do poste.
+4. **Solte o trânsito**. Se a fila alcança a placa de uma cidade, o teste acaba.
+5. São três dias, cada um mais cheio: Domingo, Dia útil e Véspera de feriado. Cada dia dá até três estrelas: aguentar o pico, ficar no orçamento e manter a espera média baixa.
+
+Câmera: WASD ou setas para andar, Q e E para girar, roda do mouse para aproximar, botão direito arrastando para girar e inclinar. Um clique com o botão direito, ou Esc, volta um passo: solta a faixa, fecha o cruzamento, descarta o traçado e larga a ferramenta. No celular, um dedo move e dois giram e aproximam.
+
+## Código
 
 ```
 cd fonte
 npm install
-npm run dev
+npm run dev      # abre o jogo em modo de desenvolvimento
+npm run check    # confere as regras sem abrir a tela
+npm run types    # confere os tipos
+npm run build    # gera ../index.html
 ```
 
-## Como jogar
+Tudo fica em `fonte/src/highway`:
 
-1. Leia o briefing da fase **Vão do riacho**. O mapa aéreo já mostra Ipê, Olaria e Enseada, cada um com um pedaço de via.
-2. Desenhe retas ou curvas. Rua e avenida. Ponte ou túnel quando o riacho pedir. Apagar devolve o custo.
-3. **Soltar trânsito** só vale com as três entradas ligadas. Sem isso, a largada é recusada.
-4. Os carros saem de um lugar, seguem a malha e chegam ao destino. Cada saída tem medidor verde, amarelo ou vermelho.
-5. O pico dura 80 segundos. A fase conclui se o pico acaba e nenhuma saída ficou vermelha tempo demais.
-6. A obra gasta o orçamento. Passar do teto não apaga a conclusão: só marca a fase fora do orçamento.
-7. Pause, mude a velocidade (1×, 2×, 3×) ou recomece a fase.
-
-Para publicar de novo na raiz:
-
-```
-cd fonte
-npm run build
-cp dist/malha.js dist/malha.css ../
-```
-
-O `index.html` da raiz carrega `malha.js` e `malha.css`.
-
-## Cruzamento 3D (teste)
-
-`cruzamento.html` é um protótipo separado, num arquivo só: abre com dois cliques, sem servidor. Ligue as duas ruas à avenida, escolha a sinalização e solte o trânsito.
-
-```
-cd fonte
-npm run dev                # depois abra /cruzamento.html
-npm run build:cruzamento   # gera ../cruzamento.html
-```
-
-O código fica em `fonte/src/cruzamento`. `sim.ts` é a simulação e não depende do desenho; `scripts/check-cruzamento.ts` confere as regras dela.
+- `levels.ts`: o mapa, os nomes das cidades, a quantidade de carros e o orçamento.
+- `net.ts`: as vias, a obra e os ajustes dos cruzamentos.
+- `junction.ts`: conflitos e preferência entre as rotas de um cruzamento.
+- `traffic.ts`: a simulação. Não depende do desenho.
+- `roads.ts`, `town.ts`, `mesher.ts`, `scene.ts`: o 3D.
+- `main.ts`: a tela.

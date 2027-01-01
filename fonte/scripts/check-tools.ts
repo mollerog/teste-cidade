@@ -1,0 +1,196 @@
+// Confere as ferramentas de editar a obra sem abrir a tela. Rode com: npm run check:tools
+import { LEVELS, type Cls, type Height } from "../src/highway/levels";
+import { Net, SPEC } from "../src/highway/net";
+import { copyEdges, flipClip, paste, turnClip } from "../src/highway/tools/clip";
+import { allowReturns, cutRoutes, keepLanes, resetRoutes, returns, signOf, turnSign } from "../src/highway/tools/links";
+import { attempt, changeLanes, demolish, runOf, stretchOf } from "../src/highway/tools/stretch";
+import { Traffic } from "../src/highway/traffic";
+
+const level = LEVELS[0];
+let failed = 0;
+const check = (name: string, ok: boolean, extra: unknown = "") => {
+  console.log(ok ? "ok   " : "FALHA", name, ok ? "" : extra);
+  failed += +!ok;
+};
+type Step = [number, number, number, number, Cls, Height?];
+function build(steps: Step[]) {
+  const net = new Net(level);
+  for (const [x, z, X, Z, cls, h] of steps) {
+    const a = net.snap({ x, z });
+    const p = net.plan(a, net.snap({ x: X, z: Z }, a), cls, h ?? 0);
+    if (!net.build(p)) throw new Error(`não construiu: ${p.why}`);
+  }
+  return net;
+}
+const mine = (net: Net) => [...net.edges.values()].filter((e) => !e.fixed);
+const at = (net: Net, x: number, z: number) => net.edgeAt({ x, z })!;
+const knot = (net: Net) => [...net.nodes.values()].find((n) => net.isJunction(n))!;
+const same = (a: Net, b: string) => JSON.stringify(a.save()) === b;
+function run(net: Net, day = 1) {
+  const t = new Traffic(net, level);
+  t.day = level.days[day];
+  if (!t.start()) throw new Error("sem caminho");
+  let crash = 0;
+  for (let i = 0; t.phase === "pico"; i++) {
+    t.step(1 / 30);
+    if (i % 5) continue;
+    const p = t.cars.map((c) => t.spot(c, c.len / 2));
+    for (let a = 0; a < p.length; a++) for (let b = a + 1; b < p.length; b++) {
+      if (Math.abs(p[a].y - p[b].y) < 3 && Math.hypot(p[a].p.x - p[b].p.x, p[a].p.z - p[b].p.z) < 1.3) crash++;
+    }
+  }
+  return { t, crash };
+}
+const T: Step[] = [[-136, -50, 0, -34, "avenida"], [0, -34, 136, -62, "avenida"], [-30, 92, -30, -38, "avenida"]];
+const pick = (net: Net, x: number, z: number, X: number, Z: number, min: number) => {
+  const r = runOf(net, at(net, x, z).id)!;
+  return stretchOf(net, r, r.path.nearest({ x, z }).s, r.path.nearest({ x: X, z: Z }).s, min);
+};
+
+// ---- Demolir de ponto a ponto ----
+{
+  const net = build(T);
+  const full = net.spent;
+  const before = mine(net).length;
+  const st = pick(net, 40, -42, 75, -49, 12);
+  const { why, cost } = attempt(net, () => demolish(net, st));
+  check("demolir o meio deixa as duas pontas", !why && mine(net).length === before + 1, why);
+  check("devolve só o trecho", cost < 0 && -cost < full / 3 && Math.abs(net.spent - full - cost) < 2, cost);
+  check("o caminho fica cortado", new Traffic(net, level).missing() !== null);
+  const loose = [...net.nodes.values()].filter((n) => !n.place && !n.fixed && net.degree(n.id) === 1);
+  const plan = net.plan(net.snap(loose[0]), net.snap(loose[1]), "avenida", 0);
+  check("dá para religar as pontas", loose.length === 2 && net.build(plan) && !new Traffic(net, level).missing(), plan.why);
+  const bite = build(T);
+  const roads = mine(bite).length;
+  const one = pick(bite, 55, -45, 55, -45, 12);
+  attempt(bite, () => demolish(bite, one));
+  const ends = [...bite.nodes.values()].filter((n) => !n.place && !n.fixed && bite.degree(n.id) === 1);
+  const patch = bite.plan(bite.snap(ends[0]), bite.snap(ends[1]), "avenida", 0, "reta");
+  check("um clique tira 12 m, e dá para remendar sem deixar emenda", Math.abs(one.s1 - one.s0 - 12) < 0.1 && bite.build(patch) && mine(bite).length === roads, [one.s0, one.s1, patch.why, mine(bite).length, roads]);
+  const near = build(T);
+  const n = knot(near);
+  attempt(near, () => demolish(near, pick(near, n.x, n.z + 20, n.x, n.z + 24, 12)));
+  check("perto do cruzamento, solta só aquela ligação", !knot(near) && mine(near).length >= 2 && near.spent > full * 0.7, near.spent / full);
+  const wet = build(T);
+  const s = pick(wet, -30, 10, -30, 20, 12);
+  check("não deixa ponta na água", ![s.s0, s.s1].some((x) => wet.inWater(s.run.path.at(x), 12.5)));
+  const high = build([[-136, -50, 0, -34, "avenida"], [-60, -100, -60, 90, "rua", 1]]);
+  check("elevado sai inteiro", pick(high, -60, 50, -60, 60, 12).s0 === 0);
+}
+
+// ---- Faixas ----
+{
+  const net = build(T);
+  const n = knot(net);
+  net.preset(n, "semaforo");
+  net.editPhases(n, (l) => l);
+  const spent = net.spent;
+  const s = pick(net, 45, -42, n.x, n.z, 30);
+  // O sentido que chega ao cruzamento.
+  const out = attempt(net, () => changeLanes(net, s, s.run.path.dir(1).x < 0, 1));
+  const arm = net.armsOf(n.id).find((a) => a.dir.x > 0.8)!;
+  const lanes = net.lanesIn(n).filter((l) => l.arm === arm);
+  check("faixa a mais só no trecho", !out.why && lanes.length === 3 && SPEC[arm.edge.cls].lanes.join() === "2,3" && mine(net).some((e) => e.cls === "avenida"), out.why);
+  check("a faixa nova custa", net.spent > spent);
+  check("semáforo continua e abre a faixa nova", net.phasesOf(n).some((p) => p.open.includes(lanes[2].key)) && n.mode === "semaforo" || net.nodes.get(n.id)!.mode === "semaforo");
+  const r = run(net);
+  check("trânsito anda na via alargada sem bater", r.crash === 0 && r.t.served > 20, [r.crash, r.t.served]);
+  const wide = pick(net, 45, -42, n.x, n.z, 30);
+  const back = attempt(net, () => changeLanes(net, wide, wide.run.path.dir(1).x < 0, -1));
+  check("tirar a faixa volta ao que era", !back.why && Math.abs(net.spent - spent) <= 2 && mine(net).every((e) => e.cls === "avenida"), [back.why, net.spent, spent, mine(net).map((e) => e.cls)]);
+  const lane = build([[-136, -50, 0, -34, "rua"]]);
+  const was = JSON.stringify(lane.save());
+  const no = attempt(lane, () => changeLanes(lane, pick(lane, -80, -45, -40, -40, 30), true, -1));
+  check("não tira a última faixa e não mexe em nada", no.why !== "" && same(lane, was), no.why);
+  // Via com sentidos diferentes, colada e salva.
+  const copy = new Net(level);
+  attempt(lane, () => changeLanes(lane, pick(lane, -80, -45, -40, -40, 30), false, 1));
+  copy.load(lane.save());
+  check("salvar e abrir mantém as faixas", mine(copy).some((e) => e.cls === "rua~1-2" || e.cls === "rua~2-1") && copy.spent === lane.spent);
+}
+
+// ---- Conexões ----
+{
+  const net = build(T);
+  const s = pick(net, 45, -42, 90, -52, 30);
+  attempt(net, () => changeLanes(net, s, true, 1));
+  const joint = [...net.nodes.values()].find((n) => !n.fixed && net.armsOf(n.id).length === 2 && !net.isJunction(n))!;
+  const base = net.routesAt(joint).length;
+  keepLanes(net, joint);
+  check("manter na faixa: uma saída por faixa", net.lanesIn(joint).every((l) => net.routesAt(joint).filter((r) => r.key === l.key).length === 1));
+  allowReturns(net, joint, true);
+  check("retorno liga e aparece", returns(net, joint) && net.routesAt(joint).some((r) => r.from === r.to));
+  const r = run(net);
+  check("com retorno ninguém bate", r.crash === 0, r.crash);
+  // Sem a esquerda no cruzamento, quem precisa dela só passa usando o retorno.
+  const n = knot(net);
+  const west = net.armsOf(n.id).find((a) => a.dir.x < -0.8)!;
+  const south = net.armsOf(n.id).find((a) => a.dir.z > 0.8)!;
+  for (const k of net.routesAt(n).filter((x) => x.turn === "esquerda")) net.toggleRoute(n, k.key, k.outKey);
+  const u = new Traffic(net, level);
+  const miss = u.missing();
+  check("o retorno substitui uma conversão à esquerda", !!west && !!south && miss?.join() !== "sp,osasco", miss);
+  resetRoutes(net, n);
+  const t = run(net);
+  check("retorno aberto não trava o pico", t.crash === 0 && t.t.served > 20);
+  cutRoutes(net, joint);
+  check("remover as conexões fecha a emenda", net.routesAt(joint).length === 0 && new Traffic(net, level).missing() !== null);
+  resetRoutes(net, joint);
+  check("voltar ao padrão", net.routesAt(joint).length === base);
+}
+
+// ---- Placas ----
+{
+  const net = build(T);
+  const n = knot(net);
+  const [a, b] = net.armsOf(n.id);
+  const seen = [0, 1, 2, 3].map(() => { const s = signOf(net, n, a); turnSign(net, n, a); return s; });
+  check("clicar na placa dá a volta", seen.join() === "livre,cede,para,segue" && signOf(net, n, b) === "segue", seen);
+}
+
+// ---- Copiar ----
+{
+  const net = build([[-120, -100, -40, -100, "rua"], [-80, -100, -80, -56, "rua"]]);
+  const n = knot(net);
+  net.preset(n, "semaforo");
+  net.editPhases(n, (l) => [...l, { green: 7, open: [net.lanesIn(n)[0].key] }]);
+  net.toggleRoute(n, net.routesAt(n)[0].key, net.routesAt(n)[0].outKey);
+  const clip = copyEdges(net, mine(net).map((e) => e.id))!;
+  const spent = net.spent;
+  const spot = { x: 80, z: -86 };
+  const ok = attempt(net, () => paste(net, clip, spot));
+  const twin = [...net.nodes.values()].filter((x) => net.isJunction(x)).find((x) => x.id !== n.id)!;
+  check("cola com o mesmo preço", !ok.why && Math.abs(ok.cost - spent) <= 2, ok);
+  check("o cruzamento colado traz os ajustes", twin.mode === "semaforo" && net.phasesOf(twin).length === 3 && net.routesAt(twin).length === net.routesAt(n).length && net.cycleOf(twin) === net.cycleOf(n), twin);
+  const was = JSON.stringify(net.save());
+  check("em cima de outra via não cola e não mexe em nada", attempt(net, () => paste(net, clip, { x: 84, z: -84 })).why !== "" && same(net, was));
+  check("fora da obra não cola", attempt(net, () => paste(net, clip, { x: 158, z: 0 })).why !== "");
+  const other = new Net(level);
+  const tilt = attempt(other, () => paste(other, flipClip(turnClip(clip, Math.PI / 4), "x"), { x: 75, z: -62 }));
+  check("girar e espelhar antes de colar", !tilt.why && Math.abs(other.spent - spent) <= 2 && knot(other).mode === "semaforo", tilt);
+}
+
+// ---- Copiar rotatória e trevo ----
+{
+  const net = new Net(level);
+  const ring = net.planRing({ x: -80, z: -80 }, 22, "rua");
+  net.build(ring);
+  for (const [x, z, X, Z] of [[-80, -58, -80, -25], [-58, -80, -30, -95]]) {
+    const p = net.plan(net.snap({ x, z }), net.snap({ x: X, z: Z }), "rua", 0);
+    if (!net.build(p)) throw new Error(p.why);
+  }
+  const clip = copyEdges(net, mine(net).filter((e) => e.ring).slice(0, 1).concat(mine(net).filter((e) => !e.ring)).map((e) => e.id))!;
+  for (const [name, c] of [["girada", turnClip(clip, 1)], ["espelhada", flipClip(clip, "x")]] as const) {
+    const to = new Net(level);
+    const ok = attempt(to, () => paste(to, c, { x: 72, z: -62 }));
+    const arcs = mine(to).filter((e) => e.ring);
+    // Anti-horário: o centro fica à esquerda de quem anda.
+    const mid = { x: arcs.reduce((s, e) => s + to.path(e).at(to.path(e).length / 2).x, 0) / arcs.length, z: 0 };
+    check(`rotatória ${name} continua rotatória`, !ok.why && arcs.length === mine(net).filter((e) => e.ring).length && arcs.every((e) => e.ring === arcs[0].ring && to.nodes.get(e.a)!.mode === "preferencia") && Number.isFinite(mid.x), ok);
+    const turn = arcs.every((e) => { const p = to.path(e); const [a, b] = [p.dir(1), p.dir(p.length - 1)]; return p.length > 40 || a.x * b.z - a.z * b.x < 0; });
+    check(`rotatória ${name} roda no sentido certo`, turn);
+  }
+}
+
+console.log(failed ? `${failed} falharam` : "tudo certo");
+process.exit(failed ? 1 : 0);

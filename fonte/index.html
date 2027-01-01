@@ -1,13 +1,85 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="pt-BR">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Highway</title>
     <link rel="icon" href="/favicon.svg" />
+    <meta name="claude:search" content="Highway, jogo de trânsito em 3D. O jogador liga São Paulo, Guarulhos e Osasco com ruas, avenidas, rodovias, pontes e túneis, escolhe a sinalização de cada cruzamento e tenta segurar o horário de pico." />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&display=swap" />
+    <!--estilo-->
   </head>
   <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <div id="palco"><canvas id="mapa" aria-label="Mapa 3D da Grande São Paulo"></canvas></div>
+    <div id="lugares"></div>
+    <div id="nos"></div>
+    <svg id="fio" hidden aria-hidden="true"><path /><path /></svg>
+    <div id="faixas"></div>
+    <div id="dica" hidden aria-hidden="true">
+      <span id="dica-clique"><svg viewBox="0 0 16 20" width="14" height="18" aria-hidden="true"><path d="M8 1a7 7 0 0 0-7 7v1h7z" fill="currentColor"/><rect x="1" y="1" width="14" height="18" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/></svg><b></b></span>
+      <span id="dica-voltar"><svg viewBox="0 0 16 20" width="14" height="18" aria-hidden="true"><path d="M8 1a7 7 0 0 1 7 7v1H8z" fill="currentColor"/><rect x="1" y="1" width="14" height="18" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/></svg><b>Voltar</b></span>
+    </div>
+    <div id="topo">
+      <div id="painel">
+        <h1>Highway</h1>
+        <span>Obra <strong id="gasto"></strong> de <strong id="teto"></strong></span>
+        <span>Pico <strong id="relogio"></strong></span>
+        <span>Passaram <strong id="passaram">0</strong></span>
+        <span>Espera média <strong id="espera">0 s</strong></span>
+      </div>
+      <div id="direita"><span id="fps">…</span><button id="camera" type="button">Centralizar</button></div>
+    </div>
+    <section id="rotas" aria-label="Rotas entre as cidades">
+      <button id="rotas-titulo" type="button" aria-expanded="true" aria-controls="rotas-lista"><span></span><svg viewBox="0 0 12 8" width="12" height="8" aria-hidden="true"><path d="M1 1.5l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+      <div id="rotas-lista"></div>
+    </section>
+    <p id="nota" role="status"></p>
+    <section id="mesa" aria-label="Painel de obra">
+      <div id="obra" data-carta="via">
+        <div id="cartas" class="grupo" role="group" aria-label="Parte do painel">
+          <button type="button" data-carta-de="tracado">Traçado</button>
+          <button type="button" data-carta-de="via">Via</button>
+          <button type="button" data-carta-de="altura">Altura</button>
+        </div>
+        <div class="carta" data-nome="tracado">
+          <div id="tracos" role="group" aria-label="Como desenhar"></div>
+          <div id="encaixes" role="group" aria-label="Encaixes"></div>
+        </div>
+        <div class="carta" data-nome="via"><div id="vias"></div></div>
+        <div class="carta" data-nome="altura"><b>Altura e custo</b><div id="alturas" role="group" aria-label="Altura e custo"></div></div>
+      </div>
+      <div id="sinal" hidden>
+        <div class="grupo" role="group" aria-label="O que editar neste cruzamento">
+          <button type="button" data-aba="rotas">Rotas</button>
+          <button type="button" data-aba="regras">Preferência</button>
+          <button type="button" data-aba="sinal">Semáforo</button>
+          <button type="button" id="fechar">Fechar</button>
+        </div>
+        <div id="ajuste"></div>
+      </div>
+      <p id="ajuda"></p>
+      <div id="rodape">
+        <div id="dias" class="grupo" role="group" aria-label="Dia do teste"></div>
+        <div id="velocidade" class="grupo" role="group" aria-label="Velocidade">
+          <button type="button" data-vel="1">1×</button>
+          <button type="button" data-vel="2">2×</button>
+          <button type="button" data-vel="4">4×</button>
+        </div>
+        <div id="acoes" class="grupo">
+          <button id="parar" type="button">Voltar à obra</button>
+          <button id="soltar" type="button">Soltar trânsito</button>
+        </div>
+      </div>
+    </section>
+    <div id="fim" hidden>
+      <div role="dialog" aria-labelledby="fim-titulo">
+        <h2 id="fim-titulo"></h2>
+        <p id="fim-texto"></p>
+        <ul id="fim-metas"></ul>
+        <div class="grupo"><button id="de-novo" type="button">Voltar à obra</button><button id="seguinte" type="button"></button></div>
+      </div>
+    </div>
+    <p id="falha" hidden>Este navegador não conseguiu abrir o 3D. Tente pelo Chrome, Edge ou Firefox atualizado, com a aceleração de vídeo ligada.</p>
+    <script type="module" src="/src/highway/main.ts"></script>
   </body>
 </html>

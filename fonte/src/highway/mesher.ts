@@ -1,17 +1,7 @@
 import { BufferGeometry, Color, Float32BufferAttribute } from "three";
-import { offset, Path, type V } from "./sim";
+import { offset, type V } from "./geo";
 
-export function rng(seed: number) {
-  let a = seed;
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-type P3 = [number, number, number];
+export type P3 = [number, number, number];
 
 /** Junta muitas peças coloridas numa geometria só, para o mapa custar poucas chamadas de desenho. */
 export class Mesher {
@@ -108,18 +98,6 @@ export class Mesher {
     const b = offset(line, right);
     for (let i = 1; i < line.length; i++) {
       this.quad([a[i - 1].x, y, a[i - 1].z], [b[i - 1].x, y, b[i - 1].z], [b[i].x, y, b[i].z], [a[i].x, y, a[i].z], color);
-    }
-  }
-
-  dashes(line: V[], lat: number, width: number, on: number, off: number, y: number, color: string, from = 0, to = Infinity) {
-    const path = new Path(offset(line, lat));
-    const end = Math.min(to, path.length);
-    for (let d = from; d + on * 0.4 < end; d += on + off) {
-      const pts: V[] = [];
-      const stop = Math.min(end, d + on);
-      const n = Math.max(1, Math.ceil((stop - d) / 3));
-      for (let i = 0; i <= n; i++) pts.push(path.at(d + ((stop - d) * i) / n));
-      this.ribbon(pts, -width / 2, width / 2, y, color);
     }
   }
 

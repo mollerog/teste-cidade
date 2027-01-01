@@ -1,0 +1,877 @@
+import {
+  ACESFilmicToneMapping, CanvasTexture, CircleGeometry, Color, DirectionalLight, DoubleSide, Group, HemisphereLight,
+  InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, MOUSE, PCFShadowMap, PerspectiveCamera, Plane,
+  PlaneGeometry, Quaternion, Raycaster, RepeatWrapping, RingGeometry, Scene, SRGBColorSpace, TOUCH, Vector2, Vector3,
+  WebGLRenderer, type Material,
+} from "three";
+import { MapControls } from "three/examples/jsm/controls/MapControls.js";
+import { Path, rng, type V } from "./geo";
+import { BUILD, WORLD, type Cls, type Height, type Place } from "./levels";
+import { Mesher } from "./mesher";
+import { halfOf, laneKey, lanesIn, LANE, laneAt, Net, STOP_GAP, type Arm, type Node, type Plan, type Snap } from "./net";
+import { routePath, shapeOf } from "./junction";
+import { ghostGeometry, poleSpot, roadGeometry, routeGeometry, tripGeometry, Y } from "./roads";
+import { SIGN, type Car, type Traffic } from "./traffic";
+import { plantTrees, townGeometry, treeGeometry, vehicleGeometry, type BodyKind, type Tree, type TreeKind } from "./town";
+
+const PAINTS = ["#f4f1ea", "#d8dadb", "#3b4046", "#b83227", "#2e5f94", "#e3b23a", "#5f7f5a", "#8a8f94"];
+const LAMP = { verde: "#35e07a", amarelo: "#ffc531", vermelho: "#ff4433" } as const;
+const MAX = 220;
+
+function grassTexture() {
+  const c = document.createElement("canvas");
+  c.width = c.height = 1024;
+  const x = c.getContext("2d")!;
+  const r = rng(5);
+  x.fillStyle = "#8a9f58";
+  x.fillRect(0, 0, 1024, 1024);
+  // Desenha também nas bordas opostas, para a textura repetir sem emenda.
+  const spot = (px: number, py: number, rad: number, tone: string, a: number) => {
+    for (const dx of [-1024, 0, 1024]) for (const dy of [-1024, 0, 1024]) {
+      if (px + dx < -rad || px + dx > 1024 + rad || py + dy < -rad || py + dy > 1024 + rad) continue;
+      const g = x.createRadialGradient(px + dx, py + dy, 0, px + dx, py + dy, rad);
+      g.addColorStop(0, tone);
+      g.addColorStop(1, `${tone}00`);
+      x.globalAlpha = a;
+      x.fillStyle = g;
+      x.fillRect(px + dx - rad, py + dy - rad, rad * 2, rad * 2);
+    }
+  };
+  for (let i = 0; i < 90; i++) spot(r() * 1024, r() * 1024, 50 + r() * 150, ["#748c48", "#9dab62", "#a9a264", "#7b9250"][i % 4], 0.5);
+  for (let i = 0; i < 16; i++) spot(r() * 1024, r() * 1024, 22 + r() * 46, "#bd8a58", 0.42);
+  x.globalAlpha = 0.5;
+  for (let i = 0; i < 9000; i++) {
+    x.fillStyle = r() < 0.5 ? "#71893f" : "#a8b56b";
+    x.fillRect(r() * 1024, r() * 1024, 1.5, 2 + r() * 3);
+  }
+  x.globalAlpha = 0.9;
+  for (let i = 0; i < 260; i++) {
+    x.fillStyle = r() < 0.6 ? "#fff6da" : "#f0cf4a";
+    x.fillRect(r() * 1024, r() * 1024, 2.4, 2.4);
+  }
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  t.wrapS = t.wrapT = RepeatWrapping;
+  t.repeat.set(7, 5.4);
+  t.anisotropy = 8;
+  return t;
+}
+
+function signTexture(kind: "pare" | "preferencia") {
+  const c = document.createElement("canvas");
+  c.width = c.height = 256;
+  const x = c.getContext("2d")!;
+  const shape = (n: number, rad: number, turn: number, tone: string, cy = 128) => {
+    x.beginPath();
+    for (let i = 0; i < n; i++) {
+      const a = turn + (i / n) * Math.PI * 2;
+      x.lineTo(128 + Math.cos(a) * rad, cy + Math.sin(a) * rad);
+    }
+    x.closePath();
+    x.fillStyle = tone;
+    x.fill();
+  };
+  if (kind === "pare") {
+    shape(8, 126, Math.PI / 8, "#ffffff");
+    shape(8, 114, Math.PI / 8, "#c8281e");
+    x.fillStyle = "#fff";
+    x.font = "800 82px Arial, sans-serif";
+    x.textAlign = "center";
+    x.textBaseline = "middle";
+    x.fillText("PARE", 128, 134, 196);
+  } else {
+    shape(3, 140, Math.PI / 2, "#c8281e", 100);
+    shape(3, 88, Math.PI / 2, "#ffffff", 100);
+  }
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  return t;
+}
+
+/** Placa verde de rodovia com o nome da cidade. */
+function plateTexture(p: Place) {
+  const c = document.createElement("canvas");
+  c.width = 768;
+  c.height = 256;
+  const x = c.getContext("2d")!;
+  x.fillStyle = "#0f6b43";
+  x.fillRect(0, 0, 768, 256);
+  x.strokeStyle = "#ffffff";
+  x.lineWidth = 10;
+  x.strokeRect(14, 14, 740, 228);
+  x.fillStyle = "#ffffff";
+  x.textAlign = "center";
+  x.textBaseline = "middle";
+  x.font = "700 104px Outfit, Arial, sans-serif";
+  x.fillText(p.name, 384, 104, 690);
+  x.font = "600 52px Outfit, Arial, sans-serif";
+  x.fillText(p.road, 384, 196, 690);
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+
+/** Teclas da câmera: direita, frente e giro. */
+const MOVE: Record<string, [number, number, number]> = {
+  KeyW: [0, 1, 0], KeyS: [0, -1, 0], KeyA: [-1, 0, 0], KeyD: [1, 0, 0], KeyQ: [0, 0, 1], KeyE: [0, 0, -1],
+  ArrowUp: [0, 1, 0], ArrowDown: [0, -1, 0], ArrowLeft: [-1, 0, 0], ArrowRight: [1, 0, 0],
+};
+
+/** Passo da grade, em metros, e do encaixe de ângulo. */
+const GRID = 10;
+const STEP = Math.PI / 12;
+
+export type Draw = "reta" | "curva" | "arco" | "rotatoria";
+export type Tool = { kind: "via"; cls: Cls; level: Height; draw: Draw } | { kind: "trocar"; cls: Cls } | { kind: "demolir"; whole: boolean } | { kind: "faixa"; by: 1 | -1 } | { kind: "copiar" } | { kind: "nada" };
+/** Ferramenta que trata o próprio mouse no mapa. */
+export interface Hand {
+  /** O que o clique faria agora. */
+  readonly tip: string;
+  /** Há um passo a desfazer com o botão direito. */
+  readonly busy: boolean;
+  /** Arrastar é da ferramenta, não da câmera. */
+  readonly grabs?: boolean;
+  down?(e: PointerEvent, p: V | null): void;
+  /** Devolve se há algo para clicar ali. */
+  move(p: V, e: PointerEvent): boolean;
+  click(p: V, e: PointerEvent): void;
+  up?(p: V | null): void;
+  cancel(): void;
+}
+
+export type Tab = "rotas" | "regras" | "sinal";
+export const ARM_TINT = ["#ff8a1f", "#3fa7ff", "#3ddc84", "#ff6fae"];
+const RULE_TINT = { segue: "#3ddc84", cede: "#ffc531", para: "#ff5b47" } as const;
+
+export class View {
+  readonly renderer: WebGLRenderer;
+  readonly camera = new PerspectiveCamera(30, 1, 10, 2400);
+  readonly controls: MapControls;
+  tool: Tool = { kind: "via", cls: "avenida", level: 0, draw: "curva" };
+  hand: Hand | null = null;
+  /** Ajudas de encaixe. */
+  aids = { ligar: true, angulo: false, grade: false, emendar: true };
+  /** Canto do arco, escolhido antes do fim. */
+  bend: V | null = null;
+  /** De onde sai a via que o jogador está puxando. */
+  from: Snap | null = null;
+  selected: number | null = null;
+  /** O que o painel do cruzamento mostra no asfalto. */
+  sheet: { tab: Tab; lane: string | null; phase: number; hover: string | null } = { tab: "rotas", lane: null, phase: 0, hover: null };
+  /** O que está embaixo do mouse no mapa. */
+  over: "cruzamento" | "via" | "ponto" | "chao" | null = null;
+  onBuild: (plan: Plan) => void = () => {};
+  onPick: (node: number) => void = () => {};
+  onSwap: (edge: number) => void = () => {};
+  onPlan: (plan: Plan | null) => void = () => {};
+  onNote: (text: string) => void = () => {};
+  private scene = new Scene();
+  private sun = new DirectionalLight("#fff0d2", 3.1);
+  private paint = new MeshStandardMaterial({ vertexColors: true, roughness: 0.92 });
+  private roads = new Mesh(undefined, this.paint);
+  private ghost = new Mesh(undefined, new MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.72, side: DoubleSide }));
+  /** Destaque das ferramentas por cima das vias. */
+  private over3 = new Mesh(undefined, new MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.7, side: DoubleSide, depthTest: false }));
+  private spot = new Group();
+  private grid = new Group();
+  private trees: Tree[];
+  private treeMesh = new Map<TreeKind, InstancedMesh>();
+  private bodies = new Map<BodyKind, InstancedMesh>();
+  private handles: { node: number; g: Group }[] = [];
+  private control = new Group();
+  private lamps: { node: Node; key: string; mats: Record<"verde" | "amarelo" | "vermelho", MeshBasicMaterial>; bar: MeshBasicMaterial }[] = [];
+  private ray = new Raycaster();
+  private ground = new Plane(new Vector3(0, 1, 0), 0);
+  private down: { x: number; y: number; touch: boolean } | null = null;
+  private plan: Plan | null = null;
+  private covered = 0;
+  private signs = { pare: signTexture("pare"), preferencia: signTexture("preferencia") };
+  private tmp = new Matrix4();
+  private quat = new Quaternion();
+  private routes = new Mesh(undefined, new MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.95, side: DoubleSide, toneMapped: false }));
+  private trail = new Mesh(undefined, new MeshBasicMaterial({ vertexColors: true, side: DoubleSide, toneMapped: false, depthTest: false }));
+  private keys = new Set<string>();
+  private fly: { target: Vector3; at: Vector3 } | null = null;
+  private home0: { target: Vector3; at: Vector3 } | null = null;
+  private then = 0;
+  private painted = "";
+  private ringGeo = new RingGeometry(4, 5.3, 36).rotateX(-Math.PI / 2);
+  private discGeo = new CircleGeometry(4, 36).rotateX(-Math.PI / 2);
+
+  constructor(readonly canvas: HTMLCanvasElement, readonly net: Net, readonly game: Traffic) {
+    const touch = matchMedia("(pointer: coarse)").matches;
+    this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+    this.renderer.setPixelRatio(Math.min(touch ? 1.75 : 2, window.devicePixelRatio || 1));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = PCFShadowMap;
+    this.renderer.toneMapping = ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 0.92;
+    this.scene.background = new Color("#bfe0e4");
+
+    this.scene.add(new HemisphereLight("#dff1ff", "#a98d5c", 1.7));
+    this.sun.position.set(-237, 300, -150);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.setScalar(touch ? 2048 : 4096);
+    const sc = this.sun.shadow.camera;
+    sc.left = -370; sc.right = 370; sc.top = 300; sc.bottom = -300; sc.near = 20; sc.far = 800;
+    this.sun.shadow.normalBias = 0.5;
+    this.sun.shadow.bias = -0.0004;
+    this.scene.add(this.sun);
+
+    const lawn = new Mesh(
+      new PlaneGeometry(WORLD.x * 2, WORLD.z * 2).rotateX(-Math.PI / 2),
+      new MeshStandardMaterial({ map: grassTexture(), roughness: 1 }),
+    );
+    lawn.receiveShadow = true;
+    this.scene.add(lawn);
+
+    const around = new Net(net.level, true);
+    const town = townGeometry(net.level, around);
+    const buildings = new Mesh(town.geometry, this.paint);
+    const streets = new Mesh(roadGeometry(around), this.paint);
+    buildings.castShadow = buildings.receiveShadow = streets.receiveShadow = true;
+    this.scene.add(buildings, streets);
+    for (const p of net.level.places) this.gantry(p);
+
+    this.trees = plantTrees(town.taken, around);
+    for (const kind of ["mangueira", "ipe", "palmeira", "mata"] as TreeKind[]) {
+      const mesh = new InstancedMesh(treeGeometry(kind), this.paint, this.trees.filter((t) => t.kind === kind).length);
+      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.frustumCulled = false;
+      this.treeMesh.set(kind, mesh);
+      this.scene.add(mesh);
+    }
+    const shell = new MeshStandardMaterial({ vertexColors: true, roughness: 0.45 });
+    for (const kind of ["hatch", "sedan", "picape", "moto", "onibus", "caminhao"] as BodyKind[]) {
+      const mesh = new InstancedMesh(vehicleGeometry(kind), shell, MAX);
+      for (let i = 0; i < MAX; i++) mesh.setColorAt(i, new Color("#fff"));
+      mesh.castShadow = true;
+      mesh.count = 0;
+      mesh.frustumCulled = false;
+      this.bodies.set(kind, mesh);
+      this.scene.add(mesh);
+    }
+
+    this.roads.receiveShadow = this.roads.castShadow = true;
+    this.ghost.visible = this.spot.visible = false;
+    this.ghost.renderOrder = 2;
+    this.spot.add(this.disc("#1fa37a"));
+    this.routes.visible = false;
+    const mesh = new Mesher();
+    for (let x = -BUILD.x; x <= BUILD.x; x += GRID) mesh.ribbon([{ x, z: -BUILD.z }, { x, z: BUILD.z }], -0.1, 0.1, 0.12, "#fffaf0");
+    for (let z = -110; z <= 110; z += GRID) mesh.ribbon([{ x: -BUILD.x, z }, { x: BUILD.x, z }], -0.1, 0.1, 0.12, "#fffaf0");
+    this.grid.add(new Mesh(mesh.build(), new MeshBasicMaterial({ color: "#fffaf0", transparent: true, opacity: 0.45, depthWrite: false, side: DoubleSide })));
+    this.grid.visible = false;
+    this.scene.add(this.grid);
+    this.routes.frustumCulled = false;
+    this.scene.add(this.roads, this.ghost, this.spot, this.control, this.routes, this.trail, this.over3);
+    this.over3.visible = this.over3.frustumCulled = false;
+    this.over3.renderOrder = 2;
+    this.trail.visible = this.trail.frustumCulled = false;
+    this.trail.renderOrder = 2;
+
+    this.controls = new MapControls(this.camera, canvas);
+    this.controls.enableDamping = true;
+    this.controls.dampingFactor = 0.12;
+    this.controls.minDistance = 60;
+    this.controls.maxDistance = 1150;
+    this.controls.minPolarAngle = 0.1;
+    this.controls.maxPolarAngle = 1.25;
+    this.controls.mouseButtons = { LEFT: MOUSE.PAN, MIDDLE: MOUSE.DOLLY, RIGHT: MOUSE.ROTATE };
+    this.controls.touches = { ONE: TOUCH.PAN, TWO: TOUCH.DOLLY_ROTATE };
+    this.home();
+
+    canvas.addEventListener("pointerdown", (e) => {
+      this.fly = null;
+      if (e.isPrimary && e.button === 0) this.down = { x: e.clientX, y: e.clientY, touch: e.pointerType === "touch" };
+      // Com dois dedos é câmera, não obra.
+      if (!e.isPrimary) this.down = null;
+      if (this.down && this.handy) this.hand!.down?.(e, this.at(e));
+      else if (!e.isPrimary && this.hand?.grabs) this.hand.cancel();
+    });
+    canvas.addEventListener("pointermove", (e) => this.move(e));
+    canvas.addEventListener("pointerup", (e) => {
+      if (!this.down || !e.isPrimary) return;
+      const still = Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) < 8;
+      const drawn = this.down.touch && this.from;
+      this.down = null;
+      if (!still && this.handy) return this.hand!.up?.(this.at(e));
+      if (still || drawn) this.click(e);
+    });
+    canvas.addEventListener("pointercancel", () => {
+      this.down = null;
+      if (this.hand?.grabs) this.hand.cancel();
+    });
+    canvas.addEventListener("pointerleave", () => (this.over = null));
+    canvas.addEventListener("wheel", () => (this.fly = null), { passive: true });
+    addEventListener("keydown", (e) => {
+      // O foco num controle deslizante usa as setas; letras valem sempre.
+      if (e.ctrlKey || e.metaKey || e.altKey || (e.code.startsWith("Arrow") && e.target instanceof HTMLInputElement)) return;
+      if (!MOVE[e.code]) return;
+      if (e.code.startsWith("Arrow")) e.preventDefault();
+      this.keys.add(e.code);
+      this.fly = null;
+    });
+    addEventListener("keyup", (e) => this.keys.delete(e.code));
+    addEventListener("blur", () => this.keys.clear());
+    new ResizeObserver(() => this.fit()).observe(canvas.parentElement!);
+    this.fit();
+    this.refresh();
+  }
+
+  /** A ferramenta atual cuida do mouse? */
+  private get handy() {
+    return !!this.hand && this.game.phase === "obra" && this.selected === null;
+  }
+
+  paintOver(m: Mesher | null) {
+    this.over3.visible = !!m;
+    if (!m) return;
+    this.over3.geometry.dispose();
+    this.over3.geometry = m.build();
+  }
+
+  private disc(color: string) {
+    const g = new Group();
+    const ring = new Mesh(this.ringGeo, new MeshBasicMaterial({ color, transparent: true, opacity: 0.95, depthTest: false }));
+    const disc = new Mesh(this.discGeo, new MeshBasicMaterial({ color: "#fff3d6", transparent: true, opacity: 0.55, depthTest: false }));
+    ring.renderOrder = disc.renderOrder = 3;
+    g.add(ring, disc);
+    g.position.y = 0.6;
+    return g;
+  }
+
+  /** Pórtico com a placa, no ponto em que a fila faz perder. */
+  private gantry(p: Place) {
+    const path = new Path(p.line);
+    const at = path.at(SIGN);
+    const d = path.dir(SIGN);
+    const half = halfOf(p.cls) + 1.6;
+    const g = new Group();
+    g.position.set(at.x, 0, at.z);
+    g.rotation.y = Math.atan2(d.x, d.z);
+    const m = new Mesher();
+    for (const k of [-half, half]) m.rod(k, 0, 0, 0.35, 0.3, 11.5, "#8c8f8c", 8);
+    m.box(0, 11, 0, half * 2, 0.45, 0.45, "#8c8f8c");
+    m.box(0, 7.1, 0, 15.6, 5.3, 0.3, "#0c5334");
+    const frame = new Mesh(m.build(), this.paint);
+    frame.castShadow = true;
+    g.add(frame);
+    const mat = new MeshBasicMaterial({ map: plateTexture(p) });
+    for (const s of [1, -1]) {
+      const plate = new Mesh(new PlaneGeometry(15.3, 5.1), mat);
+      plate.position.set(0, 9.75, s * 0.18);
+      if (s < 0) plate.rotation.y = Math.PI;
+      g.add(plate);
+    }
+    this.scene.add(g);
+  }
+
+  /** Abre o painel de um cruzamento e chega perto dele; null fecha e volta a câmera. */
+  open(id: number | null) {
+    if (id === this.selected) return this.signal();
+    const now = { target: this.controls.target.clone(), at: this.camera.position.clone() };
+    if (this.selected === null) this.home0 = now;
+    this.selected = id;
+    this.sheet = { ...this.sheet, lane: null, phase: 0, hover: null };
+    if (id === null) this.fly = this.home0;
+    else {
+      const n = this.net.nodes.get(id)!;
+      const target = new Vector3(n.x, 0, n.z);
+      const tall = this.canvas.clientWidth < this.canvas.clientHeight;
+      this.fly = { target, at: target.clone().add(new Vector3(-12, 92, 62).multiplyScalar(tall ? 1.65 : 1.15)) };
+    }
+    this.signal();
+  }
+
+  /** WASD ou setas: anda para onde a câmera aponta, mais rápido quando ela está longe. */
+  private steer(dt: number) {
+    const v = [0, 0, 0];
+    for (const k of this.keys) MOVE[k].forEach((x, i) => (v[i] += x));
+    if (!v.some(Boolean)) return;
+    const { target } = this.controls;
+    const arm = this.camera.position.clone().sub(target);
+    const flat = Math.hypot(arm.x, arm.z) || 1;
+    const ahead = { x: -arm.x / flat, z: -arm.z / flat };
+    const size = Math.hypot(v[0], v[1]) || 1;
+    const step = (arm.length() * 0.75 * dt) / size;
+    const dx = (ahead.x * v[1] - ahead.z * v[0]) * step;
+    const dz = (ahead.z * v[1] + ahead.x * v[0]) * step;
+    const x = Math.max(-230, Math.min(230, target.x + dx)) - target.x;
+    const z = Math.max(-170, Math.min(170, target.z + dz)) - target.z;
+    target.x += x;
+    target.z += z;
+    arm.applyAxisAngle(new Vector3(0, 1, 0), v[2] * dt * 1.4);
+    this.camera.position.copy(target).add(arm);
+  }
+
+  /** Rotas do cruzamento aberto, com a cor do que está sendo editado. */
+  paintRoutes() {
+    const n = this.selected === null ? undefined : this.net.nodes.get(this.selected);
+    this.routes.visible = !!n;
+    if (!n) return;
+    const { tab, lane, phase } = this.sheet;
+    const arms = this.net.armsOf(n.id);
+    // Durante o pico valem as luzes do momento; na obra, a fase que está sendo editada.
+    const live = this.game.phase !== "obra";
+    const open = live ? this.greens(n) : (this.net.phasesOf(n)[phase]?.open ?? []);
+    this.painted = live ? open.join() : "";
+    const list = shapeOf(this.net, n).routes
+      .filter((r) => !(tab === "sinal" && n.mode === "semaforo") || open.includes(r.key))
+      .map((r) => ({
+        path: r.path,
+        color: tab === "regras" ? RULE_TINT[this.net.ruleOf(n, r.from, r.lane)] : tab === "sinal" ? "#3ddc84" : ARM_TINT[arms.indexOf(r.from)],
+        strong: lane === r.key,
+      }));
+    // Com o mouse numa saída: vermelho no que o clique corta, verde no que ele liga.
+    const aim = lane && tab === "rotas" && this.sheet.hover ? this.net.routeBetween(n, lane, this.sheet.hover) : null;
+    if (aim) {
+      const linked = this.net.routesAt(n).some((r) => r.key === aim.key && r.outKey === aim.outKey);
+      list.push({ path: routePath(this.net, n, aim), color: linked ? "#ff3b30" : "#3ddc84", strong: true });
+    }
+    this.routes.geometry.dispose();
+    this.routes.geometry = routeGeometry(list);
+  }
+
+  /** Destaca uma viagem no mapa; null apaga. */
+  showTrip(from: Place | null, to: Place | null) {
+    this.trail.visible = !!from && !!to;
+    if (!from || !to) return;
+    const tip = (p: Place) => p.line[p.line.length - 1];
+    this.trail.geometry.dispose();
+    this.trail.geometry = tripGeometry(this.game.trip(from.id, to.id), [tip(from), tip(to)], from.tint);
+  }
+
+  private greens(n: Node) {
+    return this.net.lanesIn(n).map((l) => l.key).filter((k) => this.game.light(n, k) === "verde");
+  }
+
+  /** Onde fica cada faixa do cruzamento aberto, na tela. */
+  lanePoint(n: Node, arm: Arm, lane: number, out: boolean) {
+    const stop = this.net.stopOf(n.id, arm);
+    const d = Math.min(arm.out.length, out ? arm.setback + 2 : arm.setback + STOP_GAP + stop.back + 2.5 + lane * 3.4);
+    const p = arm.out.at(d);
+    const t = arm.out.dir(d);
+    const k = laneAt(arm.edge.cls, lane, arm.atA !== out) * (out ? 1 : -1);
+    return this.project(p.x - t.z * k, 0.4, p.z + t.x * k);
+  }
+
+  /** Um ponto à frente da faixa, para a linha até o mouse sair no sentido dela. */
+  laneAhead(n: Node, arm: Arm, lane: number) {
+    const d = arm.setback + STOP_GAP + this.net.stopOf(n.id, arm).back;
+    const p = arm.out.at(d);
+    const t = arm.out.dir(d);
+    const k = -laneAt(arm.edge.cls, lane, arm.atA);
+    return this.project(p.x - t.z * k - t.x * 14, 0.4, p.z + t.x * k - t.z * 14);
+  }
+
+  /** Lugar da placa clicável: atrás dos botões das faixas que chegam. */
+  signPoint(n: Node, arm: Arm) {
+    const lanes = lanesIn(arm);
+    const d = Math.min(arm.out.length, arm.setback + STOP_GAP + this.net.stopOf(n.id, arm).back + 7 + lanes * 3.4);
+    const p = arm.out.at(d);
+    const t = arm.out.dir(d);
+    const k = -laneAt(arm.edge.cls, (lanes - 1) / 2, arm.atA);
+    return this.project(p.x - t.z * k, 0.4, p.z + t.x * k);
+  }
+
+  polePoint(n: Node, arm: Arm) {
+    const { p, t, left } = poleSpot(this.net, n, arm);
+    const k = (arm.half + 1.6) * (left ? -1 : 1);
+    return this.project(p.x + t.z * k, 1, p.z - t.x * k);
+  }
+
+  /** O jogador arrasta o poste: volta a distância e o lado que aquele ponto pede. */
+  dragPole(n: Node, arm: Arm, e: PointerEvent) {
+    const p = this.at(e);
+    if (!p) return;
+    const { s } = arm.out.nearest(p);
+    const c = arm.out.at(s);
+    const t = arm.out.dir(s);
+    const side = (p.x - c.x) * t.z - (p.z - c.z) * t.x;
+    this.net.moveStop(n, arm, s - arm.setback - STOP_GAP, side < 0);
+    this.signal();
+  }
+
+  home() {
+    this.fly = null;
+    // Afasta a câmera até a área de obra caber na parte da tela que os painéis não cobrem.
+    const [w, h] = [this.canvas.clientWidth, this.canvas.clientHeight];
+    const tall = w < h;
+    const top = tall ? 150 : 74;
+    const points = [-1, 1].flatMap((x) => [-1, 1].map((z) => [x * (BUILD.x + 6), z * (BUILD.z + 4)]));
+    for (let d = 0.7; d < 4; d += 0.04) {
+      this.controls.target.set(0, 0, 0);
+      this.camera.position.set(tall ? -20 * d : -46 * d, 250 * d, 178 * d);
+      this.controls.update();
+      this.camera.updateMatrixWorld();
+      const fits = points.every(([x, z]) => {
+        const p = this.project(x, 0, z);
+        return p.x > 8 && p.x < w - 8 && p.y > top && p.y < h - this.covered - 6;
+      });
+      if (fits) break;
+    }
+  }
+
+  /** Altura do painel de baixo: o centro do mapa sobe para não ficar atrás dele. */
+  cover(px: number) {
+    if (px === this.covered) return;
+    this.covered = px;
+    this.fit();
+  }
+
+  private fit() {
+    const box = this.canvas.parentElement!;
+    const [w, h] = [Math.max(1, box.clientWidth), Math.max(1, box.clientHeight)];
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.camera.setViewOffset(w, h, 0, this.covered / 2 - (w < h ? 60 : 36), w, h);
+  }
+
+  private at(e: PointerEvent): V | null {
+    const r = this.canvas.getBoundingClientRect();
+    this.ray.setFromCamera(new Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2), this.camera);
+    const p = this.ray.ray.intersectPlane(this.ground, new Vector3());
+    return p && { x: p.x, z: p.z };
+  }
+
+  private junctionAt(p: V) {
+    for (const n of this.net.nodes.values()) {
+      if (!this.net.isJunction(n) || n.id === this.selected) continue;
+      if (Math.hypot(n.x - p.x, n.z - p.z) < Math.max(...this.net.armsOf(n.id).map((a) => a.setback))) return n;
+    }
+    return null;
+  }
+
+  private move(e: PointerEvent) {
+    const p = this.at(e);
+    this.over = null;
+    if (!p) return;
+    const ringing = this.tool.kind === "via" && this.tool.draw === "rotatoria" && this.game.phase === "obra" && this.selected === null;
+    const edits = !this.from && !ringing && (this.tool.kind === "via" || this.tool.kind === "nada" || this.game.phase !== "obra");
+    if (edits && this.junctionAt(p)) {
+      this.over = "cruzamento";
+      this.canvas.style.cursor = "pointer";
+      this.spot.visible = false;
+      return;
+    }
+    if (this.game.phase !== "obra" || this.selected !== null || this.tool.kind === "nada") {
+      this.canvas.style.cursor = "grab";
+      return;
+    }
+    this.controls.enablePan = !(this.down?.touch && this.from) && !this.hand?.grabs;
+    if (this.hand) {
+      this.over = this.hand.move(p, e) ? "via" : null;
+      this.canvas.style.cursor = this.hand.grabs ? "crosshair" : this.over ? "pointer" : "grab";
+      return;
+    }
+    if (this.tool.kind !== "via") {
+      const swapping = this.tool.kind === "trocar";
+      const edge = this.net.edgeAt(p, swapping);
+      this.over = edge ? "via" : null;
+      // Mostra como a via fica antes do clique: verde se dá, vermelho se não dá.
+      this.ghost.visible = !!edge && swapping;
+      this.plan = edge && this.tool.kind === "trocar" ? this.net.planSwap(edge.id, this.tool.cls) : null;
+      if (this.plan) {
+        this.ghost.geometry.dispose();
+        this.ghost.geometry = ghostGeometry(this.net, this.plan);
+      }
+      this.canvas.style.cursor = this.over ? "pointer" : "grab";
+      return;
+    }
+    const s = this.aim(p);
+    this.canvas.style.cursor = s.kind === "free" && !this.from ? "grab" : "crosshair";
+    this.over = s.kind === "free" ? "chao" : "ponto";
+    this.spot.visible = s.kind !== "free";
+    this.spot.position.set(s.p.x, 0.6, s.p.z);
+    if (this.from) this.sketch(s);
+  }
+
+  /** Ponto da obra para onde o jogador aponta, com os encaixes ligados. */
+  private aim(p: V): Snap {
+    const from = this.from ?? undefined;
+    // O raio da rotatória é livre; só o centro procura um cruzamento para trocar.
+    if (this.from && this.tool.kind === "via" && this.tool.draw === "rotatoria") return { kind: "free", p };
+    const s = this.net.snap(p, from, this.aids.ligar);
+    if (s.kind !== "free") return s;
+    let q = p;
+    if (this.aids.grade) q = { x: Math.round(p.x / GRID) * GRID, z: Math.round(p.z / GRID) * GRID };
+    else if (this.aids.angulo && from) {
+      const o = this.tool.kind === "via" && this.tool.draw === "arco" && this.bend ? this.bend : from.p;
+      const d = Math.hypot(p.x - o.x, p.z - o.z);
+      // A partir de uma via, o ângulo conta do sentido dela.
+      const t = from.kind === "edge" ? this.net.path(this.net.edges.get(from.id)!).dir(from.s) : from.kind === "node" ? (this.net.armsOf(from.id)[0]?.dir ?? { x: 1, z: 0 }) : { x: 1, z: 0 };
+      const base = Math.atan2(t.z, t.x);
+      const a = base + Math.round((Math.atan2(p.z - o.z, p.x - o.x) - base) / STEP) * STEP;
+      q = { x: o.x + Math.cos(a) * d, z: o.z + Math.sin(a) * d };
+    }
+    return { kind: "free", p: q };
+  }
+
+  /** Mostra ou esconde a grade da área de obra. */
+  showGrid() {
+    this.grid.visible = this.aids.grade && this.game.phase === "obra";
+  }
+
+  private sketch(to: Snap) {
+    if (this.tool.kind !== "via" || !this.from) return;
+    const { cls, level, draw } = this.tool;
+    // No arco, o primeiro toque depois do começo marca o canto.
+    if (draw === "rotatoria") this.plan = this.net.planRing(this.from.p, Math.hypot(to.p.x - this.from.p.x, to.p.z - this.from.p.z), cls);
+    else this.plan = this.net.plan(this.from, to, cls, level, draw === "arco" ? (this.bend ?? "reta") : draw);
+    this.ghost.geometry.dispose();
+    this.ghost.geometry = ghostGeometry(this.net, this.plan);
+    this.ghost.visible = true;
+    this.onPlan(this.plan);
+  }
+
+  private click(e: PointerEvent) {
+    this.controls.enablePan = !this.hand?.grabs;
+    const p = this.at(e);
+    if (!p) return;
+    // Clicar num cruzamento abre a edição, a não ser que uma via esteja sendo puxada.
+    const ringing = this.tool.kind === "via" && this.tool.draw === "rotatoria" && this.game.phase === "obra" && this.selected === null;
+    if (!this.from && !ringing && (this.tool.kind === "via" || this.tool.kind === "nada" || this.game.phase !== "obra")) {
+      const n = this.junctionAt(p);
+      if (n) return this.onPick(n.id);
+      if (this.selected !== null) return;
+    }
+    if (this.game.phase !== "obra" || this.tool.kind === "nada") return;
+    if (this.tool.kind === "trocar") {
+      const edge = this.net.edgeAt(p, true);
+      if (edge) this.onSwap(edge.id);
+      else this.onNote("Toque em cima da via que você quer trocar.");
+      this.plan = null;
+      this.ghost.visible = false;
+      return;
+    }
+    if (this.hand) return this.hand.click(p, e);
+    if (this.tool.kind !== "via") return;
+    const s = this.aim(p);
+    if (!this.from) {
+      if (Math.abs(p.x) > BUILD.x || Math.abs(p.z) > BUILD.z) return this.onNote("Só dá para construir dentro da linha tracejada.");
+      if (!ringing && s.kind === "free" && this.net.inWater(p, 13)) return this.onNote("Comece em terra firme, longe da água.");
+      this.from = s;
+      this.onPlan(null);
+      return;
+    }
+    if (this.tool.draw === "arco" && !this.bend) {
+      if (s.kind === "node" && this.from.kind === "node" && s.id === this.from.id) return;
+      this.bend = s.p;
+      this.onPlan(null);
+      return;
+    }
+    this.sketch(s);
+    const plan = this.plan!;
+    if (!plan.ok) return this.onNote(plan.why);
+    this.cancel();
+    this.onBuild(plan);
+    // Ponta solta: continua a mesma via dali.
+    if (!ringing && s.kind === "free" && this.aids.emendar) {
+      this.from = this.net.snap(s.p);
+      this.onPlan(null);
+    }
+  }
+
+  /** Desfaz só o canto do arco. */
+  unbend() {
+    this.bend = null;
+    this.ghost.visible = false;
+    this.onPlan(null);
+  }
+
+  /** O traçado atual, para a dica ao lado do mouse. */
+  get planned() {
+    return this.plan;
+  }
+
+  cancel() {
+    this.from = null;
+    this.bend = null;
+    this.plan = null;
+    this.ghost.visible = this.spot.visible = false;
+    this.onPlan(null);
+  }
+
+  /** Refaz vias, árvores e sinalização depois de uma mudança na obra. */
+  refresh() {
+    this.roads.geometry.dispose();
+    this.roads.geometry = roadGeometry(this.net);
+    const lines = [...this.net.edges.values()].map((e) => ({ e, path: this.net.path(e), pad: halfOf(e.cls) + 5 }));
+    const up = new Vector3(0, 1, 0);
+    for (const [kind, mesh] of this.treeMesh) {
+      let n = 0;
+      for (const t of this.trees) {
+        if (t.kind !== kind) continue;
+        const inside = Math.abs(t.x) < BUILD.x + 12 && Math.abs(t.z) < BUILD.z + 12;
+        if (inside && lines.some(({ e, path, pad }) => {
+          const hit = path.nearest(t);
+          return hit.d < pad && !this.net.hidden(path, e.level, hit.s);
+        })) continue;
+        this.quat.setFromAxisAngle(up, t.turn);
+        mesh.setMatrixAt(n++, this.tmp.compose(new Vector3(t.x, 0, t.z), this.quat, new Vector3(t.size, t.size, t.size)));
+      }
+      mesh.count = n;
+      mesh.instanceMatrix.needsUpdate = true;
+    }
+    for (const h of this.handles) this.scene.remove(h.g);
+    this.handles = [];
+    for (const n of this.net.nodes.values()) {
+      if (n.place || this.net.degree(n.id) !== 1) continue;
+      const g = this.disc(n.fixed ? "#ff8a1f" : "#ffffff");
+      g.position.set(n.x, 0.6, n.z);
+      this.handles.push({ node: n.id, g });
+      this.scene.add(g);
+    }
+    this.signal();
+  }
+
+  /** Postes, placas e a marca do cruzamento escolhido. */
+  signal() {
+    const shared = new Set<Material>([this.paint]);
+    this.control.traverse((o) => {
+      if (!(o instanceof Mesh)) return;
+      if (o.geometry !== this.ringGeo && o.geometry !== this.discGeo) o.geometry.dispose();
+      if (!shared.has(o.material as Material)) (o.material as Material).dispose();
+    });
+    this.control.clear();
+    this.lamps = [];
+    for (const n of this.net.nodes.values()) {
+      if (!this.net.isJunction(n)) continue;
+      if (n.mode === "livre") continue;
+      const { busy } = shapeOf(this.net, n);
+      for (const arm of this.net.armsOf(n.id)) {
+        const lanes = Array.from({ length: lanesIn(arm) }, (_, l) => l);
+        const rules = lanes.filter((l) => busy.has(laneKey(arm, l))).map((l) => this.net.ruleOf(n, arm, l)).filter((x) => x !== "segue");
+        if (n.mode === "semaforo" || rules.length) this.post(n, arm, [...new Set(rules)]);
+      }
+    }
+    this.paintRoutes();
+  }
+
+  private post(n: Node, arm: Arm, rules: string[]) {
+    const { p, t, d, left } = poleSpot(this.net, n, arm);
+    const side = left ? -1 : 1;
+    const base = (arm.half + 1.3) * side;
+    // x local cresce para a direita de quem chega; o poste olha para quem chega.
+    const post = new Group();
+    post.position.set(p.x + t.z * base, 0, p.z - t.x * base);
+    post.rotation.y = Math.atan2(t.x, t.z);
+    const light = n.mode === "semaforo";
+    const lanes = Array.from({ length: lanesIn(arm) }, (_, l) => laneAt(arm.edge.cls, l, arm.atA));
+    // Afastamento de cada faixa medido a partir do poste.
+    const over = lanes.map((l) => l - base);
+    const m = new Mesher();
+    if (light) {
+      const far = left ? Math.max(...over) : Math.min(...over);
+      m.rod(0, 0.1, 0, 0.24, 0.18, 8.4, "#3c4344", 7);
+      m.box(far / 2, 8.1, 0, Math.abs(far) + 0.6, 0.24, 0.24, "#3c4344");
+      for (const x of over) m.box(x, 4.6, 0, 1.7, 4.4, 0.8, "#23292a");
+    } else m.rod(0, 0.1, 0, 0.15, 0.15, 3 + rules.length * 3.3, "#8c8f8c", 6);
+    const frame = new Mesh(m.build(), this.paint);
+    frame.castShadow = true;
+    post.add(frame);
+    this.control.add(post);
+    if (!light) {
+      rules.forEach((rule, i) => {
+        const map = this.signs[rule === "para" ? "pare" : "preferencia"];
+        const face = new Mesh(new PlaneGeometry(3.6, 3.6), new MeshBasicMaterial({ map, transparent: true, alphaTest: 0.4, side: DoubleSide }));
+        face.position.set(0, 4.8 + i * 3.4, 0.25);
+        post.add(face);
+      });
+      return;
+    }
+    const mid = arm.out.at(d + 0.3);
+    over.forEach((x, lane) => {
+      const lamp = (y: number) => {
+        const mat = new MeshBasicMaterial({ toneMapped: false });
+        const mesh = new Mesh(new CircleGeometry(0.62, 16), mat);
+        mesh.position.set(x, y, 0.42);
+        post.add(mesh);
+        return mat;
+      };
+      const mats = { vermelho: lamp(8.2), amarelo: lamp(6.8), verde: lamp(5.4) };
+      const bar = new MeshBasicMaterial({ toneMapped: false });
+      const strip = new Mesh(new PlaneGeometry(LANE - 0.5, 1.2).rotateX(-Math.PI / 2), bar);
+      strip.position.set(mid.x + t.z * lanes[lane], Y.mark + 0.05, mid.z - t.x * lanes[lane]);
+      strip.rotation.y = Math.atan2(t.x, t.z);
+      this.control.add(strip);
+      this.lamps.push({ node: n, key: laneKey(arm, lane), mats, bar });
+    });
+  }
+
+  /** Posição na tela de um ponto do mapa. */
+  project(x: number, y: number, z: number) {
+    const v = new Vector3(x, y, z).project(this.camera);
+    return { x: ((v.x + 1) / 2) * this.canvas.clientWidth, y: ((1 - v.y) / 2) * this.canvas.clientHeight };
+  }
+
+  private putCars(cars: Car[]) {
+    for (const mesh of this.bodies.values()) mesh.count = 0;
+    const dir = new Vector3();
+    const east = new Vector3(1, 0, 0);
+    const color = new Color();
+    for (const c of cars) {
+      if (c.seg.from && !c.conn && c.s < 0.5) continue;
+      const a = this.game.spot(c, 0);
+      const b = this.game.spot(c, c.len);
+      if (a.hidden && b.hidden) continue;
+      const body: BodyKind = c.kind !== "carro" ? c.kind : c.tint < 0.4 ? "hatch" : c.tint < 0.78 ? "sedan" : "picape";
+      const mesh = this.bodies.get(body)!;
+      if (mesh.count >= MAX) continue;
+      // Cresce ao entrar e some ao sair da maquete.
+      const edge = c.seg.from && !c.conn ? c.s / 9 : c.seg.to && !c.conn ? (c.seg.path.length - c.s) / 5 : 1;
+      const k = Math.max(0.01, Math.min(1, edge));
+      const i = mesh.count++;
+      dir.set(a.p.x - b.p.x, a.y - b.y, a.p.z - b.p.z);
+      if (dir.lengthSq() < 1e-6) dir.copy(east);
+      const flat = Math.hypot(dir.x, dir.z);
+      // Primeiro vira, depois inclina, para o carro nunca tombar de lado.
+      this.quat.setFromAxisAngle(new Vector3(0, 1, 0), Math.atan2(-dir.z, dir.x));
+      this.quat.multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), Math.atan2(dir.y, flat)));
+      mesh.setMatrixAt(i, this.tmp.compose(new Vector3((a.p.x + b.p.x) / 2, 0.24 + (a.y + b.y) / 2, (a.p.z + b.p.z) / 2), this.quat, new Vector3(k, k, k)));
+      mesh.setColorAt(i, color.set(PAINTS[Math.floor(((c.tint * 97) % 1) * PAINTS.length)]));
+    }
+    for (const mesh of this.bodies.values()) {
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
+  }
+
+  render(now: number) {
+    const g = this.game;
+    const building = g.phase === "obra";
+    const pulse = 1 + Math.sin(now / 260) * 0.09;
+    for (const h of this.handles) {
+      h.g.visible = building && this.tool.kind === "via";
+      h.g.scale.setScalar(this.from?.kind === "node" && this.from.id === h.node ? 1.25 : pulse);
+    }
+    this.showGrid();
+    this.over3.visible &&= building && this.selected === null;
+    this.controls.enablePan = !(this.down?.touch && this.from) && !(this.handy && this.hand!.grabs);
+    if (!building) this.spot.visible = this.ghost.visible = false;
+    for (const l of this.lamps) {
+      const on = g.light(l.node, l.key);
+      for (const k of ["verde", "amarelo", "vermelho"] as const) l.mats[k].color.set(on === k ? LAMP[k] : "#3a4142");
+      l.bar.color.set(LAMP[on]);
+    }
+    this.putCars(g.cars);
+    const n = this.selected === null ? undefined : this.net.nodes.get(this.selected);
+    if (n && !building && n.mode === "semaforo" && this.sheet.tab === "sinal" && this.greens(n).join() !== this.painted) this.paintRoutes();
+    const dt = Math.min(0.1, (now - this.then) / 1000);
+    this.then = now;
+    this.steer(dt);
+    if (this.fly) {
+      const k = 1 - Math.exp(-dt * 7);
+      this.controls.target.lerp(this.fly.target, k);
+      this.camera.position.lerp(this.fly.at, k);
+      if (this.camera.position.distanceTo(this.fly.at) < 0.3) this.fly = null;
+    }
+    this.controls.update();
+    const t = this.controls.target;
+    t.x = Math.max(-230, Math.min(230, t.x));
+    t.z = Math.max(-170, Math.min(170, t.z));
+    this.renderer.render(this.scene, this.camera);
+  }
+}
