@@ -14,8 +14,9 @@ const out = await build({
 const files = (Array.isArray(out) ? out[0] : out).output;
 const js = files.find((f) => f.type === "chunk").code.replaceAll("</script", "<\\/script");
 const css = String(files.find((f) => f.fileName.endsWith(".css")).source);
+const license = readFileSync("node_modules/three/LICENSE", "utf8").trim();
 const html = readFileSync("cruzamento.html", "utf8")
   .replace("<!--estilo-->", () => `<style>${css}</style>`)
-  .replace('<script type="module" src="/src/cruzamento/main.ts"></script>', () => `<script>${js}</script>`);
+  .replace('<script type="module" src="/src/cruzamento/main.ts"></script>', () => `<!-- Inclui Three.js:\n${license}\n--><script>${js}</script>`);
 writeFileSync("../cruzamento.html", html);
 console.log(`cruzamento.html: ${Math.round(html.length / 1024)} KB`);
