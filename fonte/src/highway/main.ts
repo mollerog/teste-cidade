@@ -339,7 +339,7 @@ function laneTokens() {
       // A placa do movimento fica na saída para onde ele leva.
       put(b, () => view.lanePoint(n, m.to, Math.max(0, lanesOut(m.to) - 1) / 2, true));
     }
-    if (building && lanesIn(arm) && (signal || (tab === "regras" && n.mode !== "livre"))) poleHandle(n, arm, put);
+    if (building && lanesIn(arm) && (signal || (tab === "regras" && n.mode !== "livre" && !aimed))) poleHandle(n, arm, put);
   });
 }
 

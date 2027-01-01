@@ -84,7 +84,7 @@ button[aria-pressed="true"] { border-color: var(--tinta); background: var(--tint
 .placa svg { display: block; width: 44px; height: 44px; transition: transform 0.12s; }
 .placa:hover svg { transform: scale(1.12); }
 .mov { display: flex; gap: 3px; align-items: center; }
-.mov > svg { flex: none; margin-right: 1px; }
+#mesa .mov > svg { display: block; flex: none; margin-right: 1px; }
 #mesa .mov button { width: 40px; padding: 0; }
 #mesa .mov button svg { display: block; width: 24px; height: 24px; }
 #mesa .mov button[aria-pressed="true"] { border-color: var(--obra); background: #fff; box-shadow: inset 0 0 0 2px var(--obra); }
@@ -221,3 +221,4 @@ button[aria-pressed="true"] { border-color: var(--tinta); background: var(--tint
   #ajuda { min-height: 16px; font-size: 12.5px; }
 }
 @media (prefers-reduced-motion: reduce) { #nota { transition: none; } }
+#mesa .mov ~ button { min-width: 130px; }

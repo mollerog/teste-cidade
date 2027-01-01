@@ -2,7 +2,7 @@
 import { LEVELS, type Cls, type Height } from "../src/highway/levels";
 import { Net, SPEC } from "../src/highway/net";
 import { copyEdges, flipClip, paste, turnClip } from "../src/highway/tools/clip";
-import { allowReturns, cutRoutes, jammed, keepLanes, movements, reserve, resetRoutes, returns, signOf, turnSign } from "../src/highway/tools/links";
+import { allowReturns, choices, cutRoutes, jammed, keepLanes, movements, reserve, resetRoutes, returns, setMovement, signOf, turnSign } from "../src/highway/tools/links";
 import { attempt, changeLanes, demolish, runOf, stretchOf } from "../src/highway/tools/stretch";
 import { Traffic } from "../src/highway/traffic";
 
@@ -182,6 +182,28 @@ const pick = (net: Net, x: number, z: number, X: number, Z: number, min: number)
   const cut = runOf(left, arm.edge.id)!;
   attempt(left, () => changeLanes(left, stretchOf(left, cut, cut.path.nearest(far).s, cut.path.nearest(k).s, 30), true, 1));
   check("pôr faixa mantém os movimentos", movements(left, knot(left)).filter((m) => m.own).length === before, before);
+}
+
+// Misturas de regras no dia útil: ninguém bate, seja qual for a combinação.
+{
+  const bad: string[] = [];
+  let low = Infinity;
+  for (let seed = 1; seed <= 8; seed++) {
+    const net = build(T);
+    const n = knot(net);
+    net.preset(n, seed % 2 ? "semaforo" : "preferencia");
+    const picks = movements(net, n).map((m, i) => {
+      const list = choices(n);
+      const rule = list[(seed * 7 + i * 5 + (seed >> 2) * i) % list.length];
+      setMovement(net, n, m, rule);
+      return `${m.turn}:${rule}`;
+    });
+    const r = run(net);
+    low = Math.min(low, r.t.served);
+    if (r.crash || r.t.served < 20) bad.push(`${n.mode} ${picks.join(" ")} batidas ${r.crash} passaram ${r.t.served}`);
+  }
+  check("misturas de regras não batem nem travam", !bad.length, bad);
+  console.log("     menor número de viagens entre as misturas:", low);
 }
 
 // ---- Copiar ----
