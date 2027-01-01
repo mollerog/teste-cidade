@@ -95,7 +95,9 @@ function junction(m: Mesher, n: Node, arms: Arm[]) {
       rim.push(side(a, -1), side(a, 1));
       for (let i = 1; i < 10; i++) {
         const t = back - Math.PI / 2 + (i / 10) * Math.PI;
-        rim.push({ x: n.x + Math.cos(t) * (a.half + grow), z: n.z + Math.sin(t) * (a.half + grow) });
+        // Ponta quase reta, para um corte curto aparecer como corte.
+        const [out, lat] = [Math.cos(t - back) * (0.8 + grow * 0.6), Math.sin(t - back) * (a.half + grow)];
+        rim.push({ x: n.x - a.dir.x * out + a.dir.z * lat, z: n.z - a.dir.z * out - a.dir.x * lat });
       }
     } else {
       arms.forEach((a, i) => {
