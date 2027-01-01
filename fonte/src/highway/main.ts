@@ -192,7 +192,7 @@ function routeStats() {
   for (const t of trips) {
     const { all, still } = game.onRoute(t.from, t.to);
     const live = game.phase !== "obra";
-    const text = !live ? `${(t.rate * game.day.load).toFixed(0)}/min` : still ? `${still} de ${all} parados` : `${all} andando`;
+    const text = !live ? `${(t.rate * game.day.load).toFixed(0)}/min` : still ? `${still}/${all} parados` : `${all} andando`;
     if (t.stat.textContent !== text) t.stat.textContent = text;
     t.row.dataset.trava = String(live && still >= 4 && still > all * 0.4);
   }
