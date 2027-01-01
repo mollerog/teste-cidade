@@ -34,7 +34,7 @@ export const LEVEL: Level = {
   id: "vao-do-riacho",
   title: "Vão do riacho",
   brief:
-    "Ipê, Olaria e Enseada já têm um pedaço de via. O riacho corta o caminho até Enseada. Ligue as três pontas, atravesse a água e só então solte o trânsito.",
+    "Ipê, Olaria e Enseada já têm um pedaço de via. O riacho corta o caminho até Enseada. Leia o pedido, desenhe a malha e só então solte o trânsito. Ligue as três pontas e atravesse a água.",
   budget: 2800,
   peakSeconds: 80,
   graceSeconds: 16,
