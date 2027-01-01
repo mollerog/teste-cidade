@@ -69,30 +69,61 @@ export function closestOnPoly(pts: Pt[], p: Pt) {
   return best;
 }
 
-export function riverCenterX(y: number) {
-  return 690 + Math.sin(y * 0.011) * 42 + Math.sin(y * 0.0035) * 18;
+export function creekCenterX(y: number) {
+  return 628 + Math.sin(y * 0.013) * 26 + Math.sin(y * 0.0042) * 14;
 }
 
-export const RIVER_HALF = 34;
+export const CREEK_HALF = 20;
 
-export function inRiver(x: number, y: number) {
-  return Math.abs(x - riverCenterX(y)) < RIVER_HALF;
+export function inCreek(x: number, y: number) {
+  return Math.abs(x - creekCenterX(y)) < CREEK_HALF;
 }
 
-export function crossesRiver(pts: Pt[]) {
+export function splitLandAndWater(pts: Pt[]): { pts: Pt[]; water: boolean }[] {
+  if (pts.length < 2) return [{ pts, water: false }];
+  const pieces: { pts: Pt[]; water: boolean }[] = [];
+  const push = (chunk: Pt[], water: boolean) => {
+    if (chunk.length < 2) return;
+    const last = pieces[pieces.length - 1];
+    if (last && last.water === water) last.pts.push(...chunk.slice(1));
+    else pieces.push({ pts: chunk.map((p) => ({ ...p })), water });
+  };
   for (let i = 1; i < pts.length; i++) {
-    const n = 8;
+    const a = pts[i - 1];
+    const b = pts[i];
+    const steps = Math.max(2, Math.ceil(len(a, b) / 8));
+    let run: Pt[] = [{ ...a }];
+    let wet = inCreek(a.x, a.y);
+    for (let s = 1; s <= steps; s++) {
+      const t = s / steps;
+      const p = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+      const nextWet = inCreek(p.x, p.y);
+      if (nextWet !== wet) {
+        run.push(p);
+        push(run, wet);
+        run = [p];
+        wet = nextWet;
+      } else run.push(p);
+    }
+    push(run, wet);
+  }
+  return pieces.length ? pieces : [{ pts, water: false }];
+}
+
+export function crossesCreek(pts: Pt[]) {
+  for (let i = 1; i < pts.length; i++) {
+    const n = 10;
     for (let s = 0; s <= n; s++) {
       const t = s / n;
       const x = pts[i - 1].x + (pts[i].x - pts[i - 1].x) * t;
       const y = pts[i - 1].y + (pts[i].y - pts[i - 1].y) * t;
-      if (inRiver(x, y)) return true;
+      if (inCreek(x, y)) return true;
     }
   }
   return false;
 }
 
-export function quadPoints(a: Pt, bend: Pt, c: Pt, n = 12): Pt[] {
+export function quadPoints(a: Pt, bend: Pt, c: Pt, n = 14): Pt[] {
   const pts: Pt[] = [];
   for (let i = 0; i <= n; i++) {
     const t = i / n;
@@ -107,4 +138,43 @@ export function quadPoints(a: Pt, bend: Pt, c: Pt, n = 12): Pt[] {
 
 export function keyOf(p: Pt) {
   return `${Math.round(p.x)}:${Math.round(p.y)}`;
+}
+
+function orient(a: Pt, b: Pt, c: Pt) {
+  return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+}
+
+export function segmentHit(a: Pt, b: Pt, c: Pt, d: Pt): Pt | null {
+  const o1 = orient(a, b, c);
+  const o2 = orient(a, b, d);
+  const o3 = orient(c, d, a);
+  const o4 = orient(c, d, b);
+  if (o1 === 0 && o2 === 0 && o3 === 0 && o4 === 0) return null;
+  if (o1 * o2 > 0 || o3 * o4 > 0) return null;
+  const den = (a.x - b.x) * (c.y - d.y) - (a.y - b.y) * (c.x - d.x);
+  if (Math.abs(den) < 1e-8) return null;
+  const t = ((a.x - c.x) * (c.y - d.y) - (a.y - c.y) * (c.x - d.x)) / den;
+  if (t < 0.02 || t > 0.98) return null;
+  return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+}
+
+export function polyCrossings(a: Pt[], b: Pt[]) {
+  const hits: { point: Pt; alongA: number; alongB: number }[] = [];
+  let walkedA = 0;
+  for (let i = 1; i < a.length; i++) {
+    let walkedB = 0;
+    for (let j = 1; j < b.length; j++) {
+      const hit = segmentHit(a[i - 1], a[i], b[j - 1], b[j]);
+      if (hit) {
+        hits.push({
+          point: hit,
+          alongA: walkedA + len(a[i - 1], hit),
+          alongB: walkedB + len(b[j - 1], hit),
+        });
+      }
+      walkedB += len(b[j - 1], b[j]);
+    }
+    walkedA += len(a[i - 1], a[i]);
+  }
+  return hits;
 }
