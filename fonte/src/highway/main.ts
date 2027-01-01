@@ -507,7 +507,9 @@ function sheet() {
         ? `Atenção: ${never.join(", ")} nunca abre.`
         : crossing.length
           ? `Atenção: ${names.get(crossing[0][0].key)} e ${names.get(crossing[0][1].key)} se cruzam abertas na mesma fase.`
-          : "Toque nas faixas para abrir ou fechar nesta fase. Conversão livre fica na aba Preferência.";
+          : building
+            ? `Setas, luzes e retângulos verdes no chão: quem anda na fase ${s.phase + 1}. Vermelho: quem espera. Toque nas faixas para trocar. Conversão livre fica na aba Preferência.`
+            : "Setas, luzes e retângulos no chão mostram o sinal de agora: verde anda, amarelo está fechando, vermelho espera.";
     }
   }
   if (lost) help = `Atenção: falta caminho de ${cityName(lost[0])} para ${cityName(lost[1])}. ${help}`;
