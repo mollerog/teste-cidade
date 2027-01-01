@@ -1,13 +1,80 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="pt-BR">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Highway</title>
     <link rel="icon" href="/favicon.svg" />
+    <meta name="claude:search" content="Highway, jogo de trânsito em 3D. O jogador liga São Paulo, Guarulhos e Osasco com ruas, avenidas, rodovias, pontes e túneis, escolhe a sinalização de cada cruzamento e tenta segurar o horário de pico." />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&display=swap" />
+    <!--estilo-->
   </head>
   <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <div id="palco"><canvas id="mapa" aria-label="Mapa 3D da Grande São Paulo"></canvas></div>
+    <div id="lugares"></div>
+    <div id="nos"></div>
+    <div id="faixas"></div>
+    <div id="topo">
+      <div id="painel">
+        <h1>Highway</h1>
+        <span>Obra <strong id="gasto"></strong> de <strong id="teto"></strong></span>
+        <span>Pico <strong id="relogio"></strong></span>
+        <span>Passaram <strong id="passaram">0</strong></span>
+        <span>Espera média <strong id="espera">0 s</strong></span>
+      </div>
+      <div id="direita"><span id="fps">…</span><button id="camera" type="button">Centralizar</button></div>
+    </div>
+    <p id="nota" role="status"></p>
+    <section id="mesa" aria-label="Painel de obra">
+      <div id="obra">
+        <div class="grupo" role="group" aria-label="Tipo de via">
+          <button type="button" data-via="rua">Rua</button>
+          <button type="button" data-via="avenida">Avenida</button>
+          <button type="button" data-via="rodovia">Rodovia</button>
+        </div>
+        <div class="grupo" role="group" aria-label="Nível">
+          <button type="button" data-nivel-via="solo">Solo</button>
+          <button type="button" data-nivel-via="ponte">Ponte</button>
+          <button type="button" data-nivel-via="tunel">Túnel</button>
+        </div>
+        <div class="grupo" role="group" aria-label="Ferramentas">
+          <button type="button" id="reta">Reta</button>
+          <button type="button" id="demolir">Demolir</button>
+          <button type="button" id="desfazer">Desfazer</button>
+        </div>
+      </div>
+      <div id="sinal" hidden>
+        <div class="grupo" role="group" aria-label="O que editar neste cruzamento">
+          <button type="button" data-aba="rotas">Rotas</button>
+          <button type="button" data-aba="regras">Preferência</button>
+          <button type="button" data-aba="sinal">Semáforo</button>
+          <button type="button" id="fechar">Fechar</button>
+        </div>
+        <div id="ajuste"></div>
+      </div>
+      <p id="ajuda"></p>
+      <div id="rodape">
+        <div id="dias" class="grupo" role="group" aria-label="Dia do teste"></div>
+        <div id="velocidade" class="grupo" role="group" aria-label="Velocidade">
+          <button type="button" data-vel="1">1×</button>
+          <button type="button" data-vel="2">2×</button>
+          <button type="button" data-vel="4">4×</button>
+        </div>
+        <div id="acoes" class="grupo">
+          <button id="parar" type="button">Voltar à obra</button>
+          <button id="soltar" type="button">Soltar trânsito</button>
+        </div>
+      </div>
+    </section>
+    <div id="fim" hidden>
+      <div role="dialog" aria-labelledby="fim-titulo">
+        <h2 id="fim-titulo"></h2>
+        <p id="fim-texto"></p>
+        <ul id="fim-metas"></ul>
+        <div class="grupo"><button id="de-novo" type="button">Voltar à obra</button><button id="seguinte" type="button"></button></div>
+      </div>
+    </div>
+    <p id="falha" hidden>Este navegador não conseguiu abrir o 3D. Tente pelo Chrome, Edge ou Firefox atualizado, com a aceleração de vídeo ligada.</p>
+    <script type="module" src="/src/highway/main.ts"></script>
   </body>
 </html>

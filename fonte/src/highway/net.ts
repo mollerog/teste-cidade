@@ -1,0 +1,731 @@
+import { add, bezier, cross, crossings, dist, dot, minRadius, neg, Path, right, unit, type V } from "./geo";
+import { BUILD, WORLD, type Cls, type Height, type Level } from "./levels";
+
+export const LANE = 3.3;
+export const LANES: Record<Cls, number> = { rua: 1, avenida: 2, rodovia: 2 };
+/** Meia largura do canteiro central. */
+export const MEDIAN: Record<Cls, number> = { rua: 0, avenida: 0, rodovia: 1 };
+export const SPEED: Record<Cls, number> = { rua: 10.5, avenida: 14, rodovia: 20 };
+export const halfOf = (c: Cls) => LANES[c] * LANE + MEDIAN[c];
+/** Distância do eixo da via ao meio da faixa; 0 é a faixa de dentro. */
+export const laneAt = (c: Cls, lane: number) => MEDIAN[c] + LANE * (lane + 0.5);
+/** Milhares de reais por metro. */
+export const RATE: Record<Cls, number> = { rua: 4, avenida: 8, rodovia: 12 };
+const TIGHT: Record<Cls, number> = { rua: 9, avenida: 15, rodovia: 26 };
+export const TIMES: Record<Height, number> = { solo: 1, ponte: 2.2, tunel: 2.6 };
+export const minCurve = (p: Path) => minRadius(p.pts);
+const WATER_TIMES = 2.4;
+export const STOP_GAP = 4.6;
+/** Ponte alta: começo da rampa, comprimento da rampa e altura. */
+export const LEAD = 16;
+export const RAMP = 26;
+export const RISE = 5.8;
+/** Distância da ponta até a boca do túnel. */
+export const PORTAL = 24;
+
+export type Mode = "livre" | "preferencia" | "pare" | "semaforo";
+export type Rule = "segue" | "cede" | "para";
+export type Phase = { green: number; open: string[] };
+/**
+ * Ajustes finos do cruzamento. Chave de braço: id da via + ponta ("12a");
+ * chave de faixa: braço + número da faixa ("12a0", a 0 é a de dentro).
+ */
+export type Custom = {
+  /** Braços que existiam quando o ajuste foi feito; se mudam, ele é descartado. */
+  arms: string;
+  routes: Record<string, string[]>;
+  rules: Record<string, Rule>;
+  phases: Phase[] | null;
+};
+export const YELLOW = 3;
+export const ALL_RED = 1;
+export const MAX_PHASES = 4;
+export type Node = {
+  id: number;
+  x: number;
+  z: number;
+  place?: string;
+  fixed?: boolean;
+  /** Esquina de rua de bairro, sem controle e sem trânsito próprio. */
+  deco?: boolean;
+  mode: Mode;
+  green: [number, number];
+  /** Troca qual via é a principal. */
+  flip: boolean;
+  custom?: Custom;
+  /** Semáforo ou placa: metros para trás da linha normal e de que lado da pista. */
+  stop?: Record<string, { back: number; left: boolean }>;
+  /** Segundos de atraso do ciclo, para acertar um cruzamento com o outro. */
+  delay?: number;
+};
+export type Edge = { id: number; a: number; b: number; pts: V[]; cls: Cls; level: Height; fixed?: boolean; deco?: boolean; cost: number };
+export type State = { nodes: Node[]; edges: Edge[]; next: number };
+export type Arm = { edge: Edge; atA: boolean; out: Path; dir: V; half: number; setback: number; angle: number };
+export type Turn = "reto" | "direita" | "esquerda";
+type Move = { from: Arm; to: Arm; turn: Turn; lane: number; outLanes: number[] };
+/** Uma faixa de chegada ligada a uma faixa de saída. */
+export type Route = { from: Arm; lane: number; to: Arm; outLane: number; turn: Turn; key: string; outKey: string };
+export const armKey = (a: Arm) => `${a.edge.id}${a.atA ? "a" : "b"}`;
+export const laneKey = (a: Arm, lane: number) => `${armKey(a)}${lane}`;
+
+export type Snap =
+  | { kind: "node"; id: number; p: V }
+  | { kind: "edge"; id: number; s: number; p: V }
+  | { kind: "free"; p: V };
+export type Plan = { pts: V[]; ok: boolean; why: string; cost: number; meters: number; from: Snap; to: Snap; cls: Cls; level: Height };
+
+const smooth = (t: number) => {
+  const k = Math.max(0, Math.min(1, t));
+  return k * k * (3 - 2 * k);
+};
+
+export function turnOf(from: Arm, to: Arm, arms: number): Turn {
+  const head = neg(from.dir);
+  const a = Math.atan2(cross(head, to.dir), dot(head, to.dir));
+  return Math.abs(a) < 0.62 || arms === 2 ? "reto" : a > 0 ? "direita" : "esquerda";
+}
+
+export type Block = { x: number; z: number; r: number };
+
+/** Curva suave que passa por todos os pontos. */
+export function bezierLine(p: V[]): V[] {
+  const out: V[] = [p[0]];
+  for (let i = 1; i < p.length; i++) {
+    const [a, b, c, d] = [p[Math.max(0, i - 2)], p[i - 1], p[i], p[Math.min(p.length - 1, i + 1)]];
+    const c1 = { x: b.x + (c.x - a.x) / 6, z: b.z + (c.z - a.z) / 6 };
+    const c2 = { x: c.x - (d.x - b.x) / 6, z: c.z - (d.z - b.z) / 6 };
+    out.push(...bezier(b, c1, c2, c, 12).slice(1));
+  }
+  return out;
+}
+
+export class Net {
+  nodes = new Map<number, Node>();
+  edges = new Map<number, Edge>();
+  private next = 1;
+  private arms = new Map<number, Arm[]>();
+  private paths = new Map<number, Path>();
+  readonly river: Path;
+  /** Construções que não podem ser atravessadas. */
+  blocks: Block[] = [];
+
+  /** Com `scenery`, monta só as ruas do cenário, que não recebem obra nem trânsito. */
+  constructor(readonly level: Level, readonly scenery = false) {
+    this.river = new Path(bezierLine(level.river.line));
+    if (scenery) this.seedStreets();
+    else {
+      this.blocks = level.blocks;
+      for (const p of level.places) {
+        const root = this.addNode(p.line[0], { place: p.id, fixed: true });
+        const tip = this.addNode(p.line[p.line.length - 1], { fixed: true });
+        this.addEdge(root.id, tip.id, p.line, p.cls, "solo", { fixed: true });
+      }
+    }
+    this.layout();
+  }
+
+  private seedStreets() {
+    const lines: { a: V; b: V; cls: Cls }[] = [
+      ...this.level.streets.map((s) => ({ a: s.from, b: s.to, cls: s.cls ?? ("rua" as Cls) })),
+      ...this.level.places.map((p) => {
+        const end = p.line[p.line.length - 1];
+        const back = unit(end, p.line[0]);
+        // Da divisa da obra até a beira da maquete.
+        let d = 0;
+        while (Math.abs(end.x + back.x * d) < BUILD.x && Math.abs(end.z + back.z * d) < BUILD.z) d += 0.25;
+        let far = d;
+        while (Math.abs(end.x + back.x * far) < WORLD.x && Math.abs(end.z + back.z * far) < WORLD.z) far += 0.25;
+        return { a: add(end, back, d), b: add(end, back, far), cls: p.cls };
+      }),
+    ];
+    const at = new Map<string, number>();
+    const node = (p: V) => {
+      const key = `${p.x.toFixed(1)},${p.z.toFixed(1)}`;
+      if (!at.has(key)) at.set(key, this.addNode(p, { deco: true, fixed: true }).id);
+      return at.get(key)!;
+    };
+    for (const l of lines) {
+      const len = dist(l.a, l.b);
+      const d = unit(l.a, l.b);
+      const cuts = [0, len];
+      for (const o of lines) {
+        if (o === l) continue;
+        // Estica um pouco a outra linha, para encostos em T contarem.
+        const od = unit(o.a, o.b);
+        const hit = crossings(new Path([add(l.a, d, -0.5), add(l.b, d, 0.5)]), new Path([add(o.a, od, -0.5), add(o.b, od, 0.5)]))[0];
+        if (hit) cuts.push(Math.max(0, Math.min(len, hit.sa - 0.5)));
+      }
+      cuts.sort((x, y) => x - y);
+      for (let i = 1; i < cuts.length; i++) {
+        if (cuts[i] - cuts[i - 1] < 1) continue;
+        const [p, q] = [add(l.a, d, cuts[i - 1]), add(l.a, d, cuts[i])];
+        this.addEdge(node(p), node(q), [p, q], l.cls, "solo", { fixed: true, deco: true });
+      }
+    }
+  }
+
+  private addNode(p: V, extra: Partial<Node> = {}): Node {
+    const n: Node = { id: this.next++, x: p.x, z: p.z, mode: "livre", green: [16, 12], flip: false, ...extra };
+    this.nodes.set(n.id, n);
+    return n;
+  }
+
+  private addEdge(a: number, b: number, pts: V[], cls: Cls, level: Height, extra: Partial<Edge> = {}) {
+    const e: Edge = { id: this.next++, a, b, pts: pts.map((p) => ({ x: p.x, z: p.z })), cls, level, cost: 0, ...extra };
+    this.edges.set(e.id, e);
+    return e;
+  }
+
+  save(): State {
+    return JSON.parse(JSON.stringify({ nodes: [...this.nodes.values()], edges: [...this.edges.values()], next: this.next }));
+  }
+
+  load(s: State) {
+    const c: State = JSON.parse(JSON.stringify(s));
+    this.nodes = new Map(c.nodes.map((n) => [n.id, n]));
+    this.edges = new Map(c.edges.map((e) => [e.id, e]));
+    this.next = c.next;
+    this.layout();
+  }
+
+  get spent() {
+    let sum = 0;
+    for (const e of this.edges.values()) sum += e.cost;
+    return Math.round(sum);
+  }
+
+  path(e: Edge) {
+    let p = this.paths.get(e.id);
+    if (!p || p.pts !== e.pts) {
+      p = new Path(e.pts);
+      this.paths.set(e.id, p);
+    }
+    return p;
+  }
+
+  degree(id: number) {
+    let n = 0;
+    for (const e of this.edges.values()) n += +(e.a === id) + +(e.b === id);
+    return n;
+  }
+
+  armsOf(id: number) {
+    return this.arms.get(id) ?? [];
+  }
+
+  /** Cruzamento que o jogador controla. */
+  isJunction(n: Node) {
+    return !n.deco && this.armsOf(n.id).length > 2;
+  }
+
+  /** Recalcula braços e recuos de todos os cruzamentos. */
+  private layout() {
+    this.arms.clear();
+    for (const k of this.paths.keys()) if (!this.edges.has(k)) this.paths.delete(k);
+    for (const n of this.nodes.values()) this.arms.set(n.id, []);
+    for (const e of this.edges.values()) {
+      const p = this.path(e);
+      for (const atA of [true, false]) {
+        const out = atA ? p : new Path([...e.pts].reverse());
+        const dir = unit(out.at(0), out.at(Math.min(7, out.length)));
+        this.arms.get(atA ? e.a : e.b)!.push({ edge: e, atA, out, dir, half: halfOf(e.cls), setback: 0, angle: Math.atan2(dir.z, dir.x) });
+      }
+    }
+    for (const [id, arms] of this.arms) {
+      const n = this.nodes.get(id)!;
+      const now = arms.map(armKey).sort().join();
+      if (n.custom && n.custom.arms !== now) delete n.custom;
+      for (const k of Object.keys(n.stop ?? {})) if (!arms.some((a) => armKey(a) === k)) delete n.stop![k];
+      arms.sort((a, b) => a.angle - b.angle);
+      if (arms.length < 2) continue;
+      if (arms.length === 2) {
+        const [a, b] = arms;
+        const phi = Math.acos(Math.max(-1, Math.min(1, dot(a.dir, b.dir))));
+        if (phi > 2.9) a.setback = b.setback = a.edge.cls === b.edge.cls ? 1.5 : 9;
+        else for (const [x, y] of [[a, b], [b, a]]) x.setback = Math.max(3, (y.half + x.half * Math.cos(phi)) / Math.sin(phi) + 9 / Math.tan(phi / 2));
+        continue;
+      }
+      arms.forEach((a, i) => {
+        const b = arms[(i + 1) % arms.length];
+        const phi = (b.angle - a.angle + Math.PI * 2) % (Math.PI * 2);
+        if (phi > 2.8) return;
+        const fillet = 6.5 / Math.tan(phi / 2);
+        const reach = (x: Arm, y: Arm) => Math.min(26, (y.half + x.half * Math.cos(phi)) / Math.sin(phi) + fillet);
+        a.setback = Math.max(a.setback, reach(a, b));
+        b.setback = Math.max(b.setback, reach(b, a));
+      });
+    }
+  }
+
+  inWater(p: V, pad = 0) {
+    return this.river.nearest(p).d < this.level.river.width / 2 + pad;
+  }
+
+  /** Altura da pista em cada ponto da via. */
+  heightAt(path: Path, level: Height, s: number) {
+    const l = path.length;
+    let h = 0;
+    if (level === "ponte") h = RISE * smooth((Math.min(s, l - s) - LEAD) / RAMP);
+    if (level !== "tunel") {
+      const gap = this.river.nearest(path.at(s)).d - this.level.river.width / 2;
+      const near = Math.min(s, l - s);
+      h = Math.max(h, 1.7 * smooth(1 - gap / 11) * smooth(near / 8));
+    }
+    return h;
+  }
+
+  /** Longe o bastante da boca do túnel para outra via passar por cima. */
+  private buried(path: Path, level: Height, s: number) {
+    return level === "tunel" && s > PORTAL + 9 && s < path.length - PORTAL - 9;
+  }
+
+  hidden(path: Path, level: Height, s: number) {
+    return level === "tunel" && s > PORTAL && s < path.length - PORTAL;
+  }
+
+  // ---- Obra -------------------------------------------------------------
+
+  snap(p: V, from?: Snap): Snap {
+    let best: Snap = { kind: "free", p };
+    let d = 9;
+    for (const n of this.nodes.values()) {
+      if (n.place || n.deco) continue;
+      if (from?.kind === "node" && from.id === n.id) continue;
+      if (dist(n, p) < d) {
+        d = dist(n, p);
+        best = { kind: "node", id: n.id, p: { x: n.x, z: n.z } };
+      }
+    }
+    if (best.kind === "node") return best;
+    d = 8;
+    for (const e of this.edges.values()) {
+      if (e.deco || e.level !== "solo") continue;
+      const path = this.path(e);
+      const hit = path.nearest(p);
+      if (hit.d > d || Math.abs(path.at(hit.s).x) > BUILD.x - 8 || Math.abs(path.at(hit.s).z) > BUILD.z - 8) continue;
+      // Perto de uma ponta, gruda na ponta em vez de criar outro cruzamento ao lado.
+      for (const [id, s] of [[e.a, hit.s], [e.b, path.length - hit.s]] as const) {
+        const n = this.nodes.get(id)!;
+        if (s < 13 && !n.place && !n.deco && !(from?.kind === "node" && from.id === id)) {
+          return { kind: "node", id, p: { x: n.x, z: n.z } };
+        }
+      }
+      d = hit.d;
+      best = { kind: "edge", id: e.id, s: hit.s, p: path.at(hit.s) };
+    }
+    return best;
+  }
+
+  edgeAt(p: V, reach = 7): Edge | null {
+    let best: Edge | null = null;
+    let d = reach;
+    for (const e of this.edges.values()) {
+      if (e.fixed) continue;
+      const hit = this.path(e).nearest(p);
+      if (hit.d < d) {
+        d = hit.d;
+        best = e;
+      }
+    }
+    return best;
+  }
+
+  /** Direção em que uma via nova deve sair deste ponto para encaixar bem. */
+  private leave(s: Snap, toward: V): V | null {
+    const aim = unit(s.p, toward);
+    if (s.kind === "free") return null;
+    if (s.kind === "edge") {
+      const t = this.path(this.edges.get(s.id)!).dir(s.s);
+      const r = right(t);
+      return dot(r, aim) >= 0 ? r : neg(r);
+    }
+    const arms = this.armsOf(s.id);
+    if (!arms.length) return null;
+    if (arms.length === 1) return neg(arms[0].dir);
+    const a = Math.atan2(aim.z, aim.x);
+    for (let i = 0; i < arms.length; i++) {
+      const gap = (arms[(i + 1) % arms.length].angle - arms[i].angle + Math.PI * 2) % (Math.PI * 2);
+      const into = (a - arms[i].angle + Math.PI * 2) % (Math.PI * 2);
+      if (into <= gap) return { x: Math.cos(arms[i].angle + gap / 2), z: Math.sin(arms[i].angle + gap / 2) };
+    }
+    return aim;
+  }
+
+  plan(from: Snap, to: Snap, cls: Cls, level: Height, straight = false): Plan {
+    const a = from.p;
+    const b = to.p;
+    const d = dist(a, b);
+    const da = straight ? null : this.leave(from, b);
+    const db = straight ? null : this.leave(to, a);
+    const k = d * 0.42;
+    let pts: V[];
+    if (!da && !db) pts = bezier(a, add(a, unit(a, b), d / 3), add(b, unit(b, a), d / 3), b, 24);
+    else {
+      const c1 = da ? add(a, da, k) : null;
+      const c2 = db ? add(b, db, k) : null;
+      const p1 = c1 ?? add(a, unit(a, c2!), k);
+      const p2 = c2 ?? add(b, unit(b, c1!), k);
+      pts = bezier(a, p1, p2, b, Math.max(24, Math.round(d / 2.5)));
+    }
+    const path = new Path(pts);
+    const why = this.refuse(path, from, to, cls, level);
+    return { pts, ok: !why, why, cost: Math.round(this.price(path, cls, level)), meters: Math.round(path.length), from, to, cls, level };
+  }
+
+  private price(path: Path, cls: Cls, level: Height) {
+    let sum = 0;
+    const n = Math.max(1, Math.ceil(path.length / 2));
+    for (let i = 0; i < n; i++) {
+      const wet = level === "solo" && this.inWater(path.at(((i + 0.5) / n) * path.length));
+      sum += (path.length / n) * RATE[cls] * (wet ? WATER_TIMES : TIMES[level]);
+    }
+    return sum;
+  }
+
+  private refuse(path: Path, from: Snap, to: Snap, cls: Cls, level: Height): string {
+    const l = path.length;
+    if (from.kind === "node" && to.kind === "node" && from.id === to.id) return "Escolha outro ponto.";
+    if (from.kind === "edge" && to.kind === "edge" && from.id === to.id) return "Ligue a outra via, não à mesma.";
+    if (l < 20) return "Curta demais.";
+    if (minRadius(path.pts) < TIGHT[cls]) return "Curva fechada demais.";
+    if (level === "ponte" && l < 2 * (LEAD + RAMP) + 6) return "A ponte precisa de mais espaço para as rampas.";
+    if (level === "tunel" && l < 2 * PORTAL + 20) return "O túnel precisa ser mais longo.";
+    for (const p of path.pts) if (Math.abs(p.x) > BUILD.x - 4 || Math.abs(p.z) > BUILD.z - 4) return "Fora da área de obra.";
+    for (const s of [from, to]) {
+      if (s.kind === "node" && this.degree(s.id) >= 4) return "Esse cruzamento já tem quatro vias.";
+      if (this.inWater(s.p, 13)) return "Afaste a ponta da água.";
+    }
+    const half = halfOf(cls);
+    const shared = new Set<number>();
+    for (const s of [from, to]) {
+      if (s.kind === "edge") shared.add(s.id);
+      if (s.kind === "node") for (const a of this.armsOf(s.id)) shared.add(a.edge.id);
+    }
+    const knots: number[] = [];
+    for (const e of this.edges.values()) {
+      const other = this.path(e);
+      for (const hit of crossings(path, other)) {
+        if (shared.has(e.id) && (hit.sa < 2 || hit.sa > l - 2)) continue;
+        const mine = this.buried(path, level, hit.sa) ? -9 : this.heightAt(path, level, hit.sa);
+        const its = this.buried(other, e.level, hit.sb) ? -9 : this.heightAt(other, e.level, hit.sb);
+        if (Math.abs(mine - its) > 4.4) continue;
+        if (Math.abs(mine) > 0.25 || Math.abs(its) > 0.25) return "Aqui a rampa bate na outra via.";
+        if (level !== "solo" || e.level !== "solo") return "Ponte e túnel não abrem cruzamento no meio.";
+        if (Math.min(hit.sa, l - hit.sa) < 20) return "Cruzamentos perto demais um do outro.";
+        if (this.inWater(hit.p, 13)) return "Não dá para cruzar em cima da água.";
+        if (Math.abs(cross(path.dir(hit.sa), other.dir(hit.sb))) < 0.64) return "As vias se cruzam num ângulo fechado demais.";
+        knots.push(hit.sa);
+      }
+    }
+    for (let s = 1; s < l; s += 2.5) {
+      if (this.buried(path, level, s)) continue;
+      const p = path.at(s);
+      const h = this.heightAt(path, level, s);
+      for (const b of this.blocks) if (dist(b, p) < b.r + half) return "Há construções no caminho.";
+      const fromKnot = Math.min(...knots.map((k) => Math.abs(k - s)), s, l - s);
+      for (const e of this.edges.values()) {
+        const other = this.path(e);
+        const hit = other.nearest(p);
+        if (hit.d > half + halfOf(e.cls) + 1.5 || this.buried(other, e.level, hit.s)) continue;
+        if (Math.abs(h - this.heightAt(other, e.level, hit.s)) > 4) continue;
+        const known = shared.has(e.id) || knots.length > 0;
+        if (known && fromKnot < 24) continue;
+        if (h > 0.25 || this.heightAt(other, e.level, hit.s) > 0.25) {
+          if (crossings(path, other).length) continue;
+        }
+        return "Perto demais de outra via.";
+      }
+    }
+    return this.tryBuild(path, from, to, cls, level);
+  }
+
+  /** Monta numa cópia para conferir ângulos e espaço entre cruzamentos. */
+  private tryBuild(path: Path, from: Snap, to: Snap, cls: Cls, level: Height) {
+    const keep = this.save();
+    this.insert(path.pts, from, to, cls, level);
+    let why = "";
+    for (const n of this.nodes.values()) {
+      const arms = this.armsOf(n.id);
+      if (arms.length > 4) why ||= "Esse cruzamento já tem quatro vias.";
+      if (arms.length < 2 || n.deco) continue;
+      arms.forEach((a, i) => {
+        const gap = (arms[(i + 1) % arms.length].angle - a.angle + Math.PI * 2) % (Math.PI * 2);
+        if (gap < (arms.length === 2 ? 1.2 : 0.75)) why ||= "As vias se encontram num ângulo fechado demais.";
+      });
+    }
+    for (const e of this.edges.values()) {
+      if (e.deco || why) continue;
+      if (this.path(e).length - this.trim(e, true) - this.trim(e, false) < 7) why = "Pouco espaço entre os cruzamentos.";
+    }
+    this.load(keep);
+    return why;
+  }
+
+  /** Quanto a pista recua antes do cruzamento; quem chega para mais atrás, na linha. */
+  trim(e: Edge, atA: boolean, arriving = true) {
+    const id = atA ? e.a : e.b;
+    const arm = this.armsOf(id).find((a) => a.edge === e && a.atA === atA)!;
+    return arm.setback + (arriving && this.isJunction(this.nodes.get(id)!) ? STOP_GAP + this.stopOf(id, arm).back : 0);
+  }
+
+  private insert(pts: V[], from: Snap, to: Snap, cls: Cls, level: Height) {
+    // A segunda ponta pode cair num pedaço da via que a primeira acabou de dividir.
+    const resolve = (s: Snap): number => {
+      if (s.kind === "node") return s.id;
+      if (s.kind === "free") return this.addNode(s.p).id;
+      for (const e of this.edges.values()) {
+        if (e.deco || e.level !== "solo") continue;
+        const hit = this.path(e).nearest(s.p);
+        if (hit.d < 0.1) return this.split(e, hit.s);
+      }
+      return this.addNode(s.p).id;
+    };
+    const a = resolve(from);
+    const b = resolve(to);
+    const path = new Path(pts);
+    const cuts: { s: number; id: number }[] = [];
+    if (level === "solo") {
+      for (const e of [...this.edges.values()]) {
+        if (e.level !== "solo" || e.deco) continue;
+        const hits = crossings(path, this.path(e)).filter((h) => h.sa > 3 && h.sa < path.length - 3);
+        for (const h of hits) {
+          const live = [...this.edges.values()].find((x) => !x.deco && x.level === "solo" && this.path(x).nearest(h.p).d < 0.1);
+          if (live) cuts.push({ s: h.sa, id: this.split(live, this.path(live).nearest(h.p).s) });
+        }
+      }
+    }
+    cuts.sort((x, y) => x.s - y.s);
+    const stops = [{ s: 0, id: a }, ...cuts, { s: path.length, id: b }];
+    for (let i = 1; i < stops.length; i++) {
+      const part = path.cut(stops[i - 1].s, stops[i].s);
+      const [na, nb] = [this.nodes.get(stops[i - 1].id)!, this.nodes.get(stops[i].id)!];
+      part[0] = { x: na.x, z: na.z };
+      part[part.length - 1] = { x: nb.x, z: nb.z };
+      this.addEdge(na.id, nb.id, part, cls, level, { cost: this.price(new Path(part), cls, level) });
+    }
+    this.layout();
+  }
+
+  private split(e: Edge, s: number) {
+    const path = this.path(e);
+    const n = this.addNode(path.at(s));
+    const k = s / path.length;
+    const extra = { fixed: e.fixed };
+    this.edges.delete(e.id);
+    const first = this.addEdge(e.a, n.id, path.cut(0, s), e.cls, e.level, { ...extra, cost: e.cost * k });
+    const second = this.addEdge(n.id, e.b, path.cut(s, path.length), e.cls, e.level, { ...extra, cost: e.cost * (1 - k) });
+    this.rekey(e.a, `${e.id}a`, `${first.id}a`);
+    this.rekey(e.b, `${e.id}b`, `${second.id}b`);
+    return n.id;
+  }
+
+  /** A via mudou de número, mas os ajustes do cruzamento continuam valendo. */
+  private rekey(node: number, was: string, is: string) {
+    const n = this.nodes.get(node)!;
+    const swap = <T>(x: T): T => JSON.parse(JSON.stringify(x).replace(new RegExp(`(?<![0-9])${was}(?=[0-2]?[",])`, "g"), is));
+    if (n.stop) n.stop = swap(n.stop);
+    if (!n.custom) return;
+    n.custom = swap(n.custom);
+    n.custom.arms = n.custom.arms.split(",").sort().join();
+  }
+
+  build(p: Plan) {
+    if (!p.ok) return false;
+    this.insert(p.pts, p.from, p.to, p.cls, p.level);
+    return true;
+  }
+
+  erase(id: number) {
+    const e = this.edges.get(id);
+    if (!e || e.fixed) return false;
+    this.edges.delete(id);
+    for (const n of [e.a, e.b]) this.dissolve(n);
+    this.layout();
+    return true;
+  }
+
+  /** Tira um nó que sobrou no meio de uma via contínua. */
+  private dissolve(id: number) {
+    const node = this.nodes.get(id);
+    if (!node || node.place || node.deco) return;
+    const mine = [...this.edges.values()].filter((e) => e.a === id || e.b === id);
+    if (!mine.length) {
+      if (!node.fixed) this.nodes.delete(id);
+      return;
+    }
+    if (mine.length !== 2) return;
+    const [x, y] = mine;
+    if (x.cls !== y.cls || x.level !== "solo" || y.level !== "solo" || !!x.fixed !== !!y.fixed || (node.fixed && !x.fixed)) return;
+    const head = x.b === id ? x.pts : [...x.pts].reverse();
+    const tail = y.a === id ? y.pts : [...y.pts].reverse();
+    if (dot(unit(head[head.length - 2], head[head.length - 1]), unit(tail[0], tail[1])) < 0.985) return;
+    this.edges.delete(x.id);
+    this.edges.delete(y.id);
+    this.nodes.delete(id);
+    this.addEdge(x.b === id ? x.a : x.b, y.a === id ? y.b : y.a, [...head, ...tail.slice(1)], x.cls, "solo", { fixed: x.fixed, cost: x.cost + y.cost });
+  }
+
+  // ---- Regras de circulação ----------------------------------------------
+
+  /** As duas vias que formam a principal do cruzamento. */
+  mainArms(n: Node): Arm[] {
+    const arms = this.armsOf(n.id).filter((a) => !a.edge.deco);
+    const pairs: { pair: Arm[]; score: number }[] = [];
+    for (let i = 0; i < arms.length; i++) {
+      for (let j = i + 1; j < arms.length; j++) {
+        pairs.push({ pair: [arms[i], arms[j]], score: (arms[i].half + arms[j].half) * 0.3 - dot(arms[i].dir, arms[j].dir) * 3 });
+      }
+    }
+    pairs.sort((a, b) => b.score - a.score);
+    if (!pairs.length) return arms;
+    if (!n.flip) return pairs[0].pair;
+    const rest = pairs.slice(1);
+    return (rest.find((p) => !p.pair.some((a) => pairs[0].pair.includes(a))) ?? rest[0] ?? pairs[0]).pair;
+  }
+
+  // ---- Ajuste fino do cruzamento ------------------------------------------
+
+  /** Cria os ajustes a partir do que está valendo agora. */
+  private tune(n: Node) {
+    n.custom ??= { arms: this.armsOf(n.id).map(armKey).sort().join(), routes: {}, rules: {}, phases: null };
+    return n.custom;
+  }
+
+  lanesIn(n: Node) {
+    return this.armsOf(n.id).flatMap((arm) => Array.from({ length: LANES[arm.edge.cls] }, (_, lane) => ({ arm, lane, key: laneKey(arm, lane) })));
+  }
+
+  routesAt(n: Node): Route[] {
+    const arms = this.armsOf(n.id);
+    const out: Route[] = [];
+    for (const m of this.movesAt(n)) {
+      const key = laneKey(m.from, m.lane);
+      if (n.custom?.routes[key]) continue;
+      for (const outLane of m.outLanes) out.push({ from: m.from, lane: m.lane, to: m.to, outLane, turn: m.turn, key, outKey: laneKey(m.to, outLane) });
+    }
+    for (const [key, outs] of Object.entries(n.custom?.routes ?? {})) for (const outKey of outs) {
+      const from = arms.find((a) => key.startsWith(armKey(a)) && key.length === armKey(a).length + 1)!;
+      const to = arms.find((a) => outKey.startsWith(armKey(a)) && outKey.length === armKey(a).length + 1)!;
+      out.push({ from, lane: +key.slice(-1), to, outLane: +outKey.slice(-1), turn: turnOf(from, to, arms.length), key, outKey });
+    }
+    return out;
+  }
+
+  toggleRoute(n: Node, key: string, outKey: string) {
+    const list = this.routesAt(n).filter((r) => r.key === key).map((r) => r.outKey);
+    this.tune(n).routes[key] = list.includes(outKey) ? list.filter((k) => k !== outKey) : [...list, outKey];
+  }
+
+  setRoutes(n: Node, key: string, outs: string[] | null) {
+    if (outs) this.tune(n).routes[key] = outs;
+    else if (n.custom) delete n.custom.routes[key];
+  }
+
+  ruleOf(n: Node, arm: Arm, lane: number): Rule {
+    if (n.mode === "livre" || n.mode === "semaforo") return "segue";
+    const own = n.custom?.rules[laneKey(arm, lane)];
+    if (own) return own;
+    const main = this.mainArms(n).some((a) => a.edge === arm.edge && a.atA === arm.atA);
+    return main ? "segue" : n.mode === "pare" ? "para" : "cede";
+  }
+
+  setRule(n: Node, key: string, rule: Rule) {
+    const now = Object.fromEntries(this.lanesIn(n).map((l) => [l.key, this.ruleOf(n, l.arm, l.lane)]));
+    if (n.mode === "livre" || n.mode === "semaforo") n.mode = "preferencia";
+    this.tune(n).rules = { ...now, [key]: rule };
+  }
+
+  /** Aplica um modelo pronto e esquece as regras feitas faixa a faixa. */
+  preset(n: Node, mode: Mode) {
+    n.mode = mode;
+    if (n.custom) n.custom.rules = {};
+  }
+
+  phasesOf(n: Node): Phase[] {
+    if (n.custom?.phases) return n.custom.phases;
+    const main = this.mainArms(n);
+    const lanes = this.lanesIn(n);
+    return [true, false].map((first, i) => ({ green: n.green[i], open: lanes.filter((l) => main.includes(l.arm) === first).map((l) => l.key) }));
+  }
+
+  editPhases(n: Node, change: (list: Phase[]) => Phase[]) {
+    const list = change(JSON.parse(JSON.stringify(this.phasesOf(n))) as Phase[]);
+    this.tune(n).phases = list;
+  }
+
+  cycleOf(n: Node) {
+    return this.phasesOf(n).reduce((sum, p) => sum + p.green + YELLOW + ALL_RED, 0);
+  }
+
+  /** Cor de uma faixa num instante do relógio. */
+  lightAt(n: Node, key: string, clock: number): "verde" | "amarelo" | "vermelho" {
+    const list = this.phasesOf(n);
+    const cycle = this.cycleOf(n);
+    let t = (((clock - (n.delay ?? 0)) % cycle) + cycle) % cycle;
+    for (let i = 0; i < list.length; i++) {
+      const p = list[i];
+      const open = p.open.includes(key);
+      if (t < p.green) return open ? "verde" : "vermelho";
+      t -= p.green;
+      if (t < YELLOW + ALL_RED) {
+        if (!open) return "vermelho";
+        // Segue aberta se a próxima fase também é dela.
+        if (list[(i + 1) % list.length].open.includes(key)) return "verde";
+        return t < YELLOW ? "amarelo" : "vermelho";
+      }
+      t -= YELLOW + ALL_RED;
+    }
+    return "vermelho";
+  }
+
+  /** Segundos de verde, amarelo e vermelho de uma faixa em cada ciclo. */
+  timesOf(n: Node, key: string) {
+    const out = { verde: 0, amarelo: 0, vermelho: 0 };
+    const from = n.delay ?? 0;
+    for (let t = 0; t < this.cycleOf(n); t++) out[this.lightAt(n, key, from + t + 0.5)]++;
+    return out;
+  }
+
+  stopOf(node: number, arm: Arm) {
+    return this.nodes.get(node)!.stop?.[armKey(arm)] ?? { back: 0, left: false };
+  }
+
+  /** Muda o poste de lugar; a linha de parada vai junto, até onde a via permite. */
+  moveStop(n: Node, arm: Arm, back: number, left: boolean) {
+    const key = armKey(arm);
+    const base = arm.setback + STOP_GAP;
+    const free = arm.out.length - base - this.trim(arm.edge, !arm.atA) - 10;
+    const ramp = arm.edge.level === "tunel" ? PORTAL - 3 - base : arm.edge.level === "ponte" ? LEAD + 4 - base : 99;
+    const limit = Math.max(0, Math.min(30, free, ramp));
+    n.stop = { ...n.stop, [key]: { back: Math.round(Math.max(0, Math.min(limit, back)) * 2) / 2, left } };
+  }
+
+  /** Movimentos permitidos e a faixa de onde cada um sai. */
+  private movesAt(n: Node): Move[] {
+    const arms = this.armsOf(n.id).filter((a) => !a.edge.deco);
+    const out: Move[] = [];
+    for (const from of arms) {
+      const exits = arms
+        .filter((a) => a !== from)
+        .map((to) => {
+          return { to, turn: turnOf(from, to, arms.length) };
+        });
+      const has = (t: Turn) => exits.some((e) => e.turn === t);
+      const lanes = LANES[from.edge.cls];
+      for (const { to, turn } of exits) {
+        const width = LANES[to.edge.cls];
+        let allowed = [0];
+        if (lanes === 2) {
+          if (turn === "reto") allowed = [0, 1];
+          else if (turn === "esquerda") allowed = has("reto") || has("direita") ? [0] : [0, 1];
+          else allowed = has("reto") || has("esquerda") ? [1] : [0, 1];
+        }
+        for (const lane of allowed) {
+          const outLanes = width === 1 ? [0] : lanes === 2 && allowed.length === 2 ? [lane] : [0, 1];
+          out.push({ from, to, turn, lane, outLanes });
+        }
+      }
+    }
+    return out;
+  }
+}
