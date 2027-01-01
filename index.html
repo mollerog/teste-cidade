@@ -7,24 +7,28 @@
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
+    <div id="header">
+        <h1>🛣️ Teste Cidade</h1>
+        <p>Conecte as cidades e gerencie o trânsito!</p>
+    </div>
     <div id="ui">
-        <h1>Teste Cidade</h1>
-        <p>Conecte as cidades e transporte o trânsito!</p>
         <div class="controls">
-            <label>Tipo de via:</label>
+            <label for="roadType">Tipo de via:</label>
             <select id="roadType">
-                <option value="street">Rua (baixa capacidade)</option>
-                <option value="highway1">Rodovia Simples</option>
-                <option value="highway2">Rodovia Dupla</option>
+                <option value="street">🛤️ Rua (baixa)</option>
+                <option value="highway1">🛣️ Rodovia Simples</option>
+                <option value="highway2">🛣️🛣️ Rodovia Dupla</option>
             </select>
-            <button id="simulateBtn">Simular Tráfego</button>
-            <button id="resetBtn">Resetar</button>
+            <button id="simulateBtn">▶️ Simular Tráfego</button>
+            <button id="resetBtn">🔄 Resetar</button>
         </div>
         <div id="stats">
-            Fluxo total: <span id="flow">0</span> | Congestionamento: <span id="cong">Baixo</span>
+            <span>Carros na rede: <strong id="flow">0</strong></span>
+            <span>Congestionamento: <strong id="cong">Baixo</strong></span>
         </div>
+        <p class="hint">Clique para começar uma via, clique de novo para terminar. Conecte as cidades!</p>
     </div>
-    <canvas id="gameCanvas" width="1000" height="700"></canvas>
+    <canvas id="gameCanvas" width="1100" height="750"></canvas>
     <script src="script.js"></script>
 </body>
 </html>
