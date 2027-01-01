@@ -1,5 +1,5 @@
 import { add, bezier, cross, crossings, dist, dot, lerp, minRadius, neg, Path, right, unit, type V } from "./geo";
-import { BUILD, WORLD, type Cls, type Height, type Level } from "./levels";
+import { BUILD, WORLD, type Base, type Cls, type Height, type Level } from "./levels";
 
 export const LANE = 3.3;
 type Spec = {
@@ -15,7 +15,7 @@ type Spec = {
   /** Menor raio de curva. */
   tight: number;
 };
-export const SPEC: Record<Cls, Spec> = {
+const BASE: Record<Base, Spec> = {
   rua: { name: "Mão dupla", group: "Rua", lanes: [1, 1], median: 0, speed: 10.5, rate: 4, tight: 9 },
   "rua-unica": { name: "Mão única", group: "Rua", lanes: [1, 0], median: 0, speed: 10.5, rate: 2.5, tight: 8 },
   avenida: { name: "2 + 2", group: "Avenida", lanes: [2, 2], median: 0, speed: 14, rate: 8, tight: 15 },
@@ -27,11 +27,39 @@ export const SPEC: Record<Cls, Spec> = {
   "rodovia-unica": { name: "Única, 2 faixas", group: "Rodovia", lanes: [2, 0], median: 0, speed: 20, rate: 7, tight: 24 },
   "rodovia-tripla": { name: "Única, 3 faixas", group: "Rodovia", lanes: [3, 0], median: 0, speed: 20, rate: 10, tight: 26 },
 };
+export const baseOf = (c: Cls) => c.split("~")[0] as Base;
+const made = new Map<string, Spec>();
+/** Os tipos do menu e, sob demanda, as variações com faixa a mais ou a menos. */
+export const SPEC = new Proxy(BASE, {
+  get(menu, key) {
+    const c = String(key);
+    if (c in menu) return menu[c as Base];
+    if (!made.has(c)) {
+      const spec = menu[baseOf(c as Cls)];
+      const lanes = c.split("~")[1]?.split("-").map(Number) as [number, number] | undefined;
+      if (!spec || !lanes) return undefined;
+      made.set(c, { ...spec, lanes, rate: (spec.rate * (lanes[0] + lanes[1])) / (spec.lanes[0] + spec.lanes[1]) });
+    }
+    return made.get(c);
+  },
+}) as Record<Cls, Spec>;
+export const MAX_LANES = 3;
+/** O mesmo tipo de via com outras faixas; usa o nome do menu quando ele já existe. */
+export function withLanes(c: Cls, lanes: [number, number]): Cls {
+  const own = BASE[baseOf(c)];
+  const same = (Object.keys(BASE) as Base[]).filter((k) => {
+    const s = BASE[k];
+    return s.group === own.group && s.median === own.median && s.speed === own.speed && s.lanes.join() === lanes.join();
+  });
+  return same.includes(baseOf(c)) ? baseOf(c) : same[0] ?? `${baseOf(c)}~${lanes[0]}-${lanes[1]}`;
+}
 export const isFast = (c: Cls) => SPEC[c].group === "Rodovia";
 export const oneWay = (c: Cls) => SPEC[c].lanes[1] === 0;
-export const halfOf = (c: Cls) => (oneWay(c) ? (SPEC[c].lanes[0] * LANE) / 2 : SPEC[c].lanes[0] * LANE + SPEC[c].median);
-/** Do eixo da via ao meio da faixa, para a direita de quem anda nela; 0 é a faixa da esquerda. */
-export const laneAt = (c: Cls, lane: number) => (oneWay(c) ? LANE * (lane + 0.5 - SPEC[c].lanes[0] / 2) : SPEC[c].median + LANE * (lane + 0.5));
+export const halfOf = (c: Cls) => ((SPEC[c].lanes[0] + SPEC[c].lanes[1]) * LANE) / 2 + SPEC[c].median;
+/** Com mais faixas num sentido, a divisa dos sentidos sai do meio: quanto ela vai para a direita do desenho. */
+export const divideAt = (c: Cls) => (oneWay(c) ? 0 : ((SPEC[c].lanes[1] - SPEC[c].lanes[0]) * LANE) / 2);
+/** Do eixo da via ao meio da faixa, para a direita de quem anda nela; 0 é a faixa da esquerda. `back` é o sentido contrário ao do desenho. */
+export const laneAt = (c: Cls, lane: number, back = false) => (oneWay(c) ? LANE * (lane + 0.5 - SPEC[c].lanes[0] / 2) : (back ? -1 : 1) * divideAt(c) + SPEC[c].median + LANE * (lane + 0.5));
 /** Quanto o metro encarece em cada altura. */
 export const TIMES: Record<Height, number> = { [-3]: 4.6, [-2]: 3.6, [-1]: 2.6, 0: 1, 1: 2, 2: 2.8, 3: 3.6 } as Record<Height, number>;
 export const minCurve = (p: Path) => minRadius(p.pts);
@@ -90,7 +118,7 @@ export const armKey = (a: Arm) => `${a.edge.id}${a.atA ? "a" : "b"}`;
 /** Faixas que chegam ao cruzamento por este braço e faixas que saem por ele. */
 export const lanesIn = (a: Arm) => SPEC[a.edge.cls].lanes[a.atA ? 1 : 0];
 export const lanesOut = (a: Arm) => SPEC[a.edge.cls].lanes[a.atA ? 0 : 1];
-const signature = (arms: Arm[]) => arms.map((a) => `${armKey(a)}:${a.edge.cls}`).sort().join();
+export const signature = (arms: Arm[]) => arms.map((a) => `${armKey(a)}:${a.edge.cls}`).sort().join();
 export const laneKey = (a: Arm, lane: number) => `${armKey(a)}${lane}`;
 
 export type Snap =
@@ -105,6 +133,8 @@ const smooth = (t: number) => {
 };
 
 export function turnOf(from: Arm, to: Arm, arms: number): Turn {
+  // Retorno: sai pela mesma via em que chegou.
+  if (from === to) return "esquerda";
   const head = neg(from.dir);
   const a = Math.atan2(cross(head, to.dir), dot(head, to.dir));
   return Math.abs(a) < 0.62 || arms === 2 ? "reto" : a > 0 ? "direita" : "esquerda";
@@ -247,7 +277,7 @@ export class Net {
   }
 
   /** Recalcula braços e recuos de todos os cruzamentos. */
-  private layout() {
+  layout() {
     this.arms.clear();
     for (const k of this.paths.keys()) if (!this.edges.has(k)) this.paths.delete(k);
     for (const n of this.nodes.values()) this.arms.set(n.id, []);
@@ -265,6 +295,8 @@ export class Net {
       if (n.custom && n.custom.arms !== now) delete n.custom;
       for (const k of Object.keys(n.stop ?? {})) if (!arms.some((a) => armKey(a) === k)) delete n.stop![k];
       arms.sort((a, b) => a.angle - b.angle);
+      // Sobrou só uma emenda: sem cruzamento não há placa nem semáforo.
+      if (arms.length < 3) n.mode = "livre";
       if (arms.length < 2) continue;
       if (arms.length === 2) {
         const [a, b] = arms;
@@ -413,7 +445,7 @@ export class Net {
     return sum;
   }
 
-  private refuse(path: Path, from: Snap, to: Snap, cls: Cls, level: Height): string {
+  refuse(path: Path, from: Snap, to: Snap, cls: Cls, level: Height): string {
     const l = path.length;
     if (from.kind === "node" && to.kind === "node" && from.id === to.id) return "Escolha outro ponto.";
     if (from.kind === "edge" && to.kind === "edge" && from.id === to.id) return "Ligue a outra via, não à mesma.";
@@ -476,6 +508,13 @@ export class Net {
   private tryBuild(path: Path, from: Snap, to: Snap, cls: Cls, level: Height) {
     const keep = this.save();
     this.insert(path.pts, from, to, cls, level);
+    const why = this.flaws();
+    this.load(keep);
+    return why;
+  }
+
+  /** O que impede a obra de ficar como está: ângulos e espaço entre cruzamentos. */
+  flaws() {
     let why = "";
     for (const n of this.nodes.values()) {
       const arms = this.armsOf(n.id);
@@ -490,7 +529,6 @@ export class Net {
       if (e.deco || why) continue;
       if (this.path(e).length - this.trim(e, true) - this.trim(e, false) < 7) why = "Pouco espaço entre os cruzamentos.";
     }
-    this.load(keep);
     return why;
   }
 
@@ -501,7 +539,7 @@ export class Net {
     return arm.setback + (arriving && this.isJunction(this.nodes.get(id)!) ? STOP_GAP + this.stopOf(id, arm).back : 0);
   }
 
-  private insert(pts: V[], from: Snap, to: Snap, cls: Cls, level: Height) {
+  insert(pts: V[], from: Snap, to: Snap, cls: Cls, level: Height) {
     // A segunda ponta pode cair num pedaço da via que a primeira acabou de dividir.
     const resolve = (s: Snap): number => {
       if (s.kind === "node") return s.id;
@@ -539,7 +577,7 @@ export class Net {
     this.layout();
   }
 
-  private split(e: Edge, s: number) {
+  split(e: Edge, s: number) {
     const path = this.path(e);
     const n = this.addNode(path.at(s));
     const k = s / path.length;
@@ -602,7 +640,7 @@ export class Net {
   }
 
   /** Tira um nó que sobrou no meio de uma via contínua. */
-  private dissolve(id: number) {
+  dissolve(id: number) {
     const node = this.nodes.get(id);
     if (!node || node.place || node.deco) return;
     const mine = [...this.edges.values()].filter((e) => e.a === id || e.b === id);
@@ -612,10 +650,11 @@ export class Net {
     }
     if (mine.length !== 2) return;
     const [x, y] = mine;
-    // Mão única só emenda se as duas andam no mesmo sentido.
-    if (oneWay(x.cls) && (x.b === id) === (y.b === id)) return;
+    // Com sentidos diferentes, só emenda se as duas foram desenhadas para o mesmo lado.
+    const directed = SPEC[x.cls].lanes[0] !== SPEC[x.cls].lanes[1];
+    if (directed && (x.b === id) === (y.b === id)) return;
     if (x.cls !== y.cls || x.level !== 0 || y.level !== 0 || !!x.fixed !== !!y.fixed || (node.fixed && !x.fixed)) return;
-    if (oneWay(x.cls) && x.a === id) mine.reverse();
+    if (directed && x.a === id) mine.reverse();
     const [u, w] = mine;
     const head = u.b === id ? u.pts : [...u.pts].reverse();
     const tail = w.a === id ? w.pts : [...w.pts].reverse();
@@ -623,7 +662,9 @@ export class Net {
     this.edges.delete(x.id);
     this.edges.delete(y.id);
     this.nodes.delete(id);
-    this.addEdge(u.b === id ? u.a : u.b, w.a === id ? w.b : w.a, [...head, ...tail.slice(1)], x.cls, 0, { fixed: x.fixed, cost: x.cost + y.cost });
+    const whole = this.addEdge(u.b === id ? u.a : u.b, w.a === id ? w.b : w.a, [...head, ...tail.slice(1)], x.cls, 0, { fixed: x.fixed, cost: x.cost + y.cost });
+    this.rekey(whole.a, `${u.id}${u.b === id ? "a" : "b"}`, `${whole.id}a`);
+    this.rekey(whole.b, `${w.id}${w.a === id ? "b" : "a"}`, `${whole.id}b`);
   }
 
   // ---- Regras de circulação ----------------------------------------------
@@ -647,7 +688,7 @@ export class Net {
   // ---- Ajuste fino do cruzamento ------------------------------------------
 
   /** Cria os ajustes a partir do que está valendo agora. */
-  private tune(n: Node) {
+  tune(n: Node) {
     n.custom ??= { arms: signature(this.armsOf(n.id)), routes: {}, rules: {}, phases: null };
     return n.custom;
   }

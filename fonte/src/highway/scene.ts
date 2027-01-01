@@ -404,7 +404,7 @@ export class View {
     const d = Math.min(arm.out.length, out ? arm.setback + 2 : arm.setback + STOP_GAP + stop.back + 2.5 + lane * 3.4);
     const p = arm.out.at(d);
     const t = arm.out.dir(d);
-    const k = laneAt(arm.edge.cls, lane) * (out ? 1 : -1);
+    const k = laneAt(arm.edge.cls, lane, arm.atA !== out) * (out ? 1 : -1);
     return this.project(p.x - t.z * k, 0.4, p.z + t.x * k);
   }
 
@@ -413,7 +413,7 @@ export class View {
     const d = arm.setback + STOP_GAP + this.net.stopOf(n.id, arm).back;
     const p = arm.out.at(d);
     const t = arm.out.dir(d);
-    const k = -laneAt(arm.edge.cls, lane);
+    const k = -laneAt(arm.edge.cls, lane, arm.atA);
     return this.project(p.x - t.z * k - t.x * 14, 0.4, p.z + t.x * k - t.z * 14);
   }
 
@@ -683,7 +683,7 @@ export class View {
     post.position.set(p.x + t.z * base, 0, p.z - t.x * base);
     post.rotation.y = Math.atan2(t.x, t.z);
     const light = n.mode === "semaforo";
-    const lanes = Array.from({ length: lanesIn(arm) }, (_, l) => laneAt(arm.edge.cls, l));
+    const lanes = Array.from({ length: lanesIn(arm) }, (_, l) => laneAt(arm.edge.cls, l, arm.atA));
     // Afastamento de cada faixa medido a partir do poste.
     const over = lanes.map((l) => l - base);
     const m = new Mesher();

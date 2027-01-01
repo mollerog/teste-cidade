@@ -6,6 +6,7 @@
     "dev": "vite",
     "build": "node scripts/build.mjs",
     "check": "vite build --ssr scripts/check-highway.ts --outDir node_modules/.check --logLevel warn && node node_modules/.check/check-highway.js",
+    "check:tools": "vite build --ssr scripts/check-tools.ts --outDir node_modules/.check --logLevel warn && node node_modules/.check/check-tools.js",
     "types": "tsc --noEmit -p ."
   },
   "dependencies": {

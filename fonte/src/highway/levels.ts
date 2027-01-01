@@ -1,6 +1,8 @@
 import type { V } from "./geo";
 
-export type Cls = "rua" | "rua-unica" | "avenida" | "avenida-canteiro" | "avenida-unica" | "avenida-tripla" | "rodovia" | "alca" | "rodovia-unica" | "rodovia-tripla";
+export type Base = "rua" | "rua-unica" | "avenida" | "avenida-canteiro" | "avenida-unica" | "avenida-tripla" | "rodovia" | "alca" | "rodovia-unica" | "rodovia-tripla";
+/** O tipo da via ou uma variação dele com outras faixas: "avenida~3-2" tem 3 num sentido e 2 no outro. */
+export type Cls = Base | `${Base}~${number}-${number}`;
 /** 0 é o chão; 1 a 3, elevados; -1 a -3, túneis. */
 export type Height = -3 | -2 | -1 | 0 | 1 | 2 | 3;
 

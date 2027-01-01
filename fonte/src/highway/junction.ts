@@ -1,16 +1,16 @@
-import { bezier, cross, crossings, dist, dot, neg, offset, Path, type V } from "./geo";
-import { armKey, laneAt, Net, oneWay, STOP_GAP, type Arm, type Node, type Route } from "./net";
+import { add, bezier, cross, crossings, dist, dot, neg, offset, Path, right, type V } from "./geo";
+import { armKey, divideAt, laneAt, Net, oneWay, STOP_GAP, type Arm, type Node, type Route } from "./net";
 
 /** Linha que o carro percorre da faixa de chegada até a de saída. */
 export function routePath(net: Net, n: Node, r: Route) {
   const back = net.isJunction(n) ? net.stopOf(n.id, r.from).back : 0;
   const near = r.from.setback + (net.isJunction(n) ? STOP_GAP : 0);
-  const lead = offset([...r.from.out.cut(near, near + Math.max(back, 0.8))].reverse(), laneAt(r.from.edge.cls, r.lane));
-  const exit = offset(r.to.out.cut(r.to.setback, r.to.setback + 1), laneAt(r.to.edge.cls, r.outLane));
+  const lead = offset([...r.from.out.cut(near, near + Math.max(back, 0.8))].reverse(), laneAt(r.from.edge.cls, r.lane, r.from.atA));
+  const exit = offset(r.to.out.cut(r.to.setback, r.to.setback + 1), laneAt(r.to.edge.cls, r.outLane, !r.to.atA));
   const [a, b] = [lead[lead.length - 1], exit[0]];
   const da = neg(r.from.out.dir(near));
   const db = r.to.out.dir(r.to.setback);
-  const k = dist(a, b) * (r.turn === "reto" ? 0.35 : 0.5);
+  const k = r.from === r.to ? Math.max(6, dist(a, b) * 0.67) : dist(a, b) * (r.turn === "reto" ? 0.35 : 0.5);
   const curve = bezier(a, { x: a.x + da.x * k, z: a.z + da.z * k }, { x: b.x - db.x * k, z: b.z - db.z * k }, b, 18);
   return new Path(back > 0 ? [...lead.slice(0, -1), ...curve] : curve);
 }
@@ -86,8 +86,11 @@ export function shapeOf(net: Net, n: Node): Shape {
   return { routes, busy, soft, pairs, through };
 }
 
+/** Divisa dos sentidos, para a direita de quem sai do cruzamento por este braço. */
+export const armDivide = (a: Arm) => (a.atA ? 1 : -1) * divideAt(a.edge.cls);
+
 export function axisOf(a: Arm, b: Arm) {
-  const [p, q] = [a.out.at(a.setback), b.out.at(b.setback)];
+  const [p, q] = [a, b].map((x) => add(x.out.at(x.setback), right(x.out.dir(x.setback)), armDivide(x)));
   const k = dist(p, q) * 0.35;
   const [da, db] = [a.out.dir(a.setback), b.out.dir(b.setback)];
   return new Path(bezier(p, { x: p.x - da.x * k, z: p.z - da.z * k }, { x: q.x - db.x * k, z: q.z - db.z * k }, q, 16));

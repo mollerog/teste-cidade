@@ -154,7 +154,7 @@ export class Traffic {
         const from = net.nodes.get(leavesA ? e.a : e.b)!;
         const to = net.nodes.get(leavesA ? e.b : e.a)!;
         for (let lane = 0; lane < SPEC[e.cls].lanes[leavesA ? 0 : 1]; lane++) {
-          const path = new Path(offset(centre, laneAt(e.cls, lane)));
+          const path = new Path(offset(centre, laneAt(e.cls, lane, !leavesA)));
           const k = (full.length - cut0 - cut1) / path.length;
           const seg: Seg = {
             id: this.segs.length, edge: e.id, lane, path,
@@ -182,7 +182,7 @@ export class Traffic {
           const conn: Conn = {
             id: this.conns.length, node: n, from, to, arm: m.from, lane: m.lane, key: m.key, turn: m.turn, head: neg(m.from.dir), path,
             rise: (s) => (s < back ? net.heightAt(m.from.out, edge.level, m.from.setback + STOP_GAP + back - s) : 0),
-            vmax: joint ? from.vmax : open ? Math.min(slow, from.vmax, m.turn === "reto" ? 13 : 9) : Math.min(slow, from.vmax), free: false, zip: !open, rivals: [], split: new Map(), users: [],
+            vmax: joint ? from.vmax : open ? Math.min(slow, from.vmax, m.turn === "reto" ? 13 : 9) : Math.min(slow, from.vmax), free: false, zip: !open && m.turn === "reto", rivals: [], split: new Map(), users: [],
           };
           this.conns.push(conn);
           from.outs.push(conn);
@@ -257,7 +257,7 @@ export class Traffic {
 
   private mayEnter(car: Car, force = false): boolean {
     const c = car.next!;
-    const mode = c.node.mode;
+    const mode = this.net.isJunction(c.node) ? c.node.mode : "livre";
     const gap = c.from.path.length - car.s;
     // Não fecha o cruzamento: só entra se couber do outro lado.
     const tail = c.to.cars[c.to.cars.length - 1];

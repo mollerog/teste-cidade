@@ -1,8 +1,8 @@
 import { add, cross, dist, Path, right, type V } from "./geo";
 import { BUILD, type Cls } from "./levels";
-import { axisOf, shapeOf } from "./junction";
+import { armDivide, axisOf, shapeOf } from "./junction";
 import { Mesher } from "./mesher";
-import { halfOf, isFast, LANE, laneKey, lanesIn, laneAt, Net, oneWay, PORTAL, SPEC, STOP_GAP, type Arm, type Edge, type Node, type Plan } from "./net";
+import { divideAt, halfOf, isFast, LANE, laneKey, lanesIn, laneAt, Net, oneWay, PORTAL, SPEC, STOP_GAP, type Arm, type Edge, type Node, type Plan } from "./net";
 
 const C = {
   walk: "#c9bda6", shoulder: "#b9ae97", kerb: "#e6dcc8", road: "#474a50", fast: "#3f4349", white: "#f2eee2", yellow: "#f0b62e",
@@ -134,12 +134,12 @@ function crossMarks(m: Mesher, net: Net, n: Node, arms: Arm[]) {
     const stops = keys.map((k) => !shape || n.mode === "semaforo" || shape.busy.has(k));
     if (a.out.length < b + 9) continue;
     if (stops.some(Boolean)) for (let l = -w + 0.35; l < w - 0.4; l += 1.05) {
-      if (Math.abs(l + 0.27) > SPEC[cls].median) patch(m, a.out, b + 0.9, b + 3.7, l, l + 0.55, C.white);
+      if (Math.abs(l + 0.27 - armDivide(a)) > SPEC[cls].median) patch(m, a.out, b + 0.9, b + 3.7, l, l + 0.55, C.white);
     }
     if (!shape) continue;
     const line = b + STOP_GAP + net.stopOf(n.id, a).back;
     keys.forEach((key, lane) => {
-      const mid = laneAt(cls, lane);
+      const mid = laneAt(cls, lane, a.atA);
       const turns = new Set(shape.routes.filter((k) => k.key === key).map((k) => k.turn as string));
       // Quem chega anda à esquerda de quem sai.
       if (stops[lane]) patch(m, a.out, line, line + 0.45, -mid - LANE / 2 + 0.12, -mid + LANE / 2 - 0.12, C.white);
@@ -152,6 +152,21 @@ function crossMarks(m: Mesher, net: Net, n: Node, arms: Arm[]) {
   if (shape) axes(m, shape.through);
 }
 
+/** Emenda entre duas vias: a divisa segue, a não ser que haja retorno; faixa sem saída fica hachurada. */
+function jointMarks(m: Mesher, net: Net, n: Node, arms: Arm[]) {
+  const shape = n.custom && shapeOf(net, n);
+  if (!shape) {
+    if (!arms.some((a) => oneWay(a.edge.cls))) axes(m, [[arms[0], arms[1]]]);
+    return;
+  }
+  axes(m, shape.through);
+  for (const a of arms) for (let l = 0; l < lanesIn(a); l++) {
+    if (shape.routes.some((r) => r.key === laneKey(a, l)) || a.out.length < a.setback + 14) continue;
+    const mid = laneAt(a.edge.cls, l, a.atA);
+    for (let d = a.setback + 2; d < a.setback + 11; d += 1.8) patch(m, a.out, d, d + 0.6, -mid - LANE / 2 + 0.3, -mid + LANE / 2 - 0.3, C.yellow);
+  }
+}
+
 /** Onde ninguém atravessa, o eixo da via passa direto e o cruzamento some. */
 function axes(m: Mesher, through: [Arm, Arm][]) {
   for (const [a, b] of through) {
@@ -161,8 +176,9 @@ function axes(m: Mesher, through: [Arm, Arm][]) {
     else for (const k of [-0.2, 0.2]) d.band(0, axis.length, k - 0.08, k + 0.08, Y.mark, C.yellow);
     for (const arm of [a, b]) {
       const c = new Deck(m, arm.out, () => 0, 2);
-      if (SPEC[arm.edge.cls].median) divider(c, arm.setback, Math.min(arm.out.length, arm.setback + STOP_GAP + 0.5), arm.edge.cls);
-      else for (const k of [-0.2, 0.2]) c.band(arm.setback, Math.min(arm.out.length, arm.setback + STOP_GAP + 0.5), k - 0.08, k + 0.08, Y.mark, C.yellow);
+      const o = armDivide(arm);
+      if (SPEC[arm.edge.cls].median) divider(c, arm.setback, Math.min(arm.out.length, arm.setback + STOP_GAP + 0.5), arm.edge.cls, o);
+      else for (const k of [o - 0.2, o + 0.2]) c.band(arm.setback, Math.min(arm.out.length, arm.setback + STOP_GAP + 0.5), k - 0.08, k + 0.08, Y.mark, C.yellow);
     }
   }
 }
@@ -185,12 +201,12 @@ export function routeGeometry(list: { path: Path; color: string; strong: boolean
 }
 
 /** Mureta da rodovia ou canteiro gramado da avenida. */
-function divider(d: Deck, s0: number, s1: number, cls: Cls) {
-  if (isFast(cls)) return d.bar(s0, s1, 0, 0.5, 0.1, 0.95, "#ddd6c8", "#f2ecdf");
+function divider(d: Deck, s0: number, s1: number, cls: Cls, at = 0) {
+  if (isFast(cls)) return d.bar(s0, s1, at, 0.5, 0.1, 0.95, "#ddd6c8", "#f2ecdf");
   const w = (SPEC[cls].median - 0.35) * 2;
-  d.bar(s0, s1, 0, w, 0.1, 0.5, C.kerb);
-  d.band(s0, s1, -w / 2 + 0.25, w / 2 - 0.25, 0.52, "#7f9a4c");
-  d.bar(s0, s1, 0, 0.9, 0.5, 1.15, "#527a34", "#6b9440");
+  d.bar(s0, s1, at, w, 0.1, 0.5, C.kerb);
+  d.band(s0, s1, at - w / 2 + 0.25, at + w / 2 - 0.25, 0.52, "#7f9a4c");
+  d.bar(s0, s1, at, 0.9, 0.5, 1.15, "#527a34", "#6b9440");
 }
 
 /** Pintura de faixas, conforme o tipo da via. */
@@ -199,12 +215,14 @@ function lanes(d: Deck, cls: Cls, a: number, b: number, m0: number, m1: number) 
   const half = halfOf(cls);
   const line = (lat: number, s0: number, s1: number, color: string) => d.band(s0, s1, lat - 0.08, lat + 0.08, Y.mark, color);
   if (back) {
+    const o = divideAt(cls);
     if (median) {
-      divider(d, m0, m1, cls);
-      for (const k of [-1, 1]) line(k * (median - 0.2), m0, m1, C.yellow);
-    } else if (go === 1) d.dashes(m0, m1, 0, 0.16, 2.4, 2.4, C.yellow);
-    else for (const k of [-0.2, 0.2]) line(k, m0, m1, C.yellow);
-    for (let i = 1; i < go; i++) for (const k of [-1, 1]) d.dashes(m0, m1, k * (median + LANE * i), 0.15, 3, 4.5, C.white);
+      divider(d, m0, m1, cls, o);
+      for (const k of [-1, 1]) line(o + k * (median - 0.2), m0, m1, C.yellow);
+    } else if (go + back === 2) d.dashes(m0, m1, o, 0.16, 2.4, 2.4, C.yellow);
+    else for (const k of [-0.2, 0.2]) line(o + k, m0, m1, C.yellow);
+    for (let i = 1; i < go; i++) d.dashes(m0, m1, o + median + LANE * i, 0.15, 3, 4.5, C.white);
+    for (let i = 1; i < back; i++) d.dashes(m0, m1, o - median - LANE * i, 0.15, 3, 4.5, C.white);
   } else {
     // Mão única: linha amarela à esquerda de quem anda e setas de sentido.
     line(-half + 0.25, a, b, C.yellow);
@@ -315,7 +333,7 @@ export function roadGeometry(net: Net) {
     if (!arms.length || n.place || (n.deco && arms.length < 2)) continue;
     junction(m, n, arms);
     if (arms.length > 2) crossMarks(m, net, n, arms);
-    else if (arms.length === 2 && !n.deco && !arms.some((a) => oneWay(a.edge.cls))) axes(m, [[arms[0], arms[1]]]);
+    else if (arms.length === 2 && !n.deco) jointMarks(m, net, n, arms);
   }
   return m.build();
 }
