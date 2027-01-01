@@ -99,6 +99,8 @@ export class StretchHand implements Hand {
       else {
         const lats = this.job > 0 ? [half - 0.3, half + LANE - 0.3] : [half - LANE, half];
         const [l, r] = lats.map((x) => x * k).sort((x, y) => x - y);
+        // O trecho inteiro aparece de leve, porque de longe uma faixa só é fina demais.
+        paint(m, this.net, e, path, s0, s1, -half, half, PICK);
         paint(m, this.net, e, path, s0, s1, l, r, why ? STOP : this.job > 0 ? GO : STOP);
       }
     }
