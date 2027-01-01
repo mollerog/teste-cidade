@@ -20,7 +20,7 @@ Abra o `index.html` da raiz com dois cliques. É um arquivo só e não precisa d
 4. **Solte o trânsito**. Se a fila alcança a placa de uma cidade, o teste acaba.
 5. São três dias, cada um mais cheio: Domingo, Dia útil e Véspera de feriado. Cada dia dá até três estrelas: aguentar o pico, ficar no orçamento e manter a espera média baixa.
 
-Câmera: WASD ou setas para andar, Q e E para girar, roda do mouse para aproximar, botão direito para inclinar. No celular, um dedo move e dois giram e aproximam.
+Câmera: WASD ou setas para andar, Q e E para girar, roda do mouse para aproximar, botão direito arrastando para girar e inclinar. Um clique com o botão direito, ou Esc, volta um passo: solta a faixa, fecha o cruzamento, descarta o traçado e larga a ferramenta. No celular, um dedo move e dois giram e aproximam.
 
 ## Código
 

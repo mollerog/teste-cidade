@@ -16,7 +16,7 @@ const cityName = (id: string) => level.places.find((p) => p.id === id)!.name;
 const money = (k: number) => (k >= 1000 ? `R$ ${(k / 1000).toFixed(2).replace(".", ",")} mi` : `R$ ${k} mil`);
 
 const MODE: Record<Mode, string> = { livre: "Sem placa", preferencia: "Preferência", pare: "Pare", semaforo: "Semáforo" };
-const HOW = matchMedia("(pointer: coarse)").matches ? "Use dois dedos para girar e aproximar." : "WASD move a câmera, a roda do mouse aproxima.";
+const HOW = matchMedia("(pointer: coarse)").matches ? "Use dois dedos para girar e aproximar." : "WASD move a câmera, a roda aproxima e o botão direito volta.";
 const RULE: Record<Rule, string> = { segue: "passa direto", cede: "cede a vez", para: "para sempre" };
 
 // ---- Obra salva no navegador ----
@@ -179,6 +179,7 @@ function laneTokens() {
           return reshape(false);
         }
         view.sheet.lane = lane === key ? null : key;
+        view.sheet.hover = null;
         reshape(false);
       });
       el.className = "faixa";
@@ -204,10 +205,19 @@ function laneTokens() {
       exit.style.setProperty("--cor", ARM_TINT[i]);
       exit.setAttribute("aria-label", `${linked ? "Cortar" : "Permitir"} a ida de ${names.get(lane)} para ${name}`);
       press(exit, linked);
+      exit.onpointerenter = () => aimExit(key);
+      exit.onpointerleave = () => aimExit(null);
+      exit.dataset.ligada = String(linked);
       put(exit, () => view.lanePoint(n, arm, l, true));
     }
     if (building && lanesIn(arm) && (signal || (tab === "regras" && n.mode !== "livre"))) poleHandle(n, arm, put);
   });
+}
+
+function aimExit(key: string | null) {
+  if (view.sheet.hover === key) return;
+  view.sheet.hover = key;
+  view.paintRoutes();
 }
 
 function poleHandle(n: NonNullable<ReturnType<typeof chosen>>, arm: Arm, put: (el: HTMLElement, place: () => { x: number; y: number }) => void) {
@@ -377,7 +387,7 @@ function cycleChart(n: NonNullable<ReturnType<typeof chosen>>, names: Map<string
 }
 
 for (const b of all("[data-aba]")) b.onclick = () => {
-  view.sheet = { tab: b.dataset.aba as Tab, lane: null, phase: 0 };
+  view.sheet = { tab: b.dataset.aba as Tab, lane: null, phase: 0, hover: null };
   reshape(false);
 };
 $("fechar").onclick = () => pick(null);
@@ -516,15 +526,99 @@ $("seguinte").onclick = () => {
   if (won && next) game.day = next;
   $("soltar").click();
 };
+/** Volta um passo: nada pronto é apagado nem cobrado. Devolve o que faria, sem fazer, com `dry`. */
+function goBack(dry = false): boolean {
+  const building = game.phase === "obra";
+  const steps: [boolean, () => void][] = [
+    [!$("fim").hidden, () => {}],
+    [!!chosen() && !!view.sheet.lane, () => { view.sheet.lane = view.sheet.hover = null; reshape(false); }],
+    [!!chosen(), () => pick(null)],
+    [building && !!view.bend, () => view.unbend()],
+    [building && !!view.from, () => view.cancel()],
+    [building && view.tool.kind !== "nada", () => { view.tool = { kind: "nada" }; view.cancel(); draw(); }],
+  ];
+  const step = steps.find(([on]) => on);
+  if (step && !dry) step[1]();
+  return !!step;
+}
+// Botão direito parado volta um passo; arrastando, continua girando a câmera.
+let rightAt: { x: number; y: number } | null = null;
+addEventListener("pointerdown", (e) => { if (e.button === 2) rightAt = { x: e.clientX, y: e.clientY }; }, true);
+addEventListener("pointerup", (e) => {
+  if (e.button !== 2 || !rightAt) return;
+  const still = Math.hypot(e.clientX - rightAt.x, e.clientY - rightAt.y) < 6;
+  rightAt = null;
+  if (still) goBack();
+}, true);
+addEventListener("contextmenu", (e) => e.preventDefault());
+
+// ---- Linha até o mouse e dica ao lado dele ----
+const mouse = { x: 0, y: 0, on: false, el: null as Element | null };
+addEventListener("pointermove", (e) => Object.assign(mouse, { x: e.clientX, y: e.clientY, on: e.pointerType === "mouse", el: e.target as Element }), true);
+document.documentElement.addEventListener("pointerleave", () => (mouse.on = false));
+
+/** O que o clique faz onde o mouse está; vazio quando não faz nada. */
+function leftAction(): string {
+  const el = mouse.el?.closest<HTMLElement>("button, #mapa");
+  const n = chosen();
+  const building = game.phase === "obra";
+  if (!el) return "";
+  if (el.classList.contains("no")) return "Editar cruzamento";
+  if (el.classList.contains("poste")) return "Arrastar o poste";
+  if (n && el.classList.contains("saida")) return el.dataset.ligada === "true" ? "Desconectar" : "Conectar";
+  if (n && el.classList.contains("faixa")) {
+    if (view.sheet.tab === "sinal" && n.mode === "semaforo") return el.getAttribute("aria-pressed") === "true" ? "Fechar nesta fase" : "Abrir nesta fase";
+    return el.getAttribute("aria-pressed") === "true" ? "Soltar faixa" : "Escolher faixa";
+  }
+  if (el.id !== "mapa") return "";
+  if (view.over === "cruzamento") return "Editar cruzamento";
+  if (n) return view.sheet.tab === "rotas" && view.sheet.lane && building ? "Escolha uma saída" : "";
+  if (!building) return "";
+  const { tool } = view;
+  if (tool.kind === "trocar" || tool.kind === "demolir") return view.over === "via" ? (tool.kind === "trocar" ? "Trocar esta via" : "Demolir esta via") : "";
+  if (tool.kind !== "via") return "";
+  if (!view.from) return view.over === "ponto" ? "Começar aqui" : "";
+  if (tool.draw === "arco" && !view.bend) return "Marcar o canto";
+  const p = view.planned;
+  return p ? (p.ok ? `Construir por ${money(p.cost)}` : p.why) : "";
+}
+
+function pointerAids() {
+  const tip = $("dica");
+  const inMap = mouse.on && !!mouse.el?.closest("#mapa, #faixas, #nos") && $("fim").hidden;
+  const left = inMap ? leftAction() : "";
+  const right = inMap && goBack(true);
+  tip.hidden = !inMap || (!left && !(right && (chosen() || view.from)));
+  if (!tip.hidden) {
+    const [l, r] = [$("dica-clique"), $("dica-voltar")];
+    l.hidden = !left;
+    r.hidden = !right;
+    if (l.lastElementChild!.textContent !== left) l.lastElementChild!.textContent = left;
+    const x = Math.min(innerWidth - tip.offsetWidth - 8, mouse.x + 18);
+    const y = mouse.y + 60 > innerHeight - $("mesa").offsetHeight ? mouse.y - 50 : mouse.y + 22;
+    tip.style.transform = `translate(${x}px, ${y}px)`;
+  }
+
+  // Linha tracejada da faixa escolhida até o mouse.
+  const thread = $("fio");
+  const n = chosen();
+  const key = view.sheet.lane;
+  const from = n && key && view.sheet.tab === "rotas" && game.phase === "obra" && inMap && !view.sheet.hover ? net.lanesIn(n).find((x) => x.key === key) : undefined;
+  thread.toggleAttribute("hidden", !from);
+  if (!n || !from) return;
+  const a = view.lanePoint(n, from.arm, from.lane, false);
+  const c = view.laneAhead(n, from.arm, from.lane);
+  const d = `M${a.x} ${a.y}Q${c.x} ${c.y} ${mouse.x} ${mouse.y}`;
+  for (const path of thread.children) path.setAttribute("d", d);
+  (thread.lastElementChild as SVGElement).style.stroke = ARM_TINT[net.armsOf(n.id).indexOf(from.arm)];
+}
+
 addEventListener("keydown", (e) => {
   if (e.code === "PageUp" || e.code === "PageDown") {
     e.preventDefault();
     pickTool({ level: Math.max(-3, Math.min(3, last.level + (e.code === "PageUp" ? 1 : -1))) as Height });
   }
-  if (e.key === "Escape") {
-    if (view.from) view.cancel();
-    else if (chosen()) pick(null);
-  }
+  if (e.key === "Escape") goBack();
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") $("desfazer").click();
 });
 
@@ -547,7 +641,7 @@ function draw() {
   $("sinal").hidden = !n;
   $("rodape").hidden = building && !!n;
   const tool = view.tool;
-  for (const { cls, b } of roadsUi) press(b, tool.kind !== "demolir" && cls === last.cls);
+  for (const { cls, b } of roadsUi) press(b, (tool.kind === "via" || tool.kind === "trocar") && cls === last.cls);
   for (const { h, b } of heightsUi) press(b, tool.kind === "via" && h === last.level);
   for (const k of Object.keys(shapes) as Draw[]) press(shapes[k], tool.kind === "via" && k === last.draw);
   press(swap, tool.kind === "trocar");
@@ -557,6 +651,8 @@ function draw() {
   $<HTMLButtonElement>("desfazer").disabled = !undo.length && !view.from;
   if (!n) $("ajuda").textContent = !building
     ? "Clique num cruzamento para mexer na preferência e no semáforo sem parar o trânsito."
+    : tool.kind === "nada"
+      ? "Nada na mão. Escolha uma via para construir ou clique num cruzamento para editar."
     : tool.kind === "demolir"
       ? "Toque numa via construída por você para demolir."
       : tool.kind === "trocar"
@@ -671,6 +767,7 @@ function loop(now: number) {
     t.el.style.transform = `translate(${at.x}px, ${at.y}px) translate(-50%, -50%)`;
     if (frames % 6 === 0) t.tick?.();
   }
+  pointerAids();
   $("nota").classList.toggle("visivel", now < noteUntil);
   frames++;
   if (now - since > 1000) {

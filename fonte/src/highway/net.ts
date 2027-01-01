@@ -657,7 +657,6 @@ export class Net {
   }
 
   routesAt(n: Node): Route[] {
-    const arms = this.armsOf(n.id);
     const out: Route[] = [];
     for (const m of this.movesAt(n)) {
       const key = laneKey(m.from, m.lane);
@@ -665,12 +664,19 @@ export class Net {
       for (const outLane of m.outLanes) out.push({ from: m.from, lane: m.lane, to: m.to, outLane, turn: m.turn, key, outKey: laneKey(m.to, outLane) });
     }
     for (const [key, outs] of Object.entries(n.custom?.routes ?? {})) for (const outKey of outs) {
-      const from = arms.find((a) => key.startsWith(armKey(a)) && key.length === armKey(a).length + 1)!;
-      const to = arms.find((a) => outKey.startsWith(armKey(a)) && outKey.length === armKey(a).length + 1)!;
-      if (!from || !to || +key.slice(-1) >= lanesIn(from) || +outKey.slice(-1) >= lanesOut(to)) continue;
-      out.push({ from, lane: +key.slice(-1), to, outLane: +outKey.slice(-1), turn: turnOf(from, to, arms.length), key, outKey });
+      const r = this.routeBetween(n, key, outKey);
+      if (r) out.push(r);
     }
     return out;
+  }
+
+  /** A rota entre duas faixas, esteja ela ligada ou não. */
+  routeBetween(n: Node, key: string, outKey: string): Route | null {
+    const arms = this.armsOf(n.id);
+    const own = (k: string) => arms.find((a) => armKey(a) === k.slice(0, -1));
+    const [from, to, lane, outLane] = [own(key), own(outKey), +key.slice(-1), +outKey.slice(-1)];
+    if (!from || !to || lane >= lanesIn(from) || outLane >= lanesOut(to)) return null;
+    return { from, lane, to, outLane, turn: turnOf(from, to, arms.length), key, outKey };
   }
 
   toggleRoute(n: Node, key: string, outKey: string) {

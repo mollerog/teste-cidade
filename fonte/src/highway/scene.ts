@@ -9,7 +9,7 @@ import { Path, rng, type V } from "./geo";
 import { BUILD, WORLD, type Cls, type Height, type Place } from "./levels";
 import { Mesher } from "./mesher";
 import { halfOf, laneKey, lanesIn, LANE, laneAt, Net, STOP_GAP, type Arm, type Node, type Plan, type Snap } from "./net";
-import { shapeOf } from "./junction";
+import { routePath, shapeOf } from "./junction";
 import { ghostGeometry, poleSpot, roadGeometry, routeGeometry, Y } from "./roads";
 import { SIGN, type Car, type Traffic } from "./traffic";
 import { plantTrees, townGeometry, treeGeometry, vehicleGeometry, type BodyKind, type Tree, type TreeKind } from "./town";
@@ -123,7 +123,7 @@ const GRID = 10;
 const STEP = Math.PI / 12;
 
 export type Draw = "reta" | "curva" | "arco";
-export type Tool = { kind: "via"; cls: Cls; level: Height; draw: Draw } | { kind: "trocar"; cls: Cls } | { kind: "demolir" };
+export type Tool = { kind: "via"; cls: Cls; level: Height; draw: Draw } | { kind: "trocar"; cls: Cls } | { kind: "demolir" } | { kind: "nada" };
 
 export type Tab = "rotas" | "regras" | "sinal";
 export const ARM_TINT = ["#ff8a1f", "#3fa7ff", "#3ddc84", "#ff6fae"];
@@ -142,7 +142,9 @@ export class View {
   from: Snap | null = null;
   selected: number | null = null;
   /** O que o painel do cruzamento mostra no asfalto. */
-  sheet: { tab: Tab; lane: string | null; phase: number } = { tab: "rotas", lane: null, phase: 0 };
+  sheet: { tab: Tab; lane: string | null; phase: number; hover: string | null } = { tab: "rotas", lane: null, phase: 0, hover: null };
+  /** O que está embaixo do mouse no mapa. */
+  over: "cruzamento" | "via" | "ponto" | "chao" | null = null;
   onBuild: (plan: Plan) => void = () => {};
   onPick: (node: number) => void = () => {};
   onSwap: (edge: number) => void = () => {};
@@ -273,7 +275,7 @@ export class View {
       if (still || drawn) this.click(e);
     });
     canvas.addEventListener("pointercancel", () => (this.down = null));
-    canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+    canvas.addEventListener("pointerleave", () => (this.over = null));
     canvas.addEventListener("wheel", () => (this.fly = null), { passive: true });
     addEventListener("keydown", (e) => {
       // O foco num controle deslizante usa as setas; letras valem sempre.
@@ -332,7 +334,7 @@ export class View {
     const now = { target: this.controls.target.clone(), at: this.camera.position.clone() };
     if (this.selected === null) this.home0 = now;
     this.selected = id;
-    this.sheet = { ...this.sheet, lane: null, phase: 0 };
+    this.sheet = { ...this.sheet, lane: null, phase: 0, hover: null };
     if (id === null) this.fly = this.home0;
     else {
       const n = this.net.nodes.get(id)!;
@@ -365,7 +367,7 @@ export class View {
   }
 
   /** Rotas do cruzamento aberto, com a cor do que está sendo editado. */
-  private paintRoutes() {
+  paintRoutes() {
     const n = this.selected === null ? undefined : this.net.nodes.get(this.selected);
     this.routes.visible = !!n;
     if (!n) return;
@@ -382,6 +384,12 @@ export class View {
         color: tab === "regras" ? RULE_TINT[this.net.ruleOf(n, r.from, r.lane)] : tab === "sinal" ? "#3ddc84" : ARM_TINT[arms.indexOf(r.from)],
         strong: lane === r.key,
       }));
+    // Com o mouse numa saída: vermelho no que o clique corta, verde no que ele liga.
+    const aim = lane && tab === "rotas" && this.sheet.hover ? this.net.routeBetween(n, lane, this.sheet.hover) : null;
+    if (aim) {
+      const linked = this.net.routesAt(n).some((r) => r.key === aim.key && r.outKey === aim.outKey);
+      list.push({ path: routePath(this.net, n, aim), color: linked ? "#ff3b30" : "#3ddc84", strong: true });
+    }
     this.routes.geometry.dispose();
     this.routes.geometry = routeGeometry(list);
   }
@@ -398,6 +406,15 @@ export class View {
     const t = arm.out.dir(d);
     const k = laneAt(arm.edge.cls, lane) * (out ? 1 : -1);
     return this.project(p.x - t.z * k, 0.4, p.z + t.x * k);
+  }
+
+  /** Um ponto à frente da faixa, para a linha até o mouse sair no sentido dela. */
+  laneAhead(n: Node, arm: Arm, lane: number) {
+    const d = arm.setback + STOP_GAP + this.net.stopOf(n.id, arm).back;
+    const p = arm.out.at(d);
+    const t = arm.out.dir(d);
+    const k = -laneAt(arm.edge.cls, lane);
+    return this.project(p.x - t.z * k - t.x * 14, 0.4, p.z + t.x * k - t.z * 14);
   }
 
   polePoint(n: Node, arm: Arm) {
@@ -460,17 +477,38 @@ export class View {
     return p && { x: p.x, z: p.z };
   }
 
+  private junctionAt(p: V) {
+    for (const n of this.net.nodes.values()) {
+      if (!this.net.isJunction(n) || n.id === this.selected) continue;
+      if (Math.hypot(n.x - p.x, n.z - p.z) < Math.max(...this.net.armsOf(n.id).map((a) => a.setback))) return n;
+    }
+    return null;
+  }
+
   private move(e: PointerEvent) {
-    if (this.game.phase !== "obra" || this.selected !== null) return;
     const p = this.at(e);
+    this.over = null;
     if (!p) return;
+    const edits = !this.from && (this.tool.kind === "via" || this.tool.kind === "nada" || this.game.phase !== "obra");
+    if (edits && this.junctionAt(p)) {
+      this.over = "cruzamento";
+      this.canvas.style.cursor = "pointer";
+      this.spot.visible = false;
+      return;
+    }
+    if (this.game.phase !== "obra" || this.selected !== null || this.tool.kind === "nada") {
+      this.canvas.style.cursor = "grab";
+      return;
+    }
     this.controls.enablePan = !(this.down?.touch && this.from);
     if (this.tool.kind !== "via") {
-      this.canvas.style.cursor = this.net.edgeAt(p) ? "pointer" : "grab";
+      this.over = this.net.edgeAt(p) ? "via" : null;
+      this.canvas.style.cursor = this.over ? "pointer" : "grab";
       return;
     }
     const s = this.aim(p);
     this.canvas.style.cursor = s.kind === "free" && !this.from ? "grab" : "crosshair";
+    this.over = s.kind === "free" ? "chao" : "ponto";
     this.spot.visible = s.kind !== "free";
     this.spot.position.set(s.p.x, 0.6, s.p.z);
     if (this.from) this.sketch(s);
@@ -516,14 +554,12 @@ export class View {
     const p = this.at(e);
     if (!p) return;
     // Clicar num cruzamento abre a edição, a não ser que uma via esteja sendo puxada.
-    if (!this.from && this.tool.kind === "via") {
-      for (const n of this.net.nodes.values()) {
-        if (!this.net.isJunction(n) || n.id === this.selected) continue;
-        if (Math.hypot(n.x - p.x, n.z - p.z) < Math.max(...this.net.armsOf(n.id).map((a) => a.setback))) return this.onPick(n.id);
-      }
+    if (!this.from && (this.tool.kind === "via" || this.tool.kind === "nada" || this.game.phase !== "obra")) {
+      const n = this.junctionAt(p);
+      if (n) return this.onPick(n.id);
       if (this.selected !== null) return;
     }
-    if (this.game.phase !== "obra") return;
+    if (this.game.phase !== "obra" || this.tool.kind === "nada") return;
     if (this.tool.kind === "trocar") {
       const edge = this.net.edgeAt(p);
       if (edge) this.onSwap(edge.id);
@@ -560,6 +596,18 @@ export class View {
       this.from = this.net.snap(s.p);
       this.onPlan(null);
     }
+  }
+
+  /** Desfaz só o canto do arco. */
+  unbend() {
+    this.bend = null;
+    this.ghost.visible = false;
+    this.onPlan(null);
+  }
+
+  /** O traçado atual, para a dica ao lado do mouse. */
+  get planned() {
+    return this.plan;
   }
 
   cancel() {
