@@ -7,7 +7,7 @@ export type Run = {
   ids: Set<number>;
   /** Pontas e emendas, em metros desde o começo. */
   joints: number[];
-  /** Elevado e túnel não se cortam: a rampa depende da via inteira. */
+  /** Elevado, túnel e rotatória não se cortam. */
   solid: boolean;
   oneWay: boolean;
 };
@@ -22,10 +22,10 @@ export function runOf(net: Net, id: number): Run | null {
   /** Vias seguintes, saindo de `e` pela ponta `node`, com os pontos no sentido da caminhada. */
   const walk = (e: Edge, node: number) => {
     const out: V[][] = [];
-    while (first.level === 0) {
+    while (first.level === 0 && !first.ring) {
       const arms = net.armsOf(node);
       const next = arms.length === 2 ? arms.find((a) => a.edge.id !== e.id) : undefined;
-      if (!next || seen.has(next.edge.id) || !editable(next.edge) || next.edge.level !== 0) break;
+      if (!next || seen.has(next.edge.id) || !editable(next.edge) || next.edge.level !== 0 || next.edge.ring) break;
       e = next.edge;
       seen.add(e.id);
       out.push(next.out.pts);
@@ -41,7 +41,7 @@ export function runOf(net: Net, id: number): Run | null {
     pts.push(...(pts.length ? part.slice(1) : part));
     joints.push(joints[joints.length - 1] + new Path(part).length);
   }
-  return { path: new Path(pts), ids: seen, joints, solid: first.level !== 0, oneWay: oneWay(first.cls) };
+  return { path: new Path(pts), ids: seen, joints, solid: first.level !== 0 || !!first.ring, oneWay: oneWay(first.cls) };
 }
 
 /** Sobra menor que isto não cabe entre dois cruzamentos; o corte vai até a ponta. */
@@ -95,7 +95,7 @@ export function attempt(net: Net, change: () => string, keep = true): { why: str
 
 export function demolish(net: Net, at: Stretch): string {
   for (const e of carve(net, at)) net.erase(e.id);
-  return net.flaws() && "Sobraria um pedaço curto demais. Marque até a ponta.";
+  return net.unsound() && "Sobraria um pedaço curto demais. Marque até a ponta.";
 }
 
 /** Ajustes do cruzamento que sobrevivem quando um braço ganha ou perde faixa. */
@@ -128,6 +128,7 @@ function carry(net: Net, n: Node, edge: Edge, plus: boolean) {
 export function changeLanes(net: Net, at: Stretch, along: boolean, by: 1 | -1): string {
   const parts = carve(net, at);
   const fresh: number[] = [];
+  if (parts.some((e) => e.ring)) return "A rotatória não muda de faixa aqui. Demola e desenhe com outra via.";
   for (const e of parts) {
     const path = net.path(e);
     const mid = path.length / 2;

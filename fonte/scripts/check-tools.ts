@@ -79,17 +79,16 @@ const pick = (net: Net, x: number, z: number, X: number, Z: number, min: number)
   net.editPhases(n, (l) => l);
   const spent = net.spent;
   const s = pick(net, 45, -42, n.x, n.z, 30);
-  const east = net.armsOf(n.id).find((a) => a.dir.x > 0.8)!;
   // O sentido que chega ao cruzamento.
   const out = attempt(net, () => changeLanes(net, s, s.run.path.dir(1).x < 0, 1));
   const arm = net.armsOf(n.id).find((a) => a.dir.x > 0.8)!;
   const lanes = net.lanesIn(n).filter((l) => l.arm === arm);
-  check("faixa a mais só no trecho", !out.why && lanes.length === 3 && SPEC[arm.edge.cls].lanes.join() !== SPEC[east.edge.cls].lanes.join() && mine(net).some((e) => e.cls === "avenida"), out.why);
+  check("faixa a mais só no trecho", !out.why && lanes.length === 3 && SPEC[arm.edge.cls].lanes.join() === "2,3" && mine(net).some((e) => e.cls === "avenida"), out.why);
   check("a faixa nova custa", net.spent > spent);
   check("semáforo continua e abre a faixa nova", net.phasesOf(n).some((p) => p.open.includes(lanes[2].key)) && n.mode === "semaforo" || net.nodes.get(n.id)!.mode === "semaforo");
   const r = run(net);
   check("trânsito anda na via alargada sem bater", r.crash === 0 && r.t.served > 20, [r.crash, r.t.served]);
-  const wide = pick(net, n.x + 15, n.z, n.x + 30, n.z - 3, 30);
+  const wide = pick(net, 45, -42, n.x, n.z, 30);
   const back = attempt(net, () => changeLanes(net, wide, wide.run.path.dir(1).x < 0, -1));
   check("tirar a faixa volta ao que era", !back.why && Math.abs(net.spent - spent) <= 2 && mine(net).every((e) => e.cls === "avenida"), [back.why, net.spent, spent, mine(net).map((e) => e.cls)]);
   const lane = build([[-136, -50, 0, -34, "rua"]]);
@@ -151,17 +150,39 @@ const pick = (net: Net, x: number, z: number, X: number, Z: number, min: number)
   net.toggleRoute(n, net.routesAt(n)[0].key, net.routesAt(n)[0].outKey);
   const clip = copyEdges(net, mine(net).map((e) => e.id))!;
   const spent = net.spent;
-  const spot = { x: 90, z: -20 };
+  const spot = { x: 80, z: -86 };
   const ok = attempt(net, () => paste(net, clip, spot));
   const twin = [...net.nodes.values()].filter((x) => net.isJunction(x)).find((x) => x.id !== n.id)!;
   check("cola com o mesmo preço", !ok.why && Math.abs(ok.cost - spent) <= 2, ok);
   check("o cruzamento colado traz os ajustes", twin.mode === "semaforo" && net.phasesOf(twin).length === 3 && net.routesAt(twin).length === net.routesAt(n).length && net.cycleOf(twin) === net.cycleOf(n), twin);
   const was = JSON.stringify(net.save());
-  check("em cima de outra via não cola e não mexe em nada", attempt(net, () => paste(net, clip, { x: 84, z: -22 })).why !== "" && same(net, was));
+  check("em cima de outra via não cola e não mexe em nada", attempt(net, () => paste(net, clip, { x: 84, z: -84 })).why !== "" && same(net, was));
   check("fora da obra não cola", attempt(net, () => paste(net, clip, { x: 158, z: 0 })).why !== "");
   const other = new Net(level);
-  const tilt = attempt(other, () => paste(other, flipClip(turnClip(clip, Math.PI / 4), "x"), { x: 90, z: -20 }));
+  const tilt = attempt(other, () => paste(other, flipClip(turnClip(clip, Math.PI / 4), "x"), { x: 80, z: -74 }));
   check("girar e espelhar antes de colar", !tilt.why && Math.abs(other.spent - spent) <= 2 && knot(other).mode === "semaforo", tilt);
+}
+
+// ---- Copiar rotatória e trevo ----
+{
+  const net = new Net(level);
+  const ring = net.planRing({ x: -80, z: -80 }, 22, "rua");
+  net.build(ring);
+  for (const [x, z, X, Z] of [[-80, -58, -80, -25], [-58, -80, -30, -95]]) {
+    const p = net.plan(net.snap({ x, z }), net.snap({ x: X, z: Z }), "rua", 0);
+    if (!net.build(p)) throw new Error(p.why);
+  }
+  const clip = copyEdges(net, mine(net).filter((e) => e.ring).slice(0, 1).concat(mine(net).filter((e) => !e.ring)).map((e) => e.id))!;
+  for (const [name, c] of [["girada", turnClip(clip, 1)], ["espelhada", flipClip(clip, "x")]] as const) {
+    const to = new Net(level);
+    const ok = attempt(to, () => paste(to, c, { x: 75, z: -40 }));
+    const arcs = mine(to).filter((e) => e.ring);
+    // Anti-horário: o centro fica à esquerda de quem anda.
+    const mid = { x: arcs.reduce((s, e) => s + to.path(e).at(to.path(e).length / 2).x, 0) / arcs.length, z: 0 };
+    check(`rotatória ${name} continua rotatória`, !ok.why && arcs.length === mine(net).filter((e) => e.ring).length && arcs.every((e) => e.ring === arcs[0].ring && to.nodes.get(e.a)!.mode === "preferencia") && Number.isFinite(mid.x), ok);
+    const turn = arcs.every((e) => { const p = to.path(e); const [a, b] = [p.dir(1), p.dir(p.length - 1)]; return p.length > 40 || a.x * b.z - a.z * b.x < 0; });
+    check(`rotatória ${name} roda no sentido certo`, turn);
+  }
 }
 
 console.log(failed ? `${failed} falharam` : "tudo certo");

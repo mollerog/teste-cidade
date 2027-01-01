@@ -1,18 +1,22 @@
-import { add, dist, dot, Path, type V } from "../geo";
+import { add, crossings, dist, dot, Path, type V } from "../geo";
 import type { Cls, Height } from "../levels";
-import { armKey, Net, signature, type Node, type Snap } from "../net";
+import { armKey, Net, oneWay, signature, type Node, type Snap } from "../net";
 
 type Arms = { key: string; dir: V }[];
 /** Pedaço da obra copiado, com o centro em (0, 0). */
 export type Clip = {
   nodes: { p: V; loose: boolean; arms: Arms; node: Node }[];
-  edges: { pts: V[]; cls: Cls; level: Height }[];
+  edges: { pts: V[]; cls: Cls; level: Height; ring?: number }[];
   /** Espelhar troca direita por esquerda, então as conexões de faixa voltam ao padrão. */
   mirrored: boolean;
 };
 
 export function copyEdges(net: Net, ids: Iterable<number>): Clip | null {
-  const edges = [...ids].map((id) => net.edges.get(id)).filter((e) => !!e && !e.fixed && !e.deco).map((e) => e!);
+  const picked = new Set(ids);
+  // Um pedaço de rotatória traz a rotatória inteira.
+  const rings = new Set([...net.edges.values()].filter((e) => e.ring && picked.has(e.id)).map((e) => e.ring));
+  const edges = [...net.edges.values()].filter((e) => !e.fixed && !e.deco && (picked.has(e.id) || rings.has(e.ring ?? -1)))
+    .sort((a, b) => +!!b.ring - +!!a.ring);
   if (!edges.length) return null;
   const all = edges.flatMap((e) => e.pts);
   const mid = (k: "x" | "z") => (Math.min(...all.map((p) => p[k])) + Math.max(...all.map((p) => p[k]))) / 2;
@@ -21,7 +25,7 @@ export function copyEdges(net: Net, ids: Iterable<number>): Clip | null {
   const own = new Set(edges);
   return {
     mirrored: false,
-    edges: edges.map((e) => ({ pts: e.pts.map(shift), cls: e.cls, level: e.level })),
+    edges: edges.map((e) => ({ pts: e.pts.map(shift), cls: e.cls, level: e.level, ring: e.ring })),
     nodes: [...new Set(edges.flatMap((e) => [e.a, e.b]))].map((id) => {
       const arms = net.armsOf(id);
       const node: Node = JSON.parse(JSON.stringify(net.nodes.get(id)!));
@@ -44,7 +48,11 @@ export function turnClip(clip: Clip, rad: number) {
   const [c, s] = [Math.cos(rad), Math.sin(rad)];
   return change(clip, (p) => ({ x: p.x * c - p.z * s, z: p.x * s + p.z * c }));
 }
-export const flipClip = (clip: Clip, axis: "x" | "z") => change(clip, (p) => ({ ...p, [axis]: -p[axis] }), !clip.mirrored);
+export function flipClip(clip: Clip, axis: "x" | "z"): Clip {
+  const c = change(clip, (p) => ({ ...p, [axis]: -p[axis] }), !clip.mirrored);
+  // O trânsito continua pela direita, então alça, rotatória e mão única trocam de sentido.
+  return { ...c, edges: c.edges.map((e) => (oneWay(e.cls) ? { ...e, pts: [...e.pts].reverse() } : e)) };
+}
 
 /** Encosta a ponta solta mais próxima numa via ou ponta que já existe. */
 export function settle(net: Net, clip: Clip, at: V, link: boolean): V {
@@ -71,14 +79,40 @@ function exact(net: Net, p: V): Snap {
   return { kind: "free", p };
 }
 
+/** Centro e raio de um arco, por três pontos dele. */
+function circle([a, b, c]: V[]) {
+  const k = 2 * (a.x * (b.z - c.z) + b.x * (c.z - a.z) + c.x * (a.z - b.z));
+  const [p, q, r] = [a, b, c].map((v) => v.x * v.x + v.z * v.z);
+  const o = { x: (p * (b.z - c.z) + q * (c.z - a.z) + r * (a.z - b.z)) / k, z: (p * (c.x - b.x) + q * (a.x - c.x) + r * (b.x - a.x)) / k };
+  return { c: o, r: dist(o, a) };
+}
+
 /** Constrói a cópia com o centro em `at`; devolve o motivo se não couber. */
 export function paste(net: Net, clip: Clip, at: V): string {
+  const rings = new Map<number, number>();
+  for (const e of clip.edges) {
+    if (!e.ring || rings.has(e.ring)) continue;
+    rings.set(e.ring, net.freshId());
+    const { c, r } = circle([e.pts[0], e.pts[e.pts.length >> 1], e.pts[e.pts.length - 1]].map((p) => add(p, at, 1)));
+    const plan = net.planRing(c, r, e.cls);
+    if (!plan.ok) return plan.why;
+    const line = new Path(plan.pts);
+    if ([...net.edges.values()].some((x) => !x.deco && x.level === 0 && crossings(line, net.path(x)).length)) return "A rotatória copiada pede uma área livre.";
+  }
   for (const e of clip.edges) {
     const pts = e.pts.map((p) => add(p, at, 1));
     const from = exact(net, pts[0]);
     const to = exact(net, pts[pts.length - 1]);
     pts[0] = from.p;
     pts[pts.length - 1] = to.p;
+    if (e.ring) {
+      const had = new Set(net.edges.keys());
+      net.insert(pts, from, to, e.cls, 0);
+      for (const x of net.edges.values()) if (!had.has(x.id)) Object.assign(x, { ring: rings.get(e.ring) });
+      for (const n of net.nodes.values()) if (dist(n, pts[0]) < 0.1 || dist(n, pts[pts.length - 1]) < 0.1) n.mode = "preferencia";
+      net.layout();
+      continue;
+    }
     const why = net.refuse(new Path(pts), from, to, e.cls, e.level);
     if (why) return why;
     net.insert(pts, from, to, e.cls, e.level);
@@ -94,10 +128,11 @@ export function paste(net: Net, clip: Clip, at: V): string {
     const names = new Map(pairs.map(([k, b]) => [k, armKey(b!)]));
     const rename = <T>(x: T): T => JSON.parse(JSON.stringify(x).replace(/"(\d+[ab])([0-2]?)"/g, (_, k, l) => `"${names.get(k) ?? k}${l}"`));
     const { mode, green, flip, custom, stop, delay } = c.node;
-    Object.assign(n, { mode: arms.length > 2 ? mode : "livre", green: [...green], flip, delay });
+    Object.assign(n, { mode: arms.length > 2 || arms.some((a) => a.edge.ring) ? mode : "livre", green: [...green], flip, delay });
+    if (clip.mirrored && arms.some((a) => oneWay(a.edge.cls))) continue;
     if (stop) n.stop = rename(stop);
     if (custom) n.custom = { ...rename(custom), routes: clip.mirrored ? {} : rename(custom.routes), arms: signature(arms) };
   }
   net.layout();
-  return "";
+  return net.unsound();
 }

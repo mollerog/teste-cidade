@@ -1,5 +1,5 @@
 import { add, bezier, cross, crossings, dist, dot, neg, offset, Path, right, type V } from "./geo";
-import { armKey, divideAt, laneAt, Net, oneWay, STOP_GAP, type Arm, type Node, type Route } from "./net";
+import { armKey, divideAt, isHighway, laneAt, Net, oneWay, STOP_GAP, type Arm, type Node, type Route } from "./net";
 
 /** Linha que o carro percorre da faixa de chegada até a de saída. */
 export function routePath(net: Net, n: Node, r: Route) {
@@ -102,4 +102,9 @@ export function laneNames(net: Net, n: Node) {
   const names = new Map<string, string>();
   arms.forEach((a, i) => [0, 1, 2].forEach((l) => names.set(`${armKey(a)}${l}`, `${"ABCD"[i]}${l + 1}`)));
   return names;
+}
+
+/** Rodovia com cruzamento direto: alguém atravessa a pista no mesmo nível. */
+export function atGrade(net: Net, n: Node, soft: boolean) {
+  return !soft && net.armsOf(n.id).filter((a) => isHighway(a.edge.cls)).length > 1;
 }

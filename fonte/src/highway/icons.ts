@@ -44,6 +44,7 @@ export const ICON = {
   reta: line('<path d="M5 21L21 5"/>', dot(5, 21) + dot(21, 5)),
   curva: line('<path d="M5 21C5 10 21 16 21 5"/>', dot(5, 21) + dot(21, 5)),
   arco: line('<path d="M5 21Q5 5 21 5"/><path d="M5 5h.1" stroke-width="4"/>', dot(5, 21) + dot(21, 5)),
+  rotatoria: line('<circle cx="13" cy="13" r="7.5"/><path d="M13 5.5l3.5-3M13 5.5l3.5 3" stroke-width="2"/>'),
   trocar: line('<path d="M4 9h15l-4-4M22 17H7l4 4"/>'),
   demolir: line('<path d="M6 6l14 14M20 6L6 20"/>'),
   desfazer: line('<path d="M5 10h11a5 5 0 0 1 0 10h-5M9 5l-5 5 5 5"/>'),

@@ -200,6 +200,22 @@ export function routeGeometry(list: { path: Path; color: string; strong: boolean
   return m.build();
 }
 
+/** Caminho de uma viagem inteira por cima das vias, ou tracejado reto quando ainda falta ligar. */
+export function tripGeometry(legs: { path: Path; rise: (s: number) => number }[] | null, ends: [V, V], color: string) {
+  const m = new Mesher();
+  const draw = (path: Path, y: (s: number) => number, on: number, off: number) => {
+    for (let s = 0; s < path.length; s += on + off) {
+      const bit = path.cut(s, Math.min(path.length, s + on));
+      const h = y(s + on / 2);
+      m.ribbon(bit, -1.5, 1.5, h + 0.75, "#1d2726");
+      m.ribbon(bit, -1, 1, h + 0.8, color);
+    }
+  };
+  if (legs) for (const { path, rise } of legs) draw(path, rise, 3, 0);
+  else draw(new Path(ends), () => 1, 8, 5);
+  return m.build();
+}
+
 /** Mureta da rodovia ou canteiro gramado da avenida. */
 function divider(d: Deck, s0: number, s1: number, cls: Cls, at = 0) {
   if (isFast(cls)) return d.bar(s0, s1, at, 0.5, 0.1, 0.95, "#ddd6c8", "#f2ecdf");
@@ -344,14 +360,20 @@ export function ghostGeometry(net: Net, plan: Plan) {
   const path = new Path(plan.pts);
   const half = halfOf(plan.cls);
   const d = new Deck(m, path, (s) => Math.max(0, net.heightAt(path, plan.level, s)), 2.5);
-  const c = plan.ok ? "#1fa37a" : "#e0392b";
+  const c0 = plan.ok ? "#1fa37a" : "#e0392b";
   const spans: [number, number][] = plan.level < 0 && path.length > PORTAL * 2 + 2 ? [[0, PORTAL], [path.length - PORTAL, path.length]] : [[0, path.length]];
   for (const [a, b] of spans) {
-    d.band(a, b, -half, half, 0.5, c);
+    d.band(a, b, -half, half, 0.5, c0);
     for (const k of [-half - 0.25, half + 0.25]) d.band(a, b, k - 0.25, k + 0.25, 0.52, "#fff6dd");
   }
   if (oneWay(plan.cls)) for (let s = 8; s < path.length - 6; s += 16) d.arrow(s, 0, "#ffffff", 0.56);
-  if (spans.length > 1) d.dashes(PORTAL, path.length - PORTAL, 0, half * 1.2, 3, 2.5, c);
+  if (spans.length > 1) d.dashes(PORTAL, path.length - PORTAL, 0, half * 1.2, 3, 2.5, c0);
+  if (plan.ring) {
+    const { c, r } = plan.ring;
+    for (let s = 3; s < r - half - 2; s += 5) m.ribbon([{ x: c.x + s, z: c.z }, { x: c.x + Math.min(s + 3, r - half), z: c.z }], -0.3, 0.3, 0.52, "#fff6dd");
+    m.ribbon([{ x: c.x - 2, z: c.z }, { x: c.x + 2, z: c.z }], -0.3, 0.3, 0.53, c0);
+    m.ribbon([{ x: c.x, z: c.z - 2 }, { x: c.x, z: c.z + 2 }], -0.3, 0.3, 0.53, c0);
+  }
   return m.build();
 }
 

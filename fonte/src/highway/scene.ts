@@ -10,7 +10,7 @@ import { BUILD, WORLD, type Cls, type Height, type Place } from "./levels";
 import { Mesher } from "./mesher";
 import { halfOf, laneKey, lanesIn, LANE, laneAt, Net, STOP_GAP, type Arm, type Node, type Plan, type Snap } from "./net";
 import { routePath, shapeOf } from "./junction";
-import { ghostGeometry, poleSpot, roadGeometry, routeGeometry, Y } from "./roads";
+import { ghostGeometry, poleSpot, roadGeometry, routeGeometry, tripGeometry, Y } from "./roads";
 import { SIGN, type Car, type Traffic } from "./traffic";
 import { plantTrees, townGeometry, treeGeometry, vehicleGeometry, type BodyKind, type Tree, type TreeKind } from "./town";
 
@@ -122,7 +122,7 @@ const MOVE: Record<string, [number, number, number]> = {
 const GRID = 10;
 const STEP = Math.PI / 12;
 
-export type Draw = "reta" | "curva" | "arco";
+export type Draw = "reta" | "curva" | "arco" | "rotatoria";
 export type Tool = { kind: "via"; cls: Cls; level: Height; draw: Draw } | { kind: "trocar"; cls: Cls } | { kind: "demolir" } | { kind: "nada" };
 
 export type Tab = "rotas" | "regras" | "sinal";
@@ -173,6 +173,7 @@ export class View {
   private tmp = new Matrix4();
   private quat = new Quaternion();
   private routes = new Mesh(undefined, new MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.95, side: DoubleSide, toneMapped: false }));
+  private trail = new Mesh(undefined, new MeshBasicMaterial({ vertexColors: true, side: DoubleSide, toneMapped: false, depthTest: false }));
   private keys = new Set<string>();
   private fly: { target: Vector3; at: Vector3 } | null = null;
   private home0: { target: Vector3; at: Vector3 } | null = null;
@@ -247,7 +248,9 @@ export class View {
     this.grid.visible = false;
     this.scene.add(this.grid);
     this.routes.frustumCulled = false;
-    this.scene.add(this.roads, this.ghost, this.spot, this.control, this.routes);
+    this.scene.add(this.roads, this.ghost, this.spot, this.control, this.routes, this.trail);
+    this.trail.visible = this.trail.frustumCulled = false;
+    this.trail.renderOrder = 2;
 
     this.controls = new MapControls(this.camera, canvas);
     this.controls.enableDamping = true;
@@ -394,6 +397,15 @@ export class View {
     this.routes.geometry = routeGeometry(list);
   }
 
+  /** Destaca uma viagem no mapa; null apaga. */
+  showTrip(from: Place | null, to: Place | null) {
+    this.trail.visible = !!from && !!to;
+    if (!from || !to) return;
+    const tip = (p: Place) => p.line[p.line.length - 1];
+    this.trail.geometry.dispose();
+    this.trail.geometry = tripGeometry(this.game.trip(from.id, to.id), [tip(from), tip(to)], from.tint);
+  }
+
   private greens(n: Node) {
     return this.net.lanesIn(n).map((l) => l.key).filter((k) => this.game.light(n, k) === "verde");
   }
@@ -489,7 +501,8 @@ export class View {
     const p = this.at(e);
     this.over = null;
     if (!p) return;
-    const edits = !this.from && (this.tool.kind === "via" || this.tool.kind === "nada" || this.game.phase !== "obra");
+    const ringing = this.tool.kind === "via" && this.tool.draw === "rotatoria" && this.game.phase === "obra" && this.selected === null;
+    const edits = !this.from && !ringing && (this.tool.kind === "via" || this.tool.kind === "nada" || this.game.phase !== "obra");
     if (edits && this.junctionAt(p)) {
       this.over = "cruzamento";
       this.canvas.style.cursor = "pointer";
@@ -502,7 +515,16 @@ export class View {
     }
     this.controls.enablePan = !(this.down?.touch && this.from);
     if (this.tool.kind !== "via") {
-      this.over = this.net.edgeAt(p) ? "via" : null;
+      const swapping = this.tool.kind === "trocar";
+      const edge = this.net.edgeAt(p, swapping);
+      this.over = edge ? "via" : null;
+      // Mostra como a via fica antes do clique: verde se dá, vermelho se não dá.
+      this.ghost.visible = !!edge && swapping;
+      this.plan = edge && this.tool.kind === "trocar" ? this.net.planSwap(edge.id, this.tool.cls) : null;
+      if (this.plan) {
+        this.ghost.geometry.dispose();
+        this.ghost.geometry = ghostGeometry(this.net, this.plan);
+      }
       this.canvas.style.cursor = this.over ? "pointer" : "grab";
       return;
     }
@@ -517,6 +539,8 @@ export class View {
   /** Ponto da obra para onde o jogador aponta, com os encaixes ligados. */
   private aim(p: V): Snap {
     const from = this.from ?? undefined;
+    // O raio da rotatória é livre; só o centro procura um cruzamento para trocar.
+    if (this.from && this.tool.kind === "via" && this.tool.draw === "rotatoria") return { kind: "free", p };
     const s = this.net.snap(p, from, this.aids.ligar);
     if (s.kind !== "free") return s;
     let q = p;
@@ -542,7 +566,8 @@ export class View {
     if (this.tool.kind !== "via" || !this.from) return;
     const { cls, level, draw } = this.tool;
     // No arco, o primeiro toque depois do começo marca o canto.
-    this.plan = this.net.plan(this.from, to, cls, level, draw === "arco" ? (this.bend ?? "reta") : draw);
+    if (draw === "rotatoria") this.plan = this.net.planRing(this.from.p, Math.hypot(to.p.x - this.from.p.x, to.p.z - this.from.p.z), cls);
+    else this.plan = this.net.plan(this.from, to, cls, level, draw === "arco" ? (this.bend ?? "reta") : draw);
     this.ghost.geometry.dispose();
     this.ghost.geometry = ghostGeometry(this.net, this.plan);
     this.ghost.visible = true;
@@ -554,16 +579,19 @@ export class View {
     const p = this.at(e);
     if (!p) return;
     // Clicar num cruzamento abre a edição, a não ser que uma via esteja sendo puxada.
-    if (!this.from && (this.tool.kind === "via" || this.tool.kind === "nada" || this.game.phase !== "obra")) {
+    const ringing = this.tool.kind === "via" && this.tool.draw === "rotatoria" && this.game.phase === "obra" && this.selected === null;
+    if (!this.from && !ringing && (this.tool.kind === "via" || this.tool.kind === "nada" || this.game.phase !== "obra")) {
       const n = this.junctionAt(p);
       if (n) return this.onPick(n.id);
       if (this.selected !== null) return;
     }
     if (this.game.phase !== "obra" || this.tool.kind === "nada") return;
     if (this.tool.kind === "trocar") {
-      const edge = this.net.edgeAt(p);
+      const edge = this.net.edgeAt(p, true);
       if (edge) this.onSwap(edge.id);
-      else this.onNote("Toque numa via construída por você.");
+      else this.onNote("Toque em cima da via que você quer trocar.");
+      this.plan = null;
+      this.ghost.visible = false;
       return;
     }
     if (this.tool.kind === "demolir") {
@@ -575,7 +603,7 @@ export class View {
     const s = this.aim(p);
     if (!this.from) {
       if (Math.abs(p.x) > BUILD.x || Math.abs(p.z) > BUILD.z) return this.onNote("Só dá para construir dentro da linha tracejada.");
-      if (s.kind === "free" && this.net.inWater(p, 13)) return this.onNote("Comece em terra firme, longe da água.");
+      if (!ringing && s.kind === "free" && this.net.inWater(p, 13)) return this.onNote("Comece em terra firme, longe da água.");
       this.from = s;
       this.onPlan(null);
       return;
@@ -592,7 +620,7 @@ export class View {
     this.cancel();
     this.onBuild(plan);
     // Ponta solta: continua a mesma via dali.
-    if (s.kind === "free" && this.aids.emendar) {
+    if (!ringing && s.kind === "free" && this.aids.emendar) {
       this.from = this.net.snap(s.p);
       this.onPlan(null);
     }
