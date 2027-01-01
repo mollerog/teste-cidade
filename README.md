@@ -12,8 +12,8 @@ npm run dev
 
 ## Como jogar
 
-1. O mapa já mostra Ipê, Olaria e Enseada, cada um com um pedaço de via.
-2. Desenhe retas ou curvas. Rua e avenida. Ponte ou túnel quando o riacho pedir.
+1. Leia o briefing da fase **Vão do riacho**. O mapa aéreo já mostra Ipê, Olaria e Enseada, cada um com um pedaço de via.
+2. Desenhe retas ou curvas. Rua e avenida. Ponte ou túnel quando o riacho pedir. Apagar devolve o custo.
 3. **Soltar trânsito** só vale com as três entradas ligadas. Sem isso, a largada é recusada.
 4. Os carros saem de um lugar, seguem a malha e chegam ao destino. Cada saída tem medidor verde, amarelo ou vermelho.
 5. O pico dura 80 segundos. A fase conclui se o pico acaba e nenhuma saída ficou vermelha tempo demais.

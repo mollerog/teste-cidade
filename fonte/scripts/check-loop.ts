@@ -1,6 +1,10 @@
 import { Sim } from "../src/game/engine.ts";
 
 const sim = new Sim();
+if (sim.phase !== "brief") {
+  throw new Error("A fase deveria abrir no briefing.");
+}
+sim.dismissBrief();
 const refused = sim.tryStart();
 if (refused || sim.phase !== "build") {
   throw new Error("A largada deveria ser recusada com as vias ainda soltas.");

@@ -22,7 +22,7 @@ export type { PlaceId, RoadClass };
 export { CLASS_INFO, HEIGHTS, LEVEL };
 
 export type Tool = "draw" | "curve" | "erase";
-export type Phase = "build" | "run" | "pause" | "won" | "lost";
+export type Phase = "brief" | "build" | "run" | "pause" | "won" | "lost";
 export type MeterBand = "green" | "yellow" | "red";
 
 export type Road = {
@@ -114,7 +114,7 @@ export class Sim {
   cars: Car[] = [];
   arrivals: Arrival[] = [];
   spent = 0;
-  phase: Phase = "build";
+  phase: Phase = "brief";
   speed = 1;
   peakElapsed = 0;
   time = 0;
@@ -128,7 +128,7 @@ export class Sim {
   draft: Pt[] = [];
   curveBend: Pt | null = null;
   note = LEVEL.brief;
-  noteLeft = 14;
+  noteLeft = 0;
   failName = "";
   private nextRoad = 10;
   private nextCar = 1;
@@ -160,7 +160,7 @@ export class Sim {
     this.cars = [];
     this.arrivals = [];
     this.spent = 0;
-    this.phase = "build";
+    this.phase = "brief";
     this.speed = 1;
     this.peakElapsed = 0;
     this.time = 0;
@@ -171,9 +171,16 @@ export class Sim {
     this.spawn = {};
     this.hold.clear();
     this.pressure = { ipe: 0, olaria: 0, enseada: 0 };
-    this.note = "Fase recomeçada. Ligue as pontas antes de soltar o trânsito.";
-    this.noteLeft = 6;
+    this.note = LEVEL.brief;
+    this.noteLeft = 0;
     this.seed();
+  }
+
+  dismissBrief() {
+    if (this.phase !== "brief") return;
+    this.phase = "build";
+    this.note = "Ligue as pontas, atravesse o riacho e só então solte o trânsito.";
+    this.noteLeft = 6;
   }
 
   get playing() {
@@ -185,6 +192,11 @@ export class Sim {
   }
 
   tryStart() {
+    if (this.phase === "brief") {
+      this.note = "Leia o briefing e comece a desenhar.";
+      this.noteLeft = 3;
+      return false;
+    }
     if (this.phase === "won" || this.phase === "lost") return false;
     if (this.phase === "run") {
       this.phase = "pause";
@@ -866,12 +878,13 @@ export class Sim {
       cars: this.cars.length,
       arrived: this.arrived,
       places: LEVEL.places.map((p) => {
-        const load = this.phase === "build" ? 0 : this.loadOf(p.id);
+        const waiting = this.phase === "build" || this.phase === "brief";
+        const load = waiting ? 0 : this.loadOf(p.id);
         return {
           id: p.id,
           name: p.name,
           load,
-          band: this.phase === "build" ? "yellow" : bandOf(load),
+          band: waiting ? "yellow" : bandOf(load),
           pressure: this.pressure[p.id],
           tint: p.tint,
         };

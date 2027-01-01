@@ -8,7 +8,7 @@ const EMPTY: Hud = {
   spent: 0,
   budget: LEVEL.budget,
   overBudget: false,
-  phase: "build",
+  phase: "brief",
   speed: 1,
   peakLeft: LEVEL.peakSeconds,
   peakSeconds: LEVEL.peakSeconds,
@@ -82,7 +82,7 @@ export function MalhaGame() {
       const dpr = canvas.width / Math.max(1, canvas.clientWidth);
       const view = viewOf();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.fillStyle = "#b7a56c";
+      ctx.fillStyle = "#6d8444";
       ctx.fillRect(0, 0, canvas.clientWidth, canvas.clientHeight);
       ctx.setTransform(dpr * view.scale, 0, 0, dpr * view.scale, dpr * view.ox, dpr * view.oy);
       paint(ctx, sim);
@@ -155,8 +155,8 @@ export function MalhaGame() {
     hud.phase === "run" ? "Pausar" : hud.phase === "pause" ? "Continuar" : "Soltar trânsito";
 
   return (
-    <main className="flex h-dvh flex-col bg-field text-ink">
-      <div className="relative min-h-0 flex-1">
+    <main className="relative h-dvh overflow-hidden bg-field text-ink">
+      <div className="absolute inset-0">
         <canvas
           ref={canvasRef}
           className="h-full w-full touch-none"
@@ -180,16 +180,22 @@ export function MalhaGame() {
           }}
         />
         <div className="pointer-events-none absolute inset-x-0 top-3 flex justify-center px-3">
-          <div className="rounded-full bg-paper px-4 py-2 text-sm font-semibold shadow-md">
-            <span data-hud="spent">${hud.spent.toLocaleString("pt-BR")}</span>
-            <span className="ml-2 font-medium text-muted">
-              de ${hud.budget.toLocaleString("pt-BR")}
+          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 rounded-2xl bg-paper px-4 py-2 text-sm font-semibold shadow-md">
+            <span>
+              <span className="mr-1 font-medium text-muted">Custo</span>
+              <span data-hud="spent">${hud.spent.toLocaleString("pt-BR")}</span>
+              <span className="ml-1 font-medium text-muted">
+                de ${hud.budget.toLocaleString("pt-BR")}
+              </span>
             </span>
             {hud.overBudget ? (
-              <span className="ml-2 font-medium text-accent-2">fora do orçamento</span>
+              <span className="font-medium text-accent-2">fora do orçamento</span>
             ) : null}
-            <span className="ml-3 font-medium text-muted" data-hud="peak">
-              pico {clock(hud.phase === "build" ? hud.peakSeconds : hud.peakLeft)}
+            <span className="font-medium text-muted" data-hud="peak">
+              Relógio {clock(hud.phase === "build" || hud.phase === "brief" ? hud.peakSeconds : hud.peakLeft)}
+            </span>
+            <span className="font-medium text-muted" data-hud="flow">
+              Fluxo {hud.cars} na via · {hud.arrived} chegaram
             </span>
           </div>
         </div>
@@ -212,7 +218,8 @@ export function MalhaGame() {
           <button
             type="button"
             data-hud="start"
-            className="inline-flex h-11 items-center gap-2 rounded-full bg-accent px-4 text-sm font-semibold text-paper shadow-md"
+            className="inline-flex h-11 items-center gap-2 rounded-full bg-accent px-4 text-sm font-semibold text-paper shadow-md disabled:opacity-50"
+            disabled={hud.phase === "brief"}
             onClick={() => {
               simRef.current?.tryStart();
               sync();
@@ -222,6 +229,35 @@ export function MalhaGame() {
             {startLabel}
           </button>
         </div>
+        {hud.phase === "brief" ? (
+          <div
+            data-hud="brief"
+            className="absolute inset-0 flex items-center justify-center bg-ink/40 p-6"
+          >
+            <div className="max-w-lg rounded-2xl bg-paper p-6 text-left shadow-xl">
+              <p className="text-xs font-semibold tracking-wide text-muted uppercase">Briefing da fase</p>
+              <h2 className="mt-1 font-display text-3xl text-ink">{LEVEL.title}</h2>
+              <p className="mt-3 text-sm leading-6 text-ink">{LEVEL.brief}</p>
+              <ul className="mt-3 space-y-1 text-sm text-muted">
+                <li>Custo da obra contra o orçamento de ${LEVEL.budget.toLocaleString("pt-BR")}.</li>
+                <li>Relógio do pico: {clock(LEVEL.peakSeconds)} depois de soltar o trânsito.</li>
+                <li>Fluxo: cada saída precisa receber carros até o fim do pico.</li>
+                <li>Ferramentas: reta, curva, rua, avenida, ponte, túnel e apagar.</li>
+              </ul>
+              <button
+                type="button"
+                data-hud="draw"
+                className="mt-5 inline-flex h-11 items-center rounded-full bg-accent px-4 text-sm font-semibold text-paper"
+                onClick={() => {
+                  simRef.current?.dismissBrief();
+                  sync();
+                }}
+              >
+                Começar a desenhar
+              </button>
+            </div>
+          </div>
+        ) : null}
         {hud.note ? (
           <p
             data-hud="note"
@@ -264,8 +300,8 @@ export function MalhaGame() {
         ) : null}
       </div>
 
-      <footer className="shrink-0 border-t border-line bg-paper px-3 py-3">
-        <div className="mx-auto flex max-w-5xl flex-col gap-3 lg:flex-row lg:items-end">
+      <footer className="absolute inset-x-0 bottom-3 z-10 px-3">
+        <div className="mx-auto flex max-w-5xl flex-col gap-2 rounded-2xl bg-paper/95 px-3 py-2 shadow-lg lg:flex-row lg:items-end">
           <div className="flex gap-2">
             <ToolButton active={hud.tool === "draw"} label="Reta" onClick={() => pickTool("draw")}>
               <Pencil size={16} />
@@ -292,8 +328,7 @@ export function MalhaGame() {
                       : "border-line bg-paper-2"
                   }`}
                 >
-                  <RoadSwatch cls={cls} />
-                  <span className="mt-1 block text-sm font-semibold">{info.label}</span>
+                  <span className="block text-sm font-semibold">{info.label}</span>
                   <span className="block text-xs text-muted">
                     ${info.rate}/m · {info.lanes}+{info.lanes}
                   </span>
@@ -333,11 +368,7 @@ export function MalhaGame() {
             </button>
           </div>
         </div>
-        <p className="mx-auto mt-2 max-w-5xl text-xs text-muted">
-          {LEVEL.title}. Clique num pontinho branco e depois no outro. Curva pede o meio. Botão
-          direito ou Esc cancela. Fluxo: {hud.cars} na via, {hud.arrived} chegaram.
-        </p>
-        <div className="mx-auto mt-2 flex max-w-5xl flex-wrap gap-3 text-xs text-muted">
+        <div className="mx-auto mt-2 flex max-w-5xl flex-wrap justify-center gap-3 rounded-full bg-paper/90 px-3 py-1 text-xs text-muted shadow">
           {hud.places.map((place) => (
             <span key={place.id} data-meter={place.id} data-band={place.band}>
               <i
@@ -348,7 +379,7 @@ export function MalhaGame() {
                 }}
               />
               {place.name}{" "}
-              {hud.phase === "build"
+              {hud.phase === "build" || hud.phase === "brief"
                 ? "à espera"
                 : `${bandLabel(place.band)} ${Math.round(Math.min(1, place.load) * 100)}%`}
             </span>

@@ -34,7 +34,7 @@ export const LEVEL: Level = {
   id: "vao-do-riacho",
   title: "Vão do riacho",
   brief:
-    "Ipê, Olaria e Enseada já têm um pedaço de via. O riacho corta o caminho até Enseada. Ligue as três pontas, atravesse a água e só então solte o trânsito.",
+    "Ipê, Olaria e Enseada já têm um pedaço de via. O riacho corta o caminho até Enseada. Leia o pedido, desenhe a malha e só então solte o trânsito. Ligue as três pontas e atravesse a água.",
   budget: 2800,
   peakSeconds: 80,
   graceSeconds: 16,
@@ -79,8 +79,8 @@ export const CLASS_INFO: Record<
   RoadClass,
   { label: string; rate: number; speed: number; lanes: number; width: number }
 > = {
-  street: { label: "Rua", rate: 3.2, speed: 70, lanes: 1, width: 15 },
-  avenue: { label: "Avenida", rate: 6.4, speed: 102, lanes: 2, width: 26 },
+  street: { label: "Rua", rate: 3.2, speed: 70, lanes: 1, width: 22 },
+  avenue: { label: "Avenida", rate: 6.4, speed: 102, lanes: 2, width: 34 },
 };
 
 export const HEIGHTS = [
