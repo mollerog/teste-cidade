@@ -80,6 +80,14 @@ export function bezier(a: V, b: V, c: V, d: V, n = 24): V[] {
   });
 }
 
+/** Arco redondo que sai de `a` no rumo `da` e chega a `b` no rumo `db`. */
+export function arc(a: V, da: V, b: V, db: V, n = 24): V[] {
+  const d = dist(a, b);
+  const turn = Math.acos(Math.max(-1, Math.min(1, dot(da, db))));
+  const k = turn < 0.05 || turn > 3 ? d / 3 : ((2 / 3) * Math.tan(turn / 4) * d) / Math.sin(turn / 2);
+  return bezier(a, add(a, da, k), add(b, db, -k), b, n);
+}
+
 export function minRadius(pts: V[]) {
   let best = Infinity;
   for (let i = 1; i < pts.length - 1; i++) {

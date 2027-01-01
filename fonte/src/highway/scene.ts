@@ -425,6 +425,7 @@ export class View {
     const now = { target: this.controls.target.clone(), at: this.camera.position.clone() };
     if (this.selected === null) this.home0 = now;
     this.selected = id;
+    this.fit();
     this.sheet = { ...this.sheet, lane: null, phase: 0, hover: null };
     if (id === null) this.fly = this.home0;
     else {
@@ -502,11 +503,22 @@ export class View {
   /** Onde fica cada faixa do cruzamento aberto, na tela. */
   lanePoint(n: Node, arm: Arm, lane: number, out: boolean) {
     const stop = this.net.stopOf(n.id, arm);
-    const d = Math.min(arm.out.length, out ? arm.setback + 2 : arm.setback + STOP_GAP + stop.back + 2.5 + lane * 3.4);
+    const d = Math.min(arm.out.length, out ? arm.setback + 2 : arm.setback + STOP_GAP + stop.back + 3.2);
     const p = arm.out.at(d);
     const t = arm.out.dir(d);
-    const k = laneAt(arm.edge.cls, lane, arm.atA !== out) * (out ? 1 : -1);
-    return this.project(p.x - t.z * k, 0.4, p.z + t.x * k);
+    const spot = (l: number) => {
+      const k = laneAt(arm.edge.cls, l, arm.atA !== out) * (out ? 1 : -1);
+      return this.project(p.x - t.z * k, 0.4, p.z + t.x * k);
+    };
+    const here = spot(lane);
+    const count = out ? 1 : lanesIn(arm);
+    if (count < 2) return here;
+    // Lado a lado; de longe, abre a fileira até as etiquetas não se cobrirem.
+    const [a, b] = [spot(0), spot(count - 1)];
+    const gap = Math.hypot(b.x - a.x, b.y - a.y) / (count - 1);
+    const grow = Math.max(1, 36 / Math.max(1, gap));
+    const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    return { x: mid.x + (here.x - mid.x) * grow, y: mid.y + (here.y - mid.y) * grow };
   }
 
   /** Um ponto à frente da faixa, para a linha até o mouse sair no sentido dela. */
@@ -584,7 +596,7 @@ export class View {
     const [w, h] = [Math.max(1, box.clientWidth), Math.max(1, box.clientHeight)];
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
-    this.camera.setViewOffset(w, h, 0, this.covered / 2 - (w < h ? 60 : 36), w, h);
+    this.camera.setViewOffset(w, h, 0, this.covered / 2 - (w < h ? 60 : this.selected === null ? 36 : -12), w, h);
   }
 
   private at(e: PointerEvent): V | null {
