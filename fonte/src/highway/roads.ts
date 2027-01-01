@@ -1,4 +1,4 @@
-import { add, cross, dist, Path, right, type V } from "./geo";
+import { add, arc, cross, dist, neg, Path, right, type V } from "./geo";
 import { BUILD, type Cls } from "./levels";
 import { armDivide, axisOf, shapeOf } from "./junction";
 import { Mesher } from "./mesher";
@@ -64,23 +64,53 @@ function patch(m: Mesher, out: Path, d0: number, d1: number, l0: number, l1: num
   m.poly([add(a, r, l0), add(a, r, l1), add(b, r, l1), add(b, r, l0)], Y.mark, color);
 }
 
+/** Seta pintada na faixa: um desenho próprio para cada combinação, todas com o mesmo pé. */
 function arrow(m: Mesher, out: Path, d: number, lat: number, turns: Set<string>) {
   const o = out.at(d);
   // f aponta para o cruzamento; r é a direita do motorista.
   const away = out.dir(d);
   const f = { x: -away.x, z: -away.z };
   const r = right(f);
-  const draw = (...pts: [number, number][]) => m.poly(pts.map(([fw, rt]) => add(add(o, f, fw), r, lat + rt)), Y.mark, C.white);
-  draw([-2.6, -0.14], [-2.6, 0.14], [0.6, 0.14], [0.6, -0.14]);
-  if (turns.has("reto")) {
-    draw([0.6, -0.14], [0.6, 0.14], [1.8, 0.14], [1.8, -0.14]);
-    draw([1.7, -0.5], [1.7, 0.5], [3, 0]);
+  const ahead = turns.has("reto");
+  const sides = ([["direita", 1], ["esquerda", -1]] as const).filter(([name]) => turns.has(name)).map(([, k]) => k);
+  // Quem só vira para um lado tem a haste um pouco para o outro, e a seta fica no meio da faixa.
+  const shift = sides.length === 1 ? -sides[0] * (ahead ? 0.3 : 0.55) : 0;
+  const at = (fw: number, rt: number) => add(add(o, f, fw), r, lat + shift + rt);
+  const W = 0.15;
+  const head = (fw: number, rt: number, k: number) => m.poly(k ? [at(fw - 0.55, rt), at(fw + 0.55, rt), at(fw, rt + k * 0.95)] : [at(fw, rt - 0.5), at(fw, rt + 0.5), at(fw + 1.35, rt)], Y.mark, C.white);
+  const bend = ahead ? -1.5 : 0.5;
+  const size = sides.length > 1 ? 0.65 : ahead ? 0.8 : 0.9;
+  m.ribbon([at(-2.6, 0), at(ahead ? 1.7 : bend, 0)], -W, W, Y.mark, C.white);
+  if (ahead) head(1.65, 0, 0);
+  for (const k of sides) {
+    const curve = Array.from({ length: 11 }, (_, i) => {
+      const a = (i / 10) * (Math.PI / 2);
+      return at(bend + Math.sin(a) * size, k * (1 - Math.cos(a)) * size);
+    });
+    m.ribbon(curve, -W, W, Y.mark, C.white);
+    head(bend + size, k * (size - 0.02), k);
   }
-  for (const [name, s] of [["direita", 1], ["esquerda", -1]] as const) {
-    if (!turns.has(name)) continue;
-    draw([-1.1, 0], [-0.75, 0], [0.5, s * 0.7], [0.15, s * 0.7]);
-    draw([-0.25, s * 0.6], [0.95, s * 0.6], [0.35, s * 1.4]);
+}
+
+/** Emenda ou cotovelo entre duas vias: um arco só, com as bordas paralelas ao eixo. */
+function elbow(m: Mesher, n: Node, arms: Arm[]) {
+  // O arco anda no sentido em que a via foi desenhada, para as faixas caírem do lado certo.
+  const [a, b] = !arms[0].atA || arms[1].atA ? arms : [arms[1], arms[0]];
+  const path = new Path(arc(a.out.at(a.setback), neg(a.out.dir(a.setback)), b.out.at(b.setback), b.out.dir(b.setback)));
+  const wide = a.half >= b.half ? a : b;
+  for (const [grow, y, color] of [[WALK, Y.walk, verge(wide.edge.cls)], [0.28, Y.kerb, C.kerb], [0, Y.road, tone(wide.edge.cls)]] as const) {
+    const rim = path.pts.map((p, i) => {
+      // Nas pontas vale o rumo exato da via, para não sobrar fresta na emenda.
+      const r = right(i === 0 ? neg(a.out.dir(a.setback)) : i === path.pts.length - 1 ? b.out.dir(b.setback) : path.dir(path.cum[i]));
+      const w = a.half + ((b.half - a.half) * i) / (path.pts.length - 1) + grow;
+      return [add(p, r, -w), add(p, r, w)];
+    });
+    for (let i = 1; i < rim.length; i++) m.poly([rim[i - 1][0], rim[i - 1][1], rim[i][1], rim[i][0]], y, color);
   }
+  const same = a.edge.cls === b.edge.cls && (a.atA !== b.atA || (!oneWay(a.edge.cls) && !divideAt(a.edge.cls)));
+  if (!same || n.custom) return false;
+  lanes(new Deck(m, path, () => 0, 1), a.edge.cls, 0, path.length, 0, path.length);
+  return true;
 }
 
 /** Piso do encontro das vias, com as esquinas arredondadas. */
@@ -104,7 +134,6 @@ function junction(m: Mesher, n: Node, arms: Arm[]) {
         const b = arms[(i + 1) % arms.length];
         const [p, q] = [side(a, 1), side(b, -1)];
         rim.push(side(a, -1), p);
-        const gap = (b.angle - a.angle + Math.PI * 2) % (Math.PI * 2);
         const da = a.out.dir(a.setback);
         const db = b.out.dir(b.setback);
         const den = cross(da, db);
@@ -112,7 +141,7 @@ function junction(m: Mesher, n: Node, arms: Arm[]) {
         const t = cross({ x: q.x - p.x, z: q.z - p.z }, db) / den;
         const mid = add(p, da, t);
         // O canto só vale se cai entre as duas bordas.
-        if (gap < Math.PI ? t > 0 : t < 0 || dist(mid, centre) > 40) return;
+        if (t > 0 || dist(mid, centre) > 40) return;
         for (let k = 1; k < 10; k++) {
           const u = k / 10;
           const w = [(1 - u) ** 2, 2 * u * (1 - u), u * u];
@@ -146,7 +175,7 @@ function crossMarks(m: Mesher, net: Net, n: Node, arms: Arm[]) {
       // Quem chega anda à esquerda de quem sai.
       if (stops[lane]) patch(m, a.out, line, line + 0.45, -mid - LANE / 2 + 0.12, -mid + LANE / 2 - 0.12, C.white);
       if (a.out.length < line + 9) return;
-      if (turns.size) arrow(m, a.out, line + 6, mid, turns);
+      if (turns.size) arrow(m, a.out, line + (a.out.length > line + 13 ? 9.4 : 6), mid, turns);
       // Faixa sem saída: hachura no asfalto.
       else for (let d = 0; d < 9; d += 1.8) patch(m, a.out, line + d, line + d + 0.6, -mid - LANE / 2 + 0.3, -mid + LANE / 2 - 0.3, C.yellow);
     });
@@ -349,9 +378,12 @@ export function roadGeometry(net: Net) {
   for (const n of net.nodes.values()) {
     const arms = net.armsOf(n.id);
     if (!arms.length || n.place || (n.deco && arms.length < 2)) continue;
+    if (arms.length === 2) {
+      if (!elbow(m, n, arms) && !n.deco) jointMarks(m, net, n, arms);
+      continue;
+    }
     junction(m, n, arms);
     if (arms.length > 2) crossMarks(m, net, n, arms);
-    else if (arms.length === 2 && !n.deco) jointMarks(m, net, n, arms);
   }
   return m.build();
 }
