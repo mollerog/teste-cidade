@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Teste Cidade - Gerenciamento de Rodovias</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div id="ui">
+        <h1>Teste Cidade</h1>
+        <p>Conecte as cidades e transporte o trânsito!</p>
+        <div class="controls">
+            <label>Tipo de via:</label>
+            <select id="roadType">
+                <option value="street">Rua (baixa capacidade)</option>
+                <option value="highway1">Rodovia Simples</option>
+                <option value="highway2">Rodovia Dupla</option>
+            </select>
+            <button id="simulateBtn">Simular Tráfego</button>
+            <button id="resetBtn">Resetar</button>
+        </div>
+        <div id="stats">
+            Fluxo total: <span id="flow">0</span> | Congestionamento: <span id="cong">Baixo</span>
+        </div>
+    </div>
+    <canvas id="gameCanvas" width="1000" height="700"></canvas>
+    <script src="script.js"></script>
+</body>
+</html>
