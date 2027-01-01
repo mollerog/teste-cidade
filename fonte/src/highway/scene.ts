@@ -123,7 +123,22 @@ const GRID = 10;
 const STEP = Math.PI / 12;
 
 export type Draw = "reta" | "curva" | "arco" | "rotatoria";
-export type Tool = { kind: "via"; cls: Cls; level: Height; draw: Draw } | { kind: "trocar"; cls: Cls } | { kind: "demolir" } | { kind: "nada" };
+export type Tool = { kind: "via"; cls: Cls; level: Height; draw: Draw } | { kind: "trocar"; cls: Cls } | { kind: "demolir"; whole: boolean } | { kind: "faixa"; by: 1 | -1 } | { kind: "copiar" } | { kind: "nada" };
+/** Ferramenta que trata o próprio mouse no mapa. */
+export interface Hand {
+  /** O que o clique faria agora. */
+  readonly tip: string;
+  /** Há um passo a desfazer com o botão direito. */
+  readonly busy: boolean;
+  /** Arrastar é da ferramenta, não da câmera. */
+  readonly grabs?: boolean;
+  down?(e: PointerEvent, p: V | null): void;
+  /** Devolve se há algo para clicar ali. */
+  move(p: V, e: PointerEvent): boolean;
+  click(p: V, e: PointerEvent): void;
+  up?(p: V | null): void;
+  cancel(): void;
+}
 
 export type Tab = "rotas" | "regras" | "sinal";
 export const ARM_TINT = ["#ff8a1f", "#3fa7ff", "#3ddc84", "#ff6fae"];
@@ -134,6 +149,7 @@ export class View {
   readonly camera = new PerspectiveCamera(30, 1, 10, 2400);
   readonly controls: MapControls;
   tool: Tool = { kind: "via", cls: "avenida", level: 0, draw: "curva" };
+  hand: Hand | null = null;
   /** Ajudas de encaixe. */
   aids = { ligar: true, angulo: false, grade: false, emendar: true };
   /** Canto do arco, escolhido antes do fim. */
@@ -148,7 +164,6 @@ export class View {
   onBuild: (plan: Plan) => void = () => {};
   onPick: (node: number) => void = () => {};
   onSwap: (edge: number) => void = () => {};
-  onErase: (edge: number) => void = () => {};
   onPlan: (plan: Plan | null) => void = () => {};
   onNote: (text: string) => void = () => {};
   private scene = new Scene();
@@ -156,6 +171,8 @@ export class View {
   private paint = new MeshStandardMaterial({ vertexColors: true, roughness: 0.92 });
   private roads = new Mesh(undefined, this.paint);
   private ghost = new Mesh(undefined, new MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.72, side: DoubleSide }));
+  /** Destaque das ferramentas por cima das vias. */
+  private over3 = new Mesh(undefined, new MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.7, side: DoubleSide, depthTest: false }));
   private spot = new Group();
   private grid = new Group();
   private trees: Tree[];
@@ -248,7 +265,9 @@ export class View {
     this.grid.visible = false;
     this.scene.add(this.grid);
     this.routes.frustumCulled = false;
-    this.scene.add(this.roads, this.ghost, this.spot, this.control, this.routes, this.trail);
+    this.scene.add(this.roads, this.ghost, this.spot, this.control, this.routes, this.trail, this.over3);
+    this.over3.visible = this.over3.frustumCulled = false;
+    this.over3.renderOrder = 2;
     this.trail.visible = this.trail.frustumCulled = false;
     this.trail.renderOrder = 2;
 
@@ -268,6 +287,8 @@ export class View {
       if (e.isPrimary && e.button === 0) this.down = { x: e.clientX, y: e.clientY, touch: e.pointerType === "touch" };
       // Com dois dedos é câmera, não obra.
       if (!e.isPrimary) this.down = null;
+      if (this.down && this.handy) this.hand!.down?.(e, this.at(e));
+      else if (!e.isPrimary && this.hand?.grabs) this.hand.cancel();
     });
     canvas.addEventListener("pointermove", (e) => this.move(e));
     canvas.addEventListener("pointerup", (e) => {
@@ -275,9 +296,13 @@ export class View {
       const still = Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) < 8;
       const drawn = this.down.touch && this.from;
       this.down = null;
+      if (!still && this.handy) return this.hand!.up?.(this.at(e));
       if (still || drawn) this.click(e);
     });
-    canvas.addEventListener("pointercancel", () => (this.down = null));
+    canvas.addEventListener("pointercancel", () => {
+      this.down = null;
+      if (this.hand?.grabs) this.hand.cancel();
+    });
     canvas.addEventListener("pointerleave", () => (this.over = null));
     canvas.addEventListener("wheel", () => (this.fly = null), { passive: true });
     addEventListener("keydown", (e) => {
@@ -293,6 +318,18 @@ export class View {
     new ResizeObserver(() => this.fit()).observe(canvas.parentElement!);
     this.fit();
     this.refresh();
+  }
+
+  /** A ferramenta atual cuida do mouse? */
+  private get handy() {
+    return !!this.hand && this.game.phase === "obra" && this.selected === null;
+  }
+
+  paintOver(m: Mesher | null) {
+    this.over3.visible = !!m;
+    if (!m) return;
+    this.over3.geometry.dispose();
+    this.over3.geometry = m.build();
   }
 
   private disc(color: string) {
@@ -429,6 +466,16 @@ export class View {
     return this.project(p.x - t.z * k - t.x * 14, 0.4, p.z + t.x * k - t.z * 14);
   }
 
+  /** Lugar da placa clicável: atrás dos botões das faixas que chegam. */
+  signPoint(n: Node, arm: Arm) {
+    const lanes = lanesIn(arm);
+    const d = Math.min(arm.out.length, arm.setback + STOP_GAP + this.net.stopOf(n.id, arm).back + 7 + lanes * 3.4);
+    const p = arm.out.at(d);
+    const t = arm.out.dir(d);
+    const k = -laneAt(arm.edge.cls, (lanes - 1) / 2, arm.atA);
+    return this.project(p.x - t.z * k, 0.4, p.z + t.x * k);
+  }
+
   polePoint(n: Node, arm: Arm) {
     const { p, t, left } = poleSpot(this.net, n, arm);
     const k = (arm.half + 1.6) * (left ? -1 : 1);
@@ -513,7 +560,12 @@ export class View {
       this.canvas.style.cursor = "grab";
       return;
     }
-    this.controls.enablePan = !(this.down?.touch && this.from);
+    this.controls.enablePan = !(this.down?.touch && this.from) && !this.hand?.grabs;
+    if (this.hand) {
+      this.over = this.hand.move(p, e) ? "via" : null;
+      this.canvas.style.cursor = this.hand.grabs ? "crosshair" : this.over ? "pointer" : "grab";
+      return;
+    }
     if (this.tool.kind !== "via") {
       const swapping = this.tool.kind === "trocar";
       const edge = this.net.edgeAt(p, swapping);
@@ -575,7 +627,7 @@ export class View {
   }
 
   private click(e: PointerEvent) {
-    this.controls.enablePan = true;
+    this.controls.enablePan = !this.hand?.grabs;
     const p = this.at(e);
     if (!p) return;
     // Clicar num cruzamento abre a edição, a não ser que uma via esteja sendo puxada.
@@ -594,12 +646,8 @@ export class View {
       this.ghost.visible = false;
       return;
     }
-    if (this.tool.kind === "demolir") {
-      const edge = this.net.edgeAt(p);
-      if (edge) this.onErase(edge.id);
-      else this.onNote("Toque numa via construída por você.");
-      return;
-    }
+    if (this.hand) return this.hand.click(p, e);
+    if (this.tool.kind !== "via") return;
     const s = this.aim(p);
     if (!this.from) {
       if (Math.abs(p.x) > BUILD.x || Math.abs(p.z) > BUILD.z) return this.onNote("Só dá para construir dentro da linha tracejada.");
@@ -800,6 +848,8 @@ export class View {
       h.g.scale.setScalar(this.from?.kind === "node" && this.from.id === h.node ? 1.25 : pulse);
     }
     this.showGrid();
+    this.over3.visible &&= building && this.selected === null;
+    this.controls.enablePan = !(this.down?.touch && this.from) && !(this.handy && this.hand!.grabs);
     if (!building) this.spot.visible = this.ghost.visible = false;
     for (const l of this.lamps) {
       const on = g.light(l.node, l.key);

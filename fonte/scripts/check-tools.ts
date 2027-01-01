@@ -60,6 +60,13 @@ const pick = (net: Net, x: number, z: number, X: number, Z: number, min: number)
   const loose = [...net.nodes.values()].filter((n) => !n.place && !n.fixed && net.degree(n.id) === 1);
   const plan = net.plan(net.snap(loose[0]), net.snap(loose[1]), "avenida", 0);
   check("dá para religar as pontas", loose.length === 2 && net.build(plan) && !new Traffic(net, level).missing(), plan.why);
+  const bite = build(T);
+  const roads = mine(bite).length;
+  const one = pick(bite, 55, -45, 55, -45, 12);
+  attempt(bite, () => demolish(bite, one));
+  const ends = [...bite.nodes.values()].filter((n) => !n.place && !n.fixed && bite.degree(n.id) === 1);
+  const patch = bite.plan(bite.snap(ends[0]), bite.snap(ends[1]), "avenida", 0, "reta");
+  check("um clique tira 12 m, e dá para remendar sem deixar emenda", Math.abs(one.s1 - one.s0 - 12) < 0.1 && bite.build(patch) && mine(bite).length === roads, [one.s0, one.s1, patch.why, mine(bite).length, roads]);
   const near = build(T);
   const n = knot(near);
   attempt(near, () => demolish(near, pick(near, n.x, n.z + 20, n.x, n.z + 24, 12)));
@@ -159,7 +166,7 @@ const pick = (net: Net, x: number, z: number, X: number, Z: number, min: number)
   check("em cima de outra via não cola e não mexe em nada", attempt(net, () => paste(net, clip, { x: 84, z: -84 })).why !== "" && same(net, was));
   check("fora da obra não cola", attempt(net, () => paste(net, clip, { x: 158, z: 0 })).why !== "");
   const other = new Net(level);
-  const tilt = attempt(other, () => paste(other, flipClip(turnClip(clip, Math.PI / 4), "x"), { x: 80, z: -74 }));
+  const tilt = attempt(other, () => paste(other, flipClip(turnClip(clip, Math.PI / 4), "x"), { x: 75, z: -62 }));
   check("girar e espelhar antes de colar", !tilt.why && Math.abs(other.spent - spent) <= 2 && knot(other).mode === "semaforo", tilt);
 }
 
@@ -175,7 +182,7 @@ const pick = (net: Net, x: number, z: number, X: number, Z: number, min: number)
   const clip = copyEdges(net, mine(net).filter((e) => e.ring).slice(0, 1).concat(mine(net).filter((e) => !e.ring)).map((e) => e.id))!;
   for (const [name, c] of [["girada", turnClip(clip, 1)], ["espelhada", flipClip(clip, "x")]] as const) {
     const to = new Net(level);
-    const ok = attempt(to, () => paste(to, c, { x: 75, z: -40 }));
+    const ok = attempt(to, () => paste(to, c, { x: 72, z: -62 }));
     const arcs = mine(to).filter((e) => e.ring);
     // Anti-horário: o centro fica à esquerda de quem anda.
     const mid = { x: arcs.reduce((s, e) => s + to.path(e).at(to.path(e).length / 2).x, 0) / arcs.length, z: 0 };

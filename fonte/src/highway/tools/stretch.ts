@@ -7,6 +7,8 @@ export type Run = {
   ids: Set<number>;
   /** Pontas e emendas, em metros desde o começo. */
   joints: number[];
+  /** Menor sobra que ainda cabe ao lado de cada ponta ou emenda. */
+  gaps: number[];
   /** Elevado, túnel e rotatória não se cortam. */
   solid: boolean;
   oneWay: boolean;
@@ -41,17 +43,25 @@ export function runOf(net: Net, id: number): Run | null {
     pts.push(...(pts.length ? part.slice(1) : part));
     joints.push(joints[joints.length - 1] + new Path(part).length);
   }
-  return { path: new Path(pts), ids: seen, joints, solid: first.level !== 0 || !!first.ring, oneWay: oneWay(first.cls) };
+  const nodes = [...new Set([...seen].flatMap((i) => { const e = net.edges.get(i)!; return [e.a, e.b]; }))].map((i) => net.nodes.get(i)!);
+  const gaps = joints.map((s, i) => {
+    const end = i === 0 ? pts[0] : i === joints.length - 1 ? pts[pts.length - 1] : new Path(pts).at(s);
+    const node = nodes.find((n) => Math.hypot(n.x - end.x, n.z - end.z) < 0.2);
+    const arms = node ? net.armsOf(node.id).filter((a) => seen.has(a.edge.id)) : [];
+    return 9 + Math.max(0, ...arms.map((a) => net.trim(a.edge, a.atA)));
+  });
+  return { path: new Path(pts), ids: seen, joints, gaps, solid: first.level !== 0 || !!first.ring, oneWay: oneWay(first.cls) };
 }
 
-/** Sobra menor que isto não cabe entre dois cruzamentos; o corte vai até a ponta. */
-const GAP = 30;
+/** Menor trecho de cada obra: demolir solta pedaços curtos; a faixa nova precisa de espaço para abrir e fechar. */
+export const BITE = 12;
+export const WIDEN = 30;
 
 /** Trecho entre dois pontos, ajustado para não deixar sobra curta nem ponta na água. */
 export function stretchOf(net: Net, run: Run, a: number, b: number, min: number): Stretch {
   const end = run.path.length;
   if (run.solid) return { run, s0: 0, s1: end };
-  const near = (s: number, ok: (j: number) => boolean) => run.joints.filter((j) => ok(j) && Math.abs(j - s) < GAP).sort((x, y) => Math.abs(x - s) - Math.abs(y - s))[0] ?? s;
+  const near = (s: number, ok: (j: number) => boolean) => run.joints.filter((j, i) => ok(j) && Math.abs(j - s) < (min < WIDEN ? run.gaps[i] : WIDEN)).sort((x, y) => Math.abs(x - s) - Math.abs(y - s))[0] ?? s;
   const dry = (s: number, step: number) => {
     while (s > 0 && s < end && net.inWater(run.path.at(s), 13)) s += step;
     return Math.max(0, Math.min(end, s));

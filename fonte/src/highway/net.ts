@@ -472,7 +472,9 @@ export class Net {
     const l = path.length;
     if (from.kind === "node" && to.kind === "node" && from.id === to.id) return "Escolha outro ponto.";
     if (from.kind === "edge" && to.kind === "edge" && from.id === to.id) return "Ligue a outra via, não à mesma.";
-    if (l < 20) return "Curta demais.";
+    // Entre duas pontas soltas, um remendo curto religa a via.
+    const loose = (s: Snap) => s.kind === "node" && this.degree(s.id) === 1;
+    if (l < (loose(from) && loose(to) ? 9 : 20)) return "Curta demais.";
     if (minRadius(path.pts) < SPEC[cls].tight) return TIGHT;
     if (level > 0 && l < 2 * (LEAD + rampOf(level)) + 6) return `Elevado curto: as rampas pedem ${2 * (LEAD + rampOf(level)) + 6} m.`;
     const deep = 2 * PORTAL + 4 - 20 * level;
@@ -727,6 +729,9 @@ export class Net {
       return true;
     }
     this.insert(p.pts, p.from, p.to, p.cls, p.level);
+    // Religar uma via reta não deixa emenda.
+    for (const s of [p.from, p.to]) if (s.kind === "node" && !this.nodes.get(s.id)?.custom) this.dissolve(s.id);
+    this.layout();
     return true;
   }
 

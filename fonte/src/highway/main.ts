@@ -6,6 +6,7 @@ import { buildInterchange } from "./interchange";
 import { atGrade, laneNames, shapeOf } from "./junction";
 import { lanesIn, lanesOut, laneKey, TIMES, MAX_PHASES, Net, oneWay, SPEC, type Arm, type Mode, type Rule, type State } from "./net";
 import { ARM_TINT, View, type Draw, type Tab } from "./scene";
+import { StretchHand } from "./tools/hands";
 import { SIGN, Traffic } from "./traffic";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -80,11 +81,14 @@ view.onBuild = (plan) => {
   else if (plan.ring) note("Rotatória pronta. Quem já está nela passa primeiro. Ligue as vias pela borda.", 7);
   else if (fresh) note("Cruzamento novo. Clique nele para editar rotas, preferência e semáforo.", 7);
 };
-view.onErase = (id) => {
-  undo.push(net.save());
-  net.erase(id);
-  changed();
-  note("Via demolida. O dinheiro dela voltou para a obra.");
+const hooks = {
+  money, note,
+  redraw: () => draw(),
+  done: (before: State, text: string) => {
+    undo.push(before);
+    changed();
+    note(text, 7);
+  },
 };
 
 // ---- Etiquetas sobre o mapa ----
@@ -509,7 +513,7 @@ const swap = tool("Trocar", ICON.trocar, () => {
 });
 const wreck = tool("Demolir", ICON.demolir, () => {
   view.cancel();
-  view.tool = view.tool.kind === "demolir" ? last : { kind: "demolir" };
+  view.tool = view.tool.kind === "demolir" ? last : { kind: "demolir", whole: false };
   draw();
 });
 const undoer = tool("Desfazer", ICON.desfazer, () => {});
@@ -680,7 +684,7 @@ function leftAction(): string {
   if (n) return view.sheet.tab === "rotas" && view.sheet.lane && building ? "Escolha uma saída" : "";
   if (!building) return "";
   const { tool } = view;
-  if (tool.kind === "trocar" || tool.kind === "demolir") return view.over === "via" ? (tool.kind === "demolir" ? "Demolir esta via" : swapText()) : "";
+  if (tool.kind === "trocar" || tool.kind === "demolir") return view.over === "via" ? (tool.kind === "demolir" ? (view.hand?.tip ?? "") : swapText()) : "";
   if (tool.kind !== "via") return "";
   if (tool.draw === "rotatoria" && !view.from) return "Marcar o centro";
   if (!view.from) return view.over === "ponto" ? "Começar aqui" : "";
@@ -729,10 +733,22 @@ addEventListener("keydown", (e) => {
 });
 
 // ---- Tela ----
+let held = "";
+/** Liga no mapa a ferramenta escolhida no menu. */
+function grip() {
+  const { tool } = view;
+  const key = JSON.stringify(tool.kind === "via" || tool.kind === "trocar" ? 0 : tool);
+  if (key === held) return;
+  held = key;
+  const was = view.hand;
+  view.hand = tool.kind === "demolir" ? new StretchHand(view, net, hooks, "demolir", tool.whole) : null;
+  was?.cancel();
+}
 const press = (b: HTMLElement, on: boolean) => b.setAttribute("aria-pressed", String(on));
 function draw() {
   const p = game.phase;
   const building = p === "obra";
+  grip();
   const n = chosen();
   const left = Math.max(0, Math.ceil(level.peak - game.clock));
   $("relogio").textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
@@ -762,7 +778,7 @@ function draw() {
     : tool.kind === "nada"
       ? "Nada na mão. Escolha uma via para construir ou clique num cruzamento para editar."
     : tool.kind === "demolir"
-      ? "Toque numa via construída por você para demolir."
+      ? "Clique num pedaço da via para demolir só ele, ou arraste para pegar mais. Com Shift, vai a via inteira."
       : tool.kind === "trocar"
         ? `Escolha o novo tipo aqui em cima e clique na via. Agora ela vira ${SPEC[tool.cls].group.toLowerCase()} (${SPEC[tool.cls].name.toLowerCase()}). Repetir na mão única inverte o sentido.`
       : last.draw === "rotatoria"
