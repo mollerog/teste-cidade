@@ -75,11 +75,19 @@ export const ICON = {
   trevo: line('<path d="M13 3v20M3 13h20"/><path d="M13 6c4 0 7 3 7 7M13 20c-4 0-7-3-7-7" stroke-width="1.8"/>'),
 };
 
+export const TURN_ICON = {
+  esquerda: line('<path d="M19 22v-8a5 5 0 0 0-5-5H5M9 5L5 9l4 4"/>'),
+  reto: line('<path d="M13 22V5M8 10l5-5 5 5"/>'),
+  direita: line('<path d="M7 22v-8a5 5 0 0 1 5-5h9M17 5l4 4-4 4"/>'),
+};
+
 /** Placas clicáveis do cruzamento. */
 export const SIGNS = {
   segue: svg(40, 40, '<circle cx="20" cy="20" r="17" fill="#1f8a5b" stroke="#fff" stroke-width="3"/><path d="M20 29V12M13 18.500l7-7 7 7" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>'),
   cede: svg(40, 40, '<path d="M3.500 6h33L20 35.500z" fill="#fff" stroke="#c8281e" stroke-width="5" stroke-linejoin="round"/>'),
   para: svg(40, 40, '<path d="M13 3h14l10 10v14L27 37H13L3 27V13z" fill="#c8281e" stroke="#fff" stroke-width="2.500"/><text x="20" y="24" text-anchor="middle" font-size="10.500" font-weight="700" fill="#fff" font-family="Outfit, Arial, sans-serif">PARE</text>'),
   livre: svg(40, 40, '<circle cx="20" cy="20" r="16" fill="#fffaf0" stroke="#5d665f" stroke-width="3" stroke-dasharray="6 4"/><path d="M20 13v14M13 20h14" stroke="#5d665f" stroke-width="3" stroke-linecap="round"/>'),
+  luz: svg(40, 40, '<rect x="11" y="2" width="18" height="36" rx="6" fill="#23292a" stroke="#fff" stroke-width="2"/><circle cx="20" cy="10" r="4" fill="#ff5b47"/><circle cx="20" cy="20" r="4" fill="#ffc531"/><circle cx="20" cy="30" r="4" fill="#3ddc84"/>'),
+  solto: svg(40, 40, '<rect x="3" y="7" width="34" height="26" rx="4" fill="#fff" stroke="#1c7a52" stroke-width="3"/><text x="20" y="24" text-anchor="middle" font-size="10" font-weight="700" fill="#14613a" font-family="Outfit, Arial, sans-serif">LIVRE</text>'),
   misto: svg(40, 40, '<circle cx="20" cy="20" r="17" fill="#fffaf0" stroke="#23302f" stroke-width="3"/><circle cx="14" cy="20" r="5" fill="#1f8a5b"/><circle cx="26" cy="20" r="5" fill="#c8281e"/>'),
 };

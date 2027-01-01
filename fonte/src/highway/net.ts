@@ -93,6 +93,8 @@ export type Custom = {
   arms: string;
   routes: Record<string, string[]>;
   rules: Record<string, Rule>;
+  /** Regra só de um movimento da entrada ("12a:direita"); vale mais que a da faixa e que a luz. */
+  moves?: Record<string, Rule>;
   phases: Phase[] | null;
 };
 export const YELLOW = 3;
@@ -128,6 +130,7 @@ export const armKey = (a: Arm) => `${a.edge.id}${a.atA ? "a" : "b"}`;
 export const lanesIn = (a: Arm) => SPEC[a.edge.cls].lanes[a.atA ? 1 : 0];
 export const lanesOut = (a: Arm) => SPEC[a.edge.cls].lanes[a.atA ? 0 : 1];
 export const signature = (arms: Arm[]) => arms.map((a) => `${armKey(a)}:${a.edge.cls}`).sort().join();
+export const moveKey = (a: Arm, turn: Turn) => `${armKey(a)}:${turn}`;
 export const laneKey = (a: Arm, lane: number) => `${armKey(a)}${lane}`;
 
 export type Snap =
@@ -958,6 +961,28 @@ export class Net {
     return main ? "segue" : n.mode === "pare" ? "para" : "cede";
   }
 
+  /** O que este movimento obedece: a luz ou uma placa. */
+  ruleFor(n: Node, arm: Arm, lane: number, turn: Turn): Rule | "luz" {
+    const own = n.custom?.moves?.[moveKey(arm, turn)];
+    return own ?? (n.mode === "semaforo" ? "luz" : this.ruleOf(n, arm, lane));
+  }
+
+  /** Dá uma regra só para um movimento; null volta a obedecer à entrada. */
+  setMove(n: Node, key: string, rule: Rule | null) {
+    // Num cruzamento sem placa, as outras entradas continuam como estavam.
+    if (rule && n.mode === "livre" && this.lanesIn(n).length) this.setRule(n, this.lanesIn(n)[0].key, "segue");
+    const c = this.tune(n);
+    c.moves = { ...c.moves };
+    if (rule) c.moves[key] = rule;
+    else delete c.moves[key];
+  }
+
+  /** A faixa tem algum movimento que espera a luz? */
+  litLane(n: Node, key: string) {
+    const mine = this.routesAt(n).filter((r) => r.key === key);
+    return !mine.length || mine.some((r) => this.ruleFor(n, r.from, r.lane, r.turn) === "luz");
+  }
+
   setRule(n: Node, key: string, rule: Rule) {
     const now = Object.fromEntries(this.lanesIn(n).map((l) => [l.key, this.ruleOf(n, l.arm, l.lane)]));
     if (n.mode === "livre" || n.mode === "semaforo") n.mode = "preferencia";
@@ -967,7 +992,11 @@ export class Net {
   /** Aplica um modelo pronto e esquece as regras feitas faixa a faixa. */
   preset(n: Node, mode: Mode) {
     n.mode = mode;
-    if (n.custom) n.custom.rules = {};
+    if (!n.custom) return;
+    n.custom.rules = {};
+    // Ao ligar o semáforo, a conversão livre continua livre.
+    const keep = mode === "semaforo" ? Object.entries(n.custom.moves ?? {}).filter(([, r]) => r !== "segue") : [];
+    n.custom.moves = Object.fromEntries(keep);
   }
 
   phasesOf(n: Node): Phase[] {

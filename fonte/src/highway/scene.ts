@@ -1,5 +1,5 @@
 import {
-  ACESFilmicToneMapping, CanvasTexture, CircleGeometry, Color, DirectionalLight, DoubleSide, Group, HemisphereLight,
+  ACESFilmicToneMapping, CanvasTexture, type Texture, CircleGeometry, Color, DirectionalLight, DoubleSide, Group, HemisphereLight,
   InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, MOUSE, PCFShadowMap, PerspectiveCamera, Plane,
   PlaneGeometry, Quaternion, Raycaster, RepeatWrapping, RingGeometry, Scene, SRGBColorSpace, TOUCH, Vector2, Vector3,
   WebGLRenderer, type Material,
@@ -8,7 +8,8 @@ import { MapControls } from "three/examples/jsm/controls/MapControls.js";
 import { Path, rng, type V } from "./geo";
 import { BUILD, WORLD, type Cls, type Height, type Place } from "./levels";
 import { Mesher } from "./mesher";
-import { halfOf, laneKey, lanesIn, LANE, laneAt, Net, STOP_GAP, type Arm, type Node, type Plan, type Snap } from "./net";
+import { halfOf, laneKey, lanesIn, LANE, laneAt, Net, STOP_GAP, type Arm, type Node, type Plan, type Route, type Snap, type Turn } from "./net";
+import { movements, type Movement } from "./tools/links";
 import { routePath, shapeOf } from "./junction";
 import { ghostGeometry, poleSpot, roadGeometry, routeGeometry, tripGeometry, Y } from "./roads";
 import { SIGN, type Car, type Traffic } from "./traffic";
@@ -88,6 +89,47 @@ function signTexture(kind: "pare" | "preferencia") {
   return t;
 }
 
+/** Placa branca com a seta do movimento; com "LIVRE" embaixo quando ele não espera a luz. */
+function turnTexture(turn: Turn, free: boolean) {
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = free ? 256 : 128;
+  const x = c.getContext("2d")!;
+  x.fillStyle = "#ffffff";
+  x.fillRect(0, 0, 256, c.height);
+  x.strokeStyle = "#1a2022";
+  x.lineWidth = 10;
+  x.strokeRect(9, 9, 238, c.height - 18);
+  x.save();
+  x.translate(128, free ? 90 : 64);
+  if (turn === "esquerda") x.scale(-1, 1);
+  x.lineWidth = free ? 24 : 18;
+  x.lineJoin = "round";
+  const k = free ? 1 : 0.68;
+  x.beginPath();
+  if (turn === "reto") {
+    x.moveTo(0, 62 * k); x.lineTo(0, -48 * k);
+    x.moveTo(-36 * k, -16 * k); x.lineTo(0, -52 * k); x.lineTo(36 * k, -16 * k);
+  } else {
+    x.moveTo(-50 * k, 62 * k); x.lineTo(-50 * k, 0); x.quadraticCurveTo(-50 * k, -22 * k, -28 * k, -22 * k); x.lineTo(56 * k, -22 * k);
+    x.moveTo(26 * k, -58 * k); x.lineTo(62 * k, -22 * k); x.lineTo(26 * k, 14 * k);
+  }
+  x.stroke();
+  x.restore();
+  if (free) {
+    x.fillStyle = "#14613a";
+    x.fillRect(14, 172, 228, 70);
+    x.fillStyle = "#fff";
+    x.font = "800 58px Arial, sans-serif";
+    x.textAlign = "center";
+    x.textBaseline = "middle";
+    x.fillText("LIVRE", 128, 210, 210);
+  }
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  return t;
+}
+
 /** Placa verde de rodovia com o nome da cidade. */
 function plateTexture(p: Place) {
   const c = document.createElement("canvas");
@@ -142,7 +184,7 @@ export interface Hand {
 
 export type Tab = "rotas" | "regras" | "sinal";
 export const ARM_TINT = ["#ff8a1f", "#3fa7ff", "#3ddc84", "#ff6fae"];
-const RULE_TINT = { segue: "#3ddc84", cede: "#ffc531", para: "#ff5b47" } as const;
+const RULE_TINT = { luz: "#8fd0ff", segue: "#3ddc84", cede: "#ffc531", para: "#ff5b47" } as const;
 
 export class View {
   readonly renderer: WebGLRenderer;
@@ -189,6 +231,10 @@ export class View {
   private plan: Plan | null = null;
   private covered = 0;
   private signs = { pare: signTexture("pare"), preferencia: signTexture("preferencia") };
+  private plates = {
+    livre: { esquerda: turnTexture("esquerda", true), reto: turnTexture("reto", true), direita: turnTexture("direita", true) },
+    seta: { esquerda: turnTexture("esquerda", false), reto: turnTexture("reto", false), direita: turnTexture("direita", false) },
+  };
   private tmp = new Matrix4();
   private quat = new Quaternion();
   private routes = new Mesh(undefined, new MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.95, side: DoubleSide, toneMapped: false }));
@@ -422,11 +468,12 @@ export class View {
     const live = this.game.phase !== "obra";
     const open = live ? this.greens(n) : (this.net.phasesOf(n)[phase]?.open ?? []);
     this.painted = live ? open.join() : "";
+    const rule = (r: Route) => this.net.ruleFor(n, r.from, r.lane, r.turn);
     const list = shapeOf(this.net, n).routes
-      .filter((r) => !(tab === "sinal" && n.mode === "semaforo") || open.includes(r.key))
+      .filter((r) => !(tab === "sinal" && n.mode === "semaforo") || open.includes(r.key) || rule(r) !== "luz")
       .map((r) => ({
         path: r.path,
-        color: tab === "regras" ? RULE_TINT[this.net.ruleOf(n, r.from, r.lane)] : tab === "sinal" ? "#3ddc84" : ARM_TINT[arms.indexOf(r.from)],
+        color: tab === "regras" ? RULE_TINT[rule(r)] : tab === "sinal" ? (n.mode === "semaforo" && rule(r) !== "luz" ? RULE_TINT[rule(r)] : "#3ddc84") : ARM_TINT[arms.indexOf(r.from)],
         strong: lane === r.key,
       }));
     // Com o mouse numa saída: vermelho no que o clique corta, verde no que ele liga.
@@ -781,16 +828,20 @@ export class View {
       if (!this.net.isJunction(n)) continue;
       if (n.mode === "livre") continue;
       const { busy } = shapeOf(this.net, n);
+      const all = movements(this.net, n);
+      // Entrada com regra por movimento: cada placa ganha a seta de quem ela manda.
+      const own = all.filter((m) => m.own || (n.mode !== "semaforo" && all.some((o) => o.arm === m.arm && o.own)));
       for (const arm of this.net.armsOf(n.id)) {
         const lanes = Array.from({ length: lanesIn(arm) }, (_, l) => l);
         const rules = lanes.filter((l) => busy.has(laneKey(arm, l))).map((l) => this.net.ruleOf(n, arm, l)).filter((x) => x !== "segue");
-        if (n.mode === "semaforo" || rules.length) this.post(n, arm, [...new Set(rules)]);
+        const moves = own.filter((m) => m.arm === arm);
+        if (n.mode === "semaforo" || rules.length || moves.length) this.post(n, arm, [...new Set(rules)], moves);
       }
     }
     this.paintRoutes();
   }
 
-  private post(n: Node, arm: Arm, rules: string[]) {
+  private post(n: Node, arm: Arm, rules: string[], moves: Movement[]) {
     const { p, t, d, left } = poleSpot(this.net, n, arm);
     const side = left ? -1 : 1;
     const base = (arm.half + 1.3) * side;
@@ -802,28 +853,51 @@ export class View {
     const lanes = Array.from({ length: lanesIn(arm) }, (_, l) => laneAt(arm.edge.cls, l, arm.atA));
     // Afastamento de cada faixa medido a partir do poste.
     const over = lanes.map((l) => l - base);
+    const lit = over.map((_, l) => !light || this.net.litLane(n, laneKey(arm, l)));
+    type Plate = { map: Texture; w: number; h: number };
+    const plate = (map: Texture, w: number, h: number): Plate => ({ map, w, h });
+    const sign = (rule: string) => plate(this.signs[rule === "para" ? "pare" : "preferencia"], 3.6, 3.6);
+    const moving = moves.filter((v) => v.rule === "cede" || v.rule === "para").map((v) => ({
+      lanes: v.lanes,
+      plates: light && v.rule === "cede" ? [plate(this.plates.livre[v.turn], 3, 3)] : [sign(v.rule), plate(this.plates.seta[v.turn], 3, 1.5)],
+    }));
+    // Pilha de placas de cima para baixo.
+    const stack = (x: number, top: number, plates: Plate[]) => {
+      for (const { map, w, h } of plates) {
+        const face = new Mesh(new PlaneGeometry(w, h), new MeshBasicMaterial({ map, transparent: true, alphaTest: 0.4, side: DoubleSide }));
+        face.position.set(x, top - h / 2, 0.45);
+        post.add(face);
+        top -= h + 0.1;
+      }
+      return top;
+    };
+    const signs = moves.length ? moving.flatMap((v) => v.plates) : rules.map(sign);
+    const tall = 1.2 + signs.reduce((s, p) => s + p.h + 0.1, 0) + 0.4;
     const m = new Mesher();
     if (light) {
       const far = left ? Math.max(...over) : Math.min(...over);
       m.rod(0, 0.1, 0, 0.24, 0.18, 8.4, "#3c4344", 7);
       m.box(far / 2, 8.1, 0, Math.abs(far) + 0.6, 0.24, 0.24, "#3c4344");
-      for (const x of over) m.box(x, 4.6, 0, 1.7, 4.4, 0.8, "#23292a");
-    } else m.rod(0, 0.1, 0, 0.15, 0.15, 3 + rules.length * 3.3, "#8c8f8c", 6);
+      over.forEach((x, l) => { if (lit[l]) m.box(x, 4.6, 0, 1.7, 4.4, 0.8, "#23292a"); });
+    } else if (signs.length) m.rod(0, 0.1, 0, 0.15, 0.15, tall, "#8c8f8c", 6);
     const frame = new Mesh(m.build(), this.paint);
     frame.castShadow = true;
     post.add(frame);
     this.control.add(post);
     if (!light) {
-      rules.forEach((rule, i) => {
-        const map = this.signs[rule === "para" ? "pare" : "preferencia"];
-        const face = new Mesh(new PlaneGeometry(3.6, 3.6), new MeshBasicMaterial({ map, transparent: true, alphaTest: 0.4, side: DoubleSide }));
-        face.position.set(0, 4.8 + i * 3.4, 0.25);
-        post.add(face);
-      });
+      stack(0, tall + 0.2, signs);
       return;
+    }
+    // A placa fica em cima da faixa quando a faixa não tem lâmpada; senão, no próprio poste.
+    const tops = new Map<number, number>();
+    for (const { lanes: mine, plates } of moving) {
+      const free = mine.find((l) => !lit[l]);
+      const spot = free ?? -1;
+      tops.set(spot, stack(free === undefined ? 0 : over[free], tops.get(spot) ?? 7.9, plates));
     }
     const mid = arm.out.at(d + 0.3);
     over.forEach((x, lane) => {
+      if (!lit[lane]) return;
       const lamp = (y: number) => {
         const mat = new MeshBasicMaterial({ toneMapped: false });
         const mesh = new Mesh(new CircleGeometry(0.62, 16), mat);

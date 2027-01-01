@@ -126,12 +126,12 @@ export function paste(net: Net, clip: Clip, at: V): string {
     const pairs = c.arms.map((a) => [a.key, arms.find((b) => dot(a.dir, b.dir) > 0.97)] as const);
     if (pairs.some(([, b]) => !b) || new Set(pairs.map(([, b]) => b)).size !== arms.length) continue;
     const names = new Map(pairs.map(([k, b]) => [k, armKey(b!)]));
-    const rename = <T>(x: T): T => JSON.parse(JSON.stringify(x).replace(/"(\d+[ab])([0-2]?)"/g, (_, k, l) => `"${names.get(k) ?? k}${l}"`));
+    const rename = <T>(x: T): T => JSON.parse(JSON.stringify(x).replace(/"(\d+[ab])([0-2]?|:[a-z]+)"/g, (_, k, l) => `"${names.get(k) ?? k}${l}"`));
     const { mode, green, flip, custom, stop, delay } = c.node;
     Object.assign(n, { mode: arms.length > 2 || arms.some((a) => a.edge.ring) ? mode : "livre", green: [...green], flip, delay });
     if (clip.mirrored && arms.some((a) => oneWay(a.edge.cls))) continue;
     if (stop) n.stop = rename(stop);
-    if (custom) n.custom = { ...rename(custom), routes: clip.mirrored ? {} : rename(custom.routes), arms: signature(arms) };
+    if (custom) n.custom = { ...rename(custom), routes: clip.mirrored ? {} : rename(custom.routes), moves: clip.mirrored ? {} : rename(custom.moves ?? {}), arms: signature(arms) };
   }
   net.layout();
   return net.unsound();
