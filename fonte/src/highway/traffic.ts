@@ -1,9 +1,12 @@
 import { neg, offset, Path, rng, type V } from "./geo";
 import type { Day, Level } from "./levels";
-import { clash, givesWay, routePath } from "./junction";
-import { laneAt, minCurve, Net, SPEC, STOP_GAP, type Arm, type Node, type Turn } from "./net";
+import { atGrade, clash, givesWay, routePath } from "./junction";
+import { isFast, laneAt, minCurve, Net, SPEC, STOP_GAP, type Arm, type Node, type Turn } from "./net";
 
 export type Phase = "obra" | "pico" | "pausa" | "venceu" | "perdeu";
+/** Velocidade de quem passa num cruzamento direto de rodovia, em m/s. */
+const HARSH_SPEED = 7;
+
 export type Light = "verde" | "amarelo" | "vermelho";
 export type Kind = "carro" | "moto" | "onibus" | "caminhao";
 
@@ -23,6 +26,10 @@ export type Seg = {
   rise: (s: number) => number;
   hidden: (s: number) => boolean;
   vmax: number;
+  /** Trecho de rotatória. */
+  ring: boolean;
+  /** Segundos que cada um deixa até o carro da frente. */
+  headway: number;
   node: Node;
   from: string | null;
   to: string | null;
@@ -59,6 +66,7 @@ export type Car = {
   kind: Kind;
   len: number;
   tint: number;
+  home: string;
   dest: string;
   seg: Seg;
   conn: Conn | null;
@@ -92,6 +100,7 @@ export class Traffic {
   private reroute = 0;
   /** Cruzamentos em que ninguém atravessa ninguém. */
   private soft = new Set<Node>();
+  private harsh = new Set<Node>();
   private busy: [Node, Seg[], Conn[]][] = [];
 
   constructor(readonly net: Net, readonly level: Level) {
@@ -122,6 +131,33 @@ export class Traffic {
       if (!this.segs.some((s) => s.from === a && far[s.id] < Infinity)) return [a, b];
     }
     return null;
+  }
+
+  /** Refaz as ligações depois de uma mudança na obra. */
+  survey() {
+    if (this.phase === "obra") this.prepare();
+  }
+
+  /** O caminho que a viagem faria agora, trecho a trecho; null se ainda falta ligar. */
+  trip(a: string, b: string): { path: Path; rise: (s: number) => number }[] | null {
+    const far = this.far.get(b);
+    if (!far) return null;
+    let seg = this.segs.filter((s) => s.from === a && far[s.id] < Infinity).sort((p, q) => far[p.id] - far[q.id])[0];
+    if (!seg) return null;
+    const list: { path: Path; rise: (s: number) => number }[] = [seg];
+    for (let i = 0; i < 80 && seg.to !== b; i++) {
+      const c = this.pick(seg, b);
+      if (!c) return null;
+      list.push(c, c.to);
+      seg = c.to;
+    }
+    return list;
+  }
+
+  /** Veículos desta viagem na malha e quantos deles estão parados. */
+  onRoute(a: string, b: string) {
+    const all = this.cars.filter((c) => c.home === a && c.dest === b);
+    return { all: all.length, still: all.filter((c) => c.v < 1).length };
   }
 
   start() {
@@ -160,7 +196,7 @@ export class Traffic {
             id: this.segs.length, edge: e.id, lane, path,
             rise: (s) => net.heightAt(full, e.level, cut0 + s * k),
             hidden: (s) => net.hidden(full, e.level, cut0 + s * k),
-            vmax: Math.min(SPEC[e.cls].speed, curve), node: to, from: from.place ?? null, to: to.place ?? null, outs: [], cars: [],
+            vmax: Math.min(SPEC[e.cls].speed, curve), ring: !!e.ring, headway: isFast(e.cls) ? 0.8 : 1.15, node: to, from: from.place ?? null, to: to.place ?? null, outs: [], cars: [],
           };
           this.segs.push(seg);
           bySeat.set(seat(e.id, leavesA, lane), seg);
@@ -204,6 +240,9 @@ export class Traffic {
       if (c.turn === "reto" && c.rivals.every((r) => r.conn.to.edge === c.to.edge && r.conn.turn !== "reto")) c.vmax = Math.min(c.from.vmax, c.to.vmax);
     }
     this.soft = new Set([...net.nodes.values()].filter((n) => this.conns.every((c) => c.node !== n || c.rivals.every((r) => r.conn.to.edge === c.to.edge))));
+    // Cruzamento direto na rodovia: todos freiam forte e pedem uma brecha maior.
+    this.harsh = new Set([...net.nodes.values()].filter((n) => net.isJunction(n) && atGrade(net, n, this.soft.has(n))));
+    for (const c of this.conns) if (this.harsh.has(c.node)) c.vmax = Math.min(c.vmax, HARSH_SPEED);
     this.busy = [];
     for (const n of net.nodes.values()) {
       const conns = this.conns.filter((c) => c.node === n);
@@ -263,7 +302,8 @@ export class Traffic {
     const tail = c.to.cars[c.to.cars.length - 1];
     let room = tail ? tail.s - tail.len + (tail.v > 3 ? 12 : 0) : c.to.path.length;
     for (const k of this.conns) if (k.to === c.to) for (const o of k.users) if (o.seg !== c.to) room -= o.len + 2;
-    if (room < car.len + 2) return false;
+    // Num trecho curto e vazio o ônibus não cabe inteiro, mas precisa poder passar.
+    if (room < car.len + 2 && (tail || room < c.to.path.length)) return false;
     if (c.free && (c.zip || mode !== "semaforo")) return true;
     if (mode === "semaforo" && !c.zip) {
       const light = this.light(c.node, c.key);
@@ -274,7 +314,7 @@ export class Traffic {
     const rule = c.zip ? "segue" : this.net.ruleOf(c.node, c.arm, c.lane);
     if (rule === "para" && car.atLine < 0.7) return false;
     // Quem parou enxerga melhor e aceita uma brecha menor.
-    const margin = rule === "para" ? 0.2 : rule === "cede" ? 1.7 : 0.8;
+    const margin = (rule === "para" ? 0.2 : rule === "cede" ? (c.to.ring ? 0.4 : 1.7) : this.soft.has(c.node) ? 0.3 : 0.8) + (this.harsh.has(c.node) ? 1.2 : 0);
     const reach = (d: number) => {
       const t = Math.max(0, (c.vmax - car.v) / 2.2);
       const run = car.v * t + 1.1 * t * t;
@@ -322,7 +362,7 @@ export class Traffic {
       const last = seg.cars[seg.cars.length - 1];
       const ahead = last ? last.s - last.len : 99;
       const car: Car = {
-        id: this.nextId++, kind, len: SIZE[kind], tint: this.rnd(), dest: to, seg, conn: null, next: this.pick(seg, to),
+        id: this.nextId++, kind, len: SIZE[kind], tint: this.rnd(), home: from, dest: to, seg, conn: null, next: this.pick(seg, to),
         prev: null, prevSeg: null, s: 0, v: Math.min(seg.vmax * 0.8, Math.max(0, ahead - 4)), go: false, atLine: 0, travel: 0,
       };
       seg.cars.push(car);
@@ -436,7 +476,7 @@ export class Traffic {
     }
     if (c.kind === "caminhao" || c.kind === "onibus") want = Math.min(want, 15);
     const pull = c.kind === "caminhao" || c.kind === "onibus" ? 1.5 : 2.2;
-    const star = (c.go || c.conn || gap > 3 ? 2 : 0.5) + Math.max(0, c.v * 1.15 + (c.v * (c.v - lead)) / 5.1);
+    const star = (c.go || c.conn || gap > 3 ? 2 : 0.5) + Math.max(0, c.v * (c.conn ? Math.min(c.conn.from.headway, c.conn.to.headway) : c.seg.headway) + (c.v * (c.v - lead)) / 5.1);
     const brake = gap === Infinity ? 0 : (star / Math.max(0.3, gap)) ** 2;
     c.v = Math.max(0, c.v + Math.max(-8, pull * (1 - (c.v / want) ** 4 - brake)) * dt);
     if (gap < 0.5) c.v = Math.min(c.v, Math.max(0, lead * 0.8));

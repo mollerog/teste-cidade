@@ -2,7 +2,8 @@ import "./style.css";
 import { Path } from "./geo";
 import { ICON, heightIcon, roadIcon } from "./icons";
 import { LEVELS, type Cls, type Height } from "./levels";
-import { laneNames, shapeOf } from "./junction";
+import { buildInterchange } from "./interchange";
+import { atGrade, laneNames, shapeOf } from "./junction";
 import { lanesIn, lanesOut, laneKey, TIMES, MAX_PHASES, Net, oneWay, SPEC, type Arm, type Mode, type Rule, type State } from "./net";
 import { ARM_TINT, View, type Draw, type Tab } from "./scene";
 import { SIGN, Traffic } from "./traffic";
@@ -59,12 +60,13 @@ function changed() {
   if (view.selected !== null && !(net.nodes.has(view.selected) && net.isJunction(net.nodes.get(view.selected)!))) view.open(null);
   view.refresh();
   chips();
+  routes();
   keep();
   draw();
 }
 view.onNote = (text) => note(text);
 view.onPlan = (p) => {
-  pricing = p ? (p.ok ? `${p.meters} m, ${money(p.cost)}` : p.why) : "";
+  pricing = p ? (p.ok ? `${p.ring ? `Raio de ${p.ring.r} m, ` : ""}${p.meters} m, ${money(p.cost)}` : p.why) : "";
   draw();
 };
 view.onBuild = (plan) => {
@@ -73,7 +75,9 @@ view.onBuild = (plan) => {
   net.build(plan);
   const fresh = [...net.nodes.values()].filter((n) => net.isJunction(n)).length > before;
   changed();
-  if (!game.missing()) note("As três cidades estão ligadas. Escolha a sinalização e solte o trânsito.", 7);
+  if (fresh && worst()) note("Essa via cruza a rodovia no chão, e a rodovia trava ali. Clique no aviso e monte um trevo.", 9);
+  else if (!game.missing()) note("As três cidades estão ligadas. Escolha a sinalização e solte o trânsito.", 7);
+  else if (plan.ring) note("Rotatória pronta. Quem já está nela passa primeiro. Ligue as vias pela borda.", 7);
   else if (fresh) note("Cruzamento novo. Clique nele para editar rotas, preferência e semáforo.", 7);
 };
 view.onErase = (id) => {
@@ -89,6 +93,7 @@ const tags = level.places.map((p) => {
   el.className = "lugar";
   const name = document.createElement("b");
   name.textContent = p.name;
+  el.style.setProperty("--cor", p.tint);
   const bar = document.createElement("i");
   const fill = document.createElement("s");
   bar.append(fill);
@@ -99,13 +104,16 @@ const tags = level.places.map((p) => {
 /** Nome dos lugares onde ninguém atravessa. */
 const kinds = new Map<number, string>();
 let nodes: { id: number; el: HTMLButtonElement }[] = [];
+/** Há rodovia cruzada no mesmo nível em algum ponto? */
+const worst = () => [...kinds.values()].includes(CROSSED);
+const CROSSED = "Rodovia trava aqui";
 function chips() {
   $("nos").replaceChildren();
   kinds.clear();
   for (const n of net.nodes.values()) {
     if (!net.isJunction(n)) continue;
     const { pairs, soft } = shapeOf(net, n);
-    kinds.set(n.id, !pairs.length ? "Via livre" : soft ? "Só entrada" : "");
+    kinds.set(n.id, atGrade(net, n, soft) ? CROSSED : !pairs.length ? "Via livre" : soft ? "Só entrada" : "");
   }
   nodes = [...net.nodes.values()].filter((n) => net.isJunction(n)).map((n) => {
     const el = document.createElement("button");
@@ -118,6 +126,67 @@ function chips() {
     return { id: n.id, el };
   });
 }
+
+// ---- Lista de rotas ----
+type Trip = { from: string; to: string; rate: number; linked: boolean; row: HTMLButtonElement; stat: HTMLElement };
+const trips: Trip[] = level.demand.map(([from, to, rate]) => {
+  const row = document.createElement("button");
+  row.type = "button";
+  const names = document.createElement("span");
+  names.append(cityName(from), " → ", cityName(to));
+  const stat = document.createElement("small");
+  row.append(names, stat);
+  row.style.setProperty("--cor", level.places.find((p) => p.id === from)!.tint);
+  const trip: Trip = { from, to, rate, linked: false, row, stat };
+  // Com o mouse basta passar por cima; no toque, um toque mostra e outro esconde.
+  row.onpointerenter = (e) => { if (e.pointerType === "mouse") trace(trip); };
+  row.onpointerleave = (e) => { if (e.pointerType === "mouse") trace(pinned); };
+  row.onclick = () => {
+    pinned = pinned === trip ? null : trip;
+    trace(pinned);
+  };
+  return trip;
+});
+let pinned: Trip | null = null;
+let traced: Trip | null = null;
+function trace(t: Trip | null) {
+  traced = t;
+  const at = (id: string) => level.places.find((p) => p.id === id)!;
+  view.showTrip(t && at(t.from), t && at(t.to));
+  for (const x of trips) x.row.setAttribute("aria-pressed", String(x === pinned));
+}
+/** Refaz a lista depois de uma mudança na obra: as que faltam vêm primeiro. */
+function routes() {
+  game.survey();
+  for (const t of trips) t.linked = !!game.trip(t.from, t.to);
+  const group = (name: string, list: Trip[]) => {
+    if (!list.length) return [];
+    const title = document.createElement("b");
+    title.textContent = name;
+    return [title, ...list.map((t) => t.row)];
+  };
+  $("rotas-lista").replaceChildren(...group("Falta ligar", trips.filter((t) => !t.linked)), ...group("Já tem caminho", trips.filter((t) => t.linked)));
+  const left = trips.filter((t) => !t.linked).length;
+  $("rotas").dataset.falta = String(left);
+  $("rotas-titulo").firstElementChild!.textContent = left ? `${left === 1 ? "Falta" : "Faltam"} ${left} de ${trips.length} rotas` : `As ${trips.length} rotas têm caminho`;
+  trace(traced);
+}
+/** Na obra, quantos carros por minuto cada rota pede; no pico, quantos estão parados. */
+function routeStats() {
+  for (const t of trips) {
+    const { all, still } = game.onRoute(t.from, t.to);
+    const live = game.phase !== "obra";
+    const text = !live ? `${(t.rate * game.day.load).toFixed(0)}/min` : still ? `${still} de ${all} parados` : `${all} andando`;
+    if (t.stat.textContent !== text) t.stat.textContent = text;
+    t.row.dataset.trava = String(live && still >= 4 && still > all * 0.4);
+  }
+}
+function foldRoutes(open: boolean) {
+  $("rotas-titulo").setAttribute("aria-expanded", String(open));
+  $("rotas-lista").hidden = !open;
+}
+$("rotas-titulo").onclick = () => foldRoutes($("rotas-lista").hidden);
+foldRoutes(innerWidth >= 1116 && !TOUCH);
 
 // ---- Painel do cruzamento ----
 let tokens: { el: HTMLElement; place: () => { x: number; y: number }; tick?: () => void }[] = [];
@@ -134,6 +203,7 @@ function reshape(ground = true) {
   if (ground) {
     view.refresh();
     chips();
+    routes();
   }
   else view.signal();
   keep();
@@ -277,6 +347,19 @@ function sheet() {
         reshape();
       })));
     }
+    if (building && !lane && atGrade(net, n, shape.soft)) {
+      help = "Alguém cruza a rodovia no chão: todos freiam e a vantagem dela some. No trevo, a outra via passa por cima e as alças ligam as duas.";
+      rows.unshift(row(button("Montar trevo", () => {
+        const before = net.save();
+        const spent = net.spent;
+        const why = buildInterchange(net, n);
+        if (why) return note(why, 8);
+        undo.push(before);
+        pick(null);
+        changed();
+        note(`Trevo montado por ${money(net.spent - spent)}. Se não gostar, use Desfazer.`, 8);
+      })));
+    }
     if (closed.length && !lane) help += ` Fechadas: ${closed.join(", ")}.`;
   }
 
@@ -416,6 +499,7 @@ const shapes: Record<Draw, HTMLButtonElement> = {
   reta: tool("Reta", ICON.reta, () => pickTool({ draw: "reta" })),
   curva: tool("Curva", ICON.curva, () => pickTool({ draw: "curva" })),
   arco: tool("Arco", ICON.arco, () => pickTool({ draw: "arco" })),
+  rotatoria: tool("Rotatória", ICON.rotatoria, () => pickTool({ draw: "rotatoria" })),
 };
 const swap = tool("Trocar", ICON.trocar, () => {
   view.cancel();
@@ -442,6 +526,14 @@ const aids = (Object.keys(AIDS) as (keyof typeof AIDS)[]).map((k) => {
   return { k, b };
 });
 $("encaixes").append(...aids.map((a) => a.b));
+let peek: Cls | null = null;
+const USE: Record<string, string> = {
+  Rua: "barata e faz curva fechada. Serve para pouco movimento.",
+  Avenida: "aguenta bem cruzamento e semáforo. Serve onde muita gente vira.",
+  Rodovia: "é a que mais rende sem parada, mas trava se alguém cruzar no chão. Ligue com alça e elevado.",
+  "Alça": "entra e sai da rodovia pela direita, sem parar ninguém.",
+};
+const purpose = (c: Cls) => `${c === "alca" ? "Alça" : SPEC[c].group}: ${USE[c === "alca" ? "Alça" : SPEC[c].group]} ${money(SPEC[c].rate * 100)} a cada 100 m.`;
 const roadsUi: { cls: Cls; b: HTMLButtonElement }[] = [];
 for (const group of ["Rua", "Avenida", "Rodovia"] as const) {
   const box = document.createElement("div");
@@ -453,7 +545,9 @@ for (const group of ["Rua", "Avenida", "Rodovia"] as const) {
   const list = document.createElement("div");
   for (const cls of (Object.keys(SPEC) as Cls[]).filter((c) => SPEC[c].group === group)) {
     const b = tool(SPEC[cls].name, roadIcon(cls), () => pickTool({ cls }));
-    b.title = `${money(SPEC[cls].rate * 100)} a cada 100 m`;
+    // Com o mouse em cima, diz para que serve antes de escolher.
+    b.onpointerenter = (e) => { if (e.pointerType === "mouse") { peek = cls; draw(); } };
+    b.onpointerleave = () => { if (peek) { peek = null; draw(); } };
     roadsUi.push({ cls, b });
     list.append(b);
   }
@@ -478,7 +572,7 @@ view.onSwap = (id) => {
   if (why) return note(why);
   undo.push(before);
   changed();
-  note(oneWay(last.cls) ? "Via trocada. Toque de novo para inverter o sentido." : "Via trocada.");
+  note(oneWay(last.cls) ? "Via trocada. Toque de novo para inverter o sentido." : `A via virou ${SPEC[last.cls].group.toLowerCase()}.`);
 };
 $("desfazer").onclick = () => {
   if (view.from) view.cancel();
@@ -560,6 +654,13 @@ const mouse = { x: 0, y: 0, on: false, el: null as Element | null };
 addEventListener("pointermove", (e) => Object.assign(mouse, { x: e.clientX, y: e.clientY, on: e.pointerType === "mouse", el: e.target as Element }), true);
 document.documentElement.addEventListener("pointerleave", () => (mouse.on = false));
 
+function swapText() {
+  const p = view.planned;
+  if (!p) return "";
+  if (!p.ok) return p.why;
+  return p.cost < 0 ? `Trocar e receber ${money(-p.cost)}` : p.cost ? `Trocar por mais ${money(p.cost)}` : "Inverter o sentido";
+}
+
 /** O que o clique faz onde o mouse está; vazio quando não faz nada. */
 function leftAction(): string {
   const el = mouse.el?.closest<HTMLElement>("button, #mapa");
@@ -578,12 +679,13 @@ function leftAction(): string {
   if (n) return view.sheet.tab === "rotas" && view.sheet.lane && building ? "Escolha uma saída" : "";
   if (!building) return "";
   const { tool } = view;
-  if (tool.kind === "trocar" || tool.kind === "demolir") return view.over === "via" ? (tool.kind === "trocar" ? "Trocar esta via" : "Demolir esta via") : "";
+  if (tool.kind === "trocar" || tool.kind === "demolir") return view.over === "via" ? (tool.kind === "demolir" ? "Demolir esta via" : swapText()) : "";
   if (tool.kind !== "via") return "";
+  if (tool.draw === "rotatoria" && !view.from) return "Marcar o centro";
   if (!view.from) return view.over === "ponto" ? "Começar aqui" : "";
   if (tool.draw === "arco" && !view.bend) return "Marcar o canto";
   const p = view.planned;
-  return p ? (p.ok ? `Construir por ${money(p.cost)}` : p.why) : "";
+  return p ? (p.ok ? `${p.ring ? `Raio ${p.ring.r} m. ` : ""}Construir por ${money(p.cost)}` : p.why) : "";
 }
 
 function pointerAids() {
@@ -652,20 +754,26 @@ function draw() {
   for (const { k, b } of aids) press(b, view.aids[k]);
   for (const b of all("[data-carta-de]")) press(b, b.dataset.cartaDe === $("obra").dataset.carta);
   $<HTMLButtonElement>("desfazer").disabled = !undo.length && !view.from;
-  if (!n) $("ajuda").textContent = !building
+  if (!n) $("ajuda").textContent = building && peek
+    ? purpose(peek)
+    : !building
     ? "Clique num cruzamento para mexer na preferência e no semáforo sem parar o trânsito."
     : tool.kind === "nada"
       ? "Nada na mão. Escolha uma via para construir ou clique num cruzamento para editar."
     : tool.kind === "demolir"
       ? "Toque numa via construída por você para demolir."
       : tool.kind === "trocar"
-        ? `Toque numa via sua para virar ${SPEC[tool.cls].group.toLowerCase()} (${SPEC[tool.cls].name.toLowerCase()}). Repetir na mão única inverte o sentido.`
+        ? `Escolha o novo tipo aqui em cima e clique na via. Agora ela vira ${SPEC[tool.cls].group.toLowerCase()} (${SPEC[tool.cls].name.toLowerCase()}). Repetir na mão única inverte o sentido.`
+      : last.draw === "rotatoria"
+        ? view.from ? pricing || "Afaste o mouse do centro para aumentar o raio e clique para construir." : "Clique onde fica o centro. Ela terá as faixas da via escolhida, sempre no chão."
       : view.from && last.draw === "arco" && !view.bend
         ? "Marque o canto do arco, depois o fim."
       : view.from
         ? pricing || (oneWay(last.cls) ? "Agora escolha o fim: os carros andam do começo para o fim." : "Agora escolha onde a via termina.")
-        : `Toque num círculo laranja ou numa via para começar. ${HOW}`;
+        : net.spent ? purpose(last.cls) : `Toque num círculo laranja ou numa via para começar. ${HOW}`;
 
+  routeStats();
+  $("rotas").hidden = !!n;
   $("dias").hidden = !building;
   for (const b of all("[data-dia]")) {
     const d = level.days.find((x) => x.id === b.dataset.dia)!;
@@ -682,8 +790,9 @@ function draw() {
 /** Etiqueta do cruzamento: o modo na obra; no pico, quantos esperam e quanto falta para a luz mudar. */
 function label(n: NonNullable<ReturnType<typeof chosen>>) {
   if (game.phase === "obra") {
-    if (n.mode !== "livre") return MODE[n.mode];
     const soft = kinds.get(n.id) ?? "";
+    if (soft !== CROSSED && net.armsOf(n.id).some((a) => a.edge.ring)) return "Rotatória";
+    if (soft !== CROSSED && n.mode !== "livre") return MODE[n.mode];
     return soft || MODE.livre;
   }
   const k = game.waiting(n);
@@ -749,7 +858,7 @@ function loop(now: number) {
     const at = view.project(spot.x, 15, spot.z);
     const pad = el.offsetWidth / 2 + 8;
     const px = Math.max(pad, Math.min(innerWidth - pad, at.x));
-    const py = Math.max(innerWidth < 720 ? 160 : 112, Math.min(innerHeight - desk - 20, at.y));
+    const py = Math.max(innerWidth < 720 ? 190 : 112, Math.min(innerHeight - desk - 20, at.y));
     el.style.transform = `translate(${px}px, ${py}px) translate(-50%, -100%)`;
     const q = game.queue(id);
     fill.style.width = `${Math.round(q * 100)}%`;
@@ -763,6 +872,7 @@ function loop(now: number) {
     const text = label(n);
     if (el.textContent !== text) el.textContent = text;
     el.dataset.modo = n.mode;
+    el.dataset.alerta = String(kinds.get(id) === CROSSED);
     el.hidden = id === view.selected;
   }
   for (const t of tokens) {
@@ -781,6 +891,7 @@ function loop(now: number) {
   requestAnimationFrame(loop);
 }
 chips();
+routes();
 draw();
 note(level.brief, 14);
 view.cover($("mesa").offsetHeight + 12);

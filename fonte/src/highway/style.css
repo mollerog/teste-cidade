@@ -7,7 +7,8 @@ body { background: #bfe0e4; color: var(--tinta); font: 500 15px/1.4 "Outfit", sy
 #mapa { display: block; width: 100%; height: 100%; touch-action: none; }
 #lugares { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
 .lugar { position: absolute; top: 0; left: 0; padding: 5px 10px 7px; border-radius: 8px; background: var(--tinta); color: #fff; font-size: 14px; white-space: nowrap; }
-.lugar b { font-weight: 600; }
+.lugar b { display: flex; gap: 6px; align-items: center; font-weight: 600; }
+.lugar b::before { content: ""; width: 9px; height: 9px; border: 1.5px solid #fff; border-radius: 50%; background: var(--cor); }
 .lugar i { display: block; height: 5px; margin-top: 3px; border-radius: 3px; background: #ffffff38; overflow: hidden; }
 .lugar s { display: block; height: 100%; width: 0; border-radius: 3px; background: #58d68d; }
 .lugar[data-nivel="medio"] s { background: #ffc531; }
@@ -29,9 +30,24 @@ button:hover { background: #fff; }
 button:disabled { opacity: 0.45; cursor: default; }
 button:focus-visible, input:focus-visible { outline: 3px solid #1a6fd0; outline-offset: 2px; }
 button[aria-pressed="true"] { border-color: var(--tinta); background: var(--tinta); color: #fff; }
+#rotas { position: fixed; top: 68px; right: 12px; z-index: 2; width: 268px; border-radius: 10px; background: var(--papel); overflow: hidden; }
+#rotas button { display: flex; gap: 8px; align-items: center; width: 100%; min-height: 28px; padding: 0 12px; border: 0; border-radius: 0; background: none; font-size: 13px; font-weight: 500; text-align: left; }
+#rotas button:hover { background: #fff; }
+#rotas button:focus-visible { outline-offset: -3px; }
+#rotas #rotas-titulo { justify-content: space-between; min-height: 36px; font-weight: 600; }
+#rotas-titulo[aria-expanded="true"] svg { transform: rotate(180deg); }
+#rotas:not([data-falta="0"]) #rotas-titulo span { color: #b3261e; }
+#rotas[data-falta="0"] #rotas-titulo span { color: #14613a; }
+#rotas-lista { padding-bottom: 6px; }
+#rotas-lista b { display: block; padding: 4px 12px 2px; color: var(--suave); font-size: 12px; font-weight: 500; }
+#rotas-lista button::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--cor); }
+#rotas-lista span { flex: 1; white-space: nowrap; }
+#rotas-lista small { color: var(--suave); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#rotas-lista button[aria-pressed="true"] { background: #efe4cd; color: inherit; }
+#rotas-lista button[data-trava="true"] small { color: #b3261e; font-weight: 700; }
 #nota { position: fixed; top: 74px; left: 50%; width: max-content; max-width: calc(100vw - 24px); margin: 0; padding: 9px 15px; border-radius: 9px; background: #23302fed; color: #fff; text-align: center; transform: translateX(-50%); opacity: 0; transition: opacity 0.2s; pointer-events: none; }
 #nota.visivel { opacity: 1; }
-#mesa { max-height: 52vh; overflow-y: auto; position: fixed; left: 50%; bottom: 8px; width: min(1064px, calc(100vw - 16px)); padding: 7px 10px; border-radius: 12px; background: var(--papel); transform: translateX(-50%); display: grid; gap: 5px; }
+#mesa { max-height: 52vh; overflow-y: auto; position: fixed; left: 50%; bottom: 8px; width: min(1100px, calc(100vw - 16px)); padding: 7px 10px; border-radius: 12px; background: var(--papel); transform: translateX(-50%); display: grid; gap: 5px; }
 #mesa button { min-height: 34px; padding: 0 11px; font-size: 13px; }
 .grupo { display: flex; gap: 6px; }
 #ajuste { display: flex; flex-wrap: wrap; gap: 6px 18px; flex: 1 1 100%; }
@@ -41,7 +57,7 @@ button[aria-pressed="true"] { border-color: var(--tinta); background: var(--tint
 .carta + .carta { padding-left: 10px; border-left: 1px solid var(--linha); }
 #mesa .carta button { display: grid; justify-items: center; align-content: center; gap: 1px; min-height: 42px; padding: 2px; border-radius: 7px; font-size: 11.5px; line-height: 1.15; white-space: nowrap; }
 .carta svg { display: block; }
-#tracos { display: grid; grid-template-columns: repeat(6, 50px); gap: 4px; }
+#tracos { display: grid; grid-template-columns: repeat(7, auto); gap: 4px; }
 #tracos svg { width: 20px; height: 20px; }
 #encaixes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 4px; }
 #mesa #encaixes button { border-style: dashed; border-radius: 20px; }
@@ -61,7 +77,8 @@ button[aria-pressed="true"] { border-color: var(--tinta); background: var(--tint
   #mesa { grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 20px; }
   #obra, #sinal { grid-column: 1 / -1; }
 }
-#ajuda { margin: 0; min-height: 16px; color: var(--suave); font-size: 13px; line-height: 1.25; }
+#ajuda { margin: 0; height: 33px; overflow: hidden; color: var(--suave); font-size: 13px; line-height: 1.25; }
+#sinal:not([hidden]) ~ #ajuda { height: auto; white-space: normal; }
 #fechar { margin-left: auto; }
 #sinal > .grupo { flex: 1 1 100%; }
 #rodape { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; justify-content: space-between; }
@@ -79,6 +96,7 @@ button[aria-pressed="true"] { border-color: var(--tinta); background: var(--tint
 .no { position: absolute; top: 0; left: 0; min-height: 32px; padding: 3px 10px; border: 2px solid #fff; border-radius: 16px; background: #1a5fae; color: #fff; font-size: 13px; white-space: nowrap; pointer-events: auto; }
 .no:hover { background: #164f92; }
 .no::after { content: ""; position: absolute; inset: -8px; }
+.no[data-alerta="true"], .no[data-alerta="true"]:hover { background: #b3261e; }
 .no[data-modo="livre"] { background: #5d665f; }
 #faixas { position: fixed; inset: 0; z-index: 1; pointer-events: none; overflow: hidden; }
 .faixa, .saida, .poste { position: absolute; top: 0; left: 0; padding: 0 6px; pointer-events: auto; color: #14201f; font-size: 13px; line-height: 1; }
@@ -116,8 +134,9 @@ button[aria-pressed="true"] { border-color: var(--tinta); background: var(--tint
 #fim-metas li::before { content: "☆"; position: absolute; left: 4px; color: var(--suave); }
 #fim-metas li.feita::before { content: "★"; color: #b06c00; }
 #fim .grupo { padding: 0; justify-content: center; }
-@media (pointer: coarse) { #mesa button, #mesa .carta button { min-height: 42px; } }
-@media (max-width: 1079px) {
+@media (min-width: 1116px) { #nota { max-width: calc(100vw - 590px); } }
+@media (pointer: coarse) { #rotas button { min-height: 38px; } #mesa button, #mesa .carta button { min-height: 42px; } }
+@media (max-width: 1115px) {
   #obra { grid-template-columns: minmax(0, 1fr); gap: 5px; }
   #cartas { display: flex; }
   #cartas button { flex: 1; }
@@ -127,14 +146,15 @@ button[aria-pressed="true"] { border-color: var(--tinta); background: var(--tint
   #vias { overflow-x: auto; }
   .familia div { grid-template-rows: auto; }
   #mesa #alturas button { flex: 1; }
-  #tracos { grid-template-columns: repeat(6, 1fr); }
+  #tracos { grid-template-columns: repeat(7, auto); }
 }
 /* Celular deitado: as abas e os comandos dividem a mesma linha. */
-@media (max-width: 1079px) and (max-height: 480px) {
+@media (max-width: 1115px) and (max-height: 480px) {
   #mesa { grid-template-columns: minmax(0, 1fr) auto; }
   #obra { display: contents; }
   .carta, #ajuda, #sinal { grid-column: 1 / -1; }
   #cartas { grid-row: 1; }
+  #ajuda { height: 16px; white-space: nowrap; text-overflow: ellipsis; }
   #mesa #rodape { grid-row: 1; flex-wrap: nowrap; }
   .carta > b { display: none; }
 }
@@ -142,7 +162,8 @@ button[aria-pressed="true"] { border-color: var(--tinta); background: var(--tint
   #painel { flex-wrap: wrap; gap: 2px 12px; }
   #painel h1 { width: 100%; }
   #fps { position: absolute; top: 50px; right: 0; }
-  #nota { top: 124px; }
+  #rotas { top: 102px; }
+  #nota { top: 148px; }
   #mesa { padding: 7px; }
   .grupo { width: 100%; gap: 5px; }
   #mesa .grupo button { flex: 1; padding: 0 2px; }
@@ -151,6 +172,6 @@ button[aria-pressed="true"] { border-color: var(--tinta); background: var(--tint
   #mesa #rodape button { line-height: 1.15; }
   #sinal, #rodape { gap: 5px; }
   #tempos { grid-template-columns: 1fr; gap: 2px; }
-  #ajuda { font-size: 12.5px; }
+  #ajuda { height: auto; min-height: 16px; font-size: 12.5px; }
 }
 @media (prefers-reduced-motion: reduce) { #nota { transition: none; } }
