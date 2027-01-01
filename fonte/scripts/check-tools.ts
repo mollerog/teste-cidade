@@ -2,7 +2,7 @@
 import { LEVELS, type Cls, type Height } from "../src/highway/levels";
 import { Net, SPEC } from "../src/highway/net";
 import { copyEdges, flipClip, paste, turnClip } from "../src/highway/tools/clip";
-import { allowReturns, cutRoutes, keepLanes, resetRoutes, returns, signOf, turnSign } from "../src/highway/tools/links";
+import { allowReturns, choices, cutRoutes, jammed, keepLanes, movements, reserve, resetRoutes, returns, setMovement, signOf, turnSign } from "../src/highway/tools/links";
 import { attempt, changeLanes, demolish, runOf, stretchOf } from "../src/highway/tools/stretch";
 import { Traffic } from "../src/highway/traffic";
 
@@ -146,6 +146,64 @@ const pick = (net: Net, x: number, z: number, X: number, Z: number, min: number)
   const [a, b] = net.armsOf(n.id);
   const seen = [0, 1, 2, 3].map(() => { const s = signOf(net, n, a); turnSign(net, n, a); return s; });
   check("clicar na placa dá a volta", seen.join() === "livre,cede,para,segue" && signOf(net, n, b) === "segue", seen);
+}
+
+// ---- Placa e semáforo na mesma entrada ----
+{
+  const flow = (free: boolean, only: boolean, rule: "cede" | "para" = "cede") => {
+    const net = build(T);
+    const n = knot(net);
+    net.preset(n, "semaforo");
+    if (only) for (const m of movements(net, n).filter((x) => x.turn === "direita")) reserve(net, n, m);
+    if (free) for (const m of movements(net, n).filter((x) => x.turn === "direita")) net.setMove(n, m.key, rule);
+    const r = run(net, 0);
+    return { net, n, r, text: `${r.t.served} passaram, espera ${r.t.meanWait.toFixed(1)}, ${r.crash} batidas` };
+  };
+  const [shut, open, own, stop] = [flow(false, false), flow(true, false), flow(true, true), flow(true, true, "para")];
+  check("direita livre com semáforo não bate", open.r.crash + own.r.crash + stop.r.crash === 0, [open.text, own.text, stop.text]);
+  console.log("     semáforo puro:", shut.text, "| livre:", open.text, "| livre com faixa própria:", own.text, "| pare com faixa própria:", stop.text);
+  check("livre com faixa própria espera menos", own.r.t.meanWait < flow(false, true).r.t.meanWait, [own.text, flow(false, true).text]);
+  const rights = (x: typeof own) => movements(x.net, x.n).filter((m) => m.turn === "direita");
+  check("avisa quando a faixa é dividida", rights(open).some((m) => jammed(open.net, open.n, m).length > 0) && rights(own).every((m) => !jammed(own.net, own.n, m).length));
+  check("faixa própria não corta nenhum caminho", new Traffic(own.net, level).missing() === null);
+  check("faixa só livre não tem lâmpada", rights(own).every((m) => m.lanes.every((l) => !own.net.litLane(own.n, own.net.lanesIn(own.n).find((x) => x.arm === m.arm && x.lane === l)!.key))));
+  const left = build(T);
+  const k = knot(left);
+  left.preset(k, "semaforo");
+  for (const m of movements(left, k).filter((x) => x.turn === "esquerda")) left.setMove(k, m.key, "cede");
+  const l = run(left, 0);
+  check("esquerda livre não bate nem trava", l.crash === 0 && l.t.served > 20, [l.crash, l.t.served]);
+  const again = new Net(level);
+  again.load(left.save());
+  check("salvar e abrir mantém os movimentos", movements(again, knot(again)).filter((m) => m.own).length === movements(left, k).filter((m) => m.own).length);
+  const arm = left.armsOf(k.id).find((a) => a.dir.x > 0.8)!;
+  const before = movements(left, k).filter((m) => m.own).length;
+  const far = arm.out.at(60);
+  const cut = runOf(left, arm.edge.id)!;
+  attempt(left, () => changeLanes(left, stretchOf(left, cut, cut.path.nearest(far).s, cut.path.nearest(k).s, 30), true, 1));
+  check("pôr faixa mantém os movimentos", movements(left, knot(left)).filter((m) => m.own).length === before, before);
+}
+
+// Misturas de regras no dia útil: ninguém bate, seja qual for a combinação.
+{
+  const bad: string[] = [];
+  let low = Infinity;
+  for (let seed = 1; seed <= 8; seed++) {
+    const net = build(T);
+    const n = knot(net);
+    net.preset(n, seed % 2 ? "semaforo" : "preferencia");
+    const picks = movements(net, n).map((m, i) => {
+      const list = choices(n);
+      const rule = list[(seed * 7 + i * 5 + (seed >> 2) * i) % list.length];
+      setMovement(net, n, m, rule);
+      return `${m.turn}:${rule}`;
+    });
+    const r = run(net);
+    low = Math.min(low, r.t.served);
+    if (r.crash || r.t.served < 20) bad.push(`${n.mode} ${picks.join(" ")} batidas ${r.crash} passaram ${r.t.served}`);
+  }
+  check("misturas de regras não batem nem travam", !bad.length, bad);
+  console.log("     menor número de viagens entre as misturas:", low);
 }
 
 // ---- Copiar ----

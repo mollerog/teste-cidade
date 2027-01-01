@@ -304,14 +304,16 @@ export class Traffic {
     for (const k of this.conns) if (k.to === c.to) for (const o of k.users) if (o.seg !== c.to) room -= o.len + 2;
     // Num trecho curto e vazio o ônibus não cabe inteiro, mas precisa poder passar.
     if (room < car.len + 2 && (tail || room < c.to.path.length)) return false;
-    if (c.free && (c.zip || mode !== "semaforo")) return true;
-    if (mode === "semaforo" && !c.zip) {
+    const own = c.zip || mode === "livre" ? "segue" : this.net.ruleFor(c.node, c.arm, c.lane, c.turn);
+    const lit = own === "luz";
+    if (c.free && !lit) return true;
+    if (lit) {
       const light = this.light(c.node, c.key);
       if (light === "vermelho") return false;
       const turning = c.turn === "esquerda" && car.atLine > 1;
       if (light === "amarelo" && !turning && (car.v * car.v) / 6.4 < gap) return false;
     }
-    const rule = c.zip ? "segue" : this.net.ruleOf(c.node, c.arm, c.lane);
+    const rule = lit ? "segue" : own;
     if (rule === "para" && car.atLine < 0.7) return false;
     // Quem parou enxerga melhor e aceita uma brecha menor.
     const margin = (rule === "para" ? 0.2 : rule === "cede" ? (c.to.ring ? 0.4 : 1.7) : this.soft.has(c.node) ? 0.3 : 0.8) + (this.harsh.has(c.node) ? 1.2 : 0);
@@ -327,7 +329,11 @@ export class Traffic {
         if (rear < (c.zip ? theirs[0] + 1 : theirs[1])) return false;
       }
       if (c.zip || force || !givesWay(this.net, c.node, c, o, this.soft.has(c.node))) continue;
-      if (mode === "semaforo" && this.light(o.node, o.key) !== "verde") continue;
+      if (mode === "semaforo" && this.net.ruleFor(o.node, o.arm, o.lane, o.turn) === "luz") {
+        const light = this.light(o.node, o.key);
+        // Quem está livre espera também quem ainda aproveita o amarelo.
+        if (light === "vermelho" || (light === "amarelo" && lit)) continue;
+      }
       const clear = reach(gap + mine[1] + car.len);
       for (const r of o.from.cars) {
         if (r.next !== o || r.go) continue;

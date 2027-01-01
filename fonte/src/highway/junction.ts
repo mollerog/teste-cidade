@@ -43,9 +43,13 @@ export function givesWay(net: Net, n: Node, a: Flow, b: Flow, soft: boolean) {
   const left = a.turn === "esquerda" && facing && b.turn !== "esquerda";
   const fromRight = !facing && cross(a.head, b.head) < -0.5;
   if (n.mode === "livre" && soft && (a.turn === "reto") !== (b.turn === "reto")) return b.turn === "reto";
-  // No semáforo, duas faixas abertas ao mesmo tempo que se cruzam seguem a regra da direita.
-  if (n.mode === "livre" || n.mode === "semaforo") return left || fromRight;
-  const [ra, rb] = [RANK[net.ruleOf(n, a.arm, a.lane)], RANK[net.ruleOf(n, b.arm, b.lane)]];
+  if (n.mode === "livre") return left || fromRight;
+  const [oa, ob] = [net.ruleFor(n, a.arm, a.lane, a.turn), net.ruleFor(n, b.arm, b.lane, b.turn)];
+  if (oa === "luz" || ob === "luz") {
+    // Quem tem a luz passa antes de quem está livre. Duas faixas abertas juntas seguem a regra da direita.
+    return oa === ob ? left || fromRight : ob === "luz";
+  }
+  const [ra, rb] = [RANK[oa], RANK[ob]];
   return ra === rb ? left || (ra > 0 && fromRight) : ra > rb;
 }
 
