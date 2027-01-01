@@ -883,9 +883,9 @@ function draw() {
     : tool.kind === "demolir"
       ? tool.whole ? "Clique numa via sua para demolir ela inteira, de cruzamento a cruzamento." : "Clique num pedaço da via para demolir só ele, ou arraste para pegar mais."
     : tool.kind === "faixa"
-      ? `Passe o mouse do lado da via em que a faixa ${tool.by > 0 ? "entra" : "sai"} e clique, ou arraste para pegar mais. Até 3 por sentido.`
+      ? `${TOUCH ? "Toque no lado" : "Passe o mouse do lado"} da via em que a faixa ${tool.by > 0 ? "entra" : "sai"}${TOUCH ? "" : " e clique"}, ou arraste para pegar mais. Até 3 por sentido.`
     : tool.kind === "copiar"
-      ? copier()?.clip ? "Clique onde colar. Girar e espelhar também funcionam nas teclas [ ] F G." : "Arraste por cima das vias para copiar, ou clique em uma só."
+      ? copier()?.clip ? (TOUCH ? "Toque onde colar. Para soltar a cópia, toque em Copiar." : "Clique onde colar. Girar e espelhar também funcionam nas teclas [ ] F G.") : "Arraste por cima das vias para copiar, ou clique em uma só."
       : tool.kind === "trocar"
         ? `Escolha o novo tipo aqui em cima e clique na via. Agora ela vira ${SPEC[tool.cls].group.toLowerCase()} (${SPEC[tool.cls].name.toLowerCase()}). Repetir na mão única inverte o sentido.`
       : last.draw === "rotatoria"

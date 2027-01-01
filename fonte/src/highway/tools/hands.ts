@@ -267,7 +267,7 @@ export class CopyHand implements Hand {
     const { why, cost } = attempt(this.net, () => paste(this.net, clip, spot));
     if (why) return this.hooks.note(why);
     this.version++;
-    this.hooks.done(before, `Cópia construída por ${this.hooks.money(Math.round(cost))}. Clique de novo para repetir ou volte com o botão direito.`);
+    this.hooks.done(before, `Cópia construída por ${this.hooks.money(Math.round(cost))}. ${matchMedia("(pointer: coarse)").matches ? "Toque de novo para repetir, ou em Copiar para soltar." : "Clique de novo para repetir ou volte com o botão direito."}`);
   }
 
   private follow(p: V) {
