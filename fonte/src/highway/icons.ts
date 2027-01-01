@@ -53,4 +53,33 @@ export const ICON = {
   angulo: line('<path d="M5 21h16M5 21L17 6M14 21a10 10 0 0 0-3-7"/>'),
   grade: line('<path d="M9 4v18M17 4v18M4 9h18M4 17h18" stroke-width="1.8"/>'),
   emendar: line('<path d="M4 20L10 9l6 9 6-12"/>'),
+  construir: line('<path d="M8 22L11 4M18 22L15 4M13 6v2M13 12v2.5M13 18.5v3"/>'),
+  faixas: line('<path d="M5 4v18M13 4v3M13 11.5v3M13 19v3"/><path d="M17.5 13h6M20.5 10v6" stroke-width="2"/>'),
+  menosFaixa: line('<path d="M5 4v18M13 4v3M13 11.5v3M13 19v3"/><path d="M17.5 13h6" stroke-width="2"/>'),
+  copiar: line('<rect x="4" y="4" width="12" height="12" rx="2"/><path d="M20 10v9a2 2 0 0 1-2 2H9"/>'),
+  girarE: line('<path d="M6 10a8 8 0 1 1-1 6M6 4v6h6"/>'),
+  girarD: line('<path d="M20 10a8 8 0 1 0 1 6M20 4v6h-6"/>'),
+  espelharX: line('<path d="M13 4v18" stroke-dasharray="3 4"/><path d="M9 8l-6 10h6zM17 8l6 10h-6z" stroke-width="2"/>'),
+  espelharZ: line('<path d="M4 13h18" stroke-dasharray="3 4"/><path d="M8 9l10-6v6zM8 17l10 6v-6z" stroke-width="2"/>'),
+  trecho: line('<path d="M3 13h5M18 13h5"/><path d="M11 10l4 6M15 10l-4 6" stroke-width="2"/>'),
+  inteira: line('<path d="M3 13h20" stroke-dasharray="4 4"/><path d="M9 7l8 12M17 7L9 19"/>'),
+  manter: line('<path d="M7 22V5M4 8l3-3 3 3M19 22V5M16 8l3-3 3 3"/>'),
+  retorno: line('<path d="M8 22V10a5 5 0 0 1 10 0v8M14.5 15l3.500 3.500 3.500-3.500"/>'),
+  padrao: line('<path d="M5 9a9 9 0 1 1-1 6M5 4v5h5"/>'),
+  cortar: line('<path d="M10 16l-3 3a4 4 0 0 1-5-5l3-3M16 10l3-3a4 4 0 0 1 5 5l-3 3M7 5l2 3M19 21l-2-3"/>'),
+  rotas: line('<path d="M13 22v-7M13 15C13 9 6 11 6 4M13 15c0-6 7-4 7-11M3.500 6.500L6 4l2.500 2.500M17.500 6.500L20 4l2.500 2.500" stroke-width="2"/>'),
+  regras: line('<path d="M3 5h20L13 22z"/>'),
+  sinal: line('<rect x="8" y="3" width="10" height="20" rx="3"/>', dot(13, 7.5).replace('r="3"', 'r="1.9"') + dot(13, 13).replace('r="3"', 'r="1.9"') + dot(13, 18.5).replace('r="3"', 'r="1.9"')),
+  principal: line('<path d="M4 8h15l-4-4M22 18H7l4 4"/>'),
+  fechar: line('<path d="M7 7l12 12M19 7L7 19"/>'),
+  trevo: line('<path d="M13 3v20M3 13h20"/><path d="M13 6c4 0 7 3 7 7M13 20c-4 0-7-3-7-7" stroke-width="1.8"/>'),
+};
+
+/** Placas clicáveis do cruzamento. */
+export const SIGNS = {
+  segue: svg(40, 40, '<circle cx="20" cy="20" r="17" fill="#1f8a5b" stroke="#fff" stroke-width="3"/><path d="M20 29V12M13 18.500l7-7 7 7" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>'),
+  cede: svg(40, 40, '<path d="M3.500 6h33L20 35.500z" fill="#fff" stroke="#c8281e" stroke-width="5" stroke-linejoin="round"/>'),
+  para: svg(40, 40, '<path d="M13 3h14l10 10v14L27 37H13L3 27V13z" fill="#c8281e" stroke="#fff" stroke-width="2.500"/><text x="20" y="24" text-anchor="middle" font-size="10.500" font-weight="700" fill="#fff" font-family="Outfit, Arial, sans-serif">PARE</text>'),
+  livre: svg(40, 40, '<circle cx="20" cy="20" r="16" fill="#fffaf0" stroke="#5d665f" stroke-width="3" stroke-dasharray="6 4"/><path d="M20 13v14M13 20h14" stroke="#5d665f" stroke-width="3" stroke-linecap="round"/>'),
+  misto: svg(40, 40, '<circle cx="20" cy="20" r="17" fill="#fffaf0" stroke="#23302f" stroke-width="3"/><circle cx="14" cy="20" r="5" fill="#1f8a5b"/><circle cx="26" cy="20" r="5" fill="#c8281e"/>'),
 };

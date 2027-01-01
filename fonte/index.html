@@ -22,6 +22,7 @@
     <div id="topo">
       <div id="painel">
         <h1>Highway</h1>
+        <select id="dia" aria-label="Dia do teste"></select>
         <span>Obra <strong id="gasto"></strong> de <strong id="teto"></strong></span>
         <span>Pico <strong id="relogio"></strong></span>
         <span>Passaram <strong id="passaram">0</strong></span>
@@ -49,26 +50,28 @@
         <div class="carta" data-nome="altura"><b>Altura e custo</b><div id="alturas" role="group" aria-label="Altura e custo"></div></div>
       </div>
       <div id="sinal" hidden>
-        <div class="grupo" role="group" aria-label="O que editar neste cruzamento">
-          <button type="button" data-aba="rotas">Rotas</button>
-          <button type="button" data-aba="regras">Preferência</button>
-          <button type="button" data-aba="sinal">Semáforo</button>
-          <button type="button" id="fechar">Fechar</button>
+        <div id="ponto">
+          <strong id="ponto-nome"></strong>
+          <div id="abas" role="group" aria-label="O que editar neste cruzamento">
+            <button type="button" data-aba="rotas">Rotas</button>
+            <button type="button" data-aba="regras">Preferência</button>
+            <button type="button" data-aba="sinal">Semáforo</button>
+          </div>
+          <button type="button" id="fechar" aria-label="Fechar"></button>
         </div>
         <div id="ajuste"></div>
       </div>
+      <div id="ferramentas" role="group" aria-label="Ferramentas"></div>
+      <div id="opcoes" role="group" aria-label="Opções da ferramenta"></div>
       <p id="ajuda"></p>
-      <div id="rodape">
-        <div id="dias" class="grupo" role="group" aria-label="Dia do teste"></div>
-        <div id="velocidade" class="grupo" role="group" aria-label="Velocidade">
-          <button type="button" data-vel="1">1×</button>
-          <button type="button" data-vel="2">2×</button>
-          <button type="button" data-vel="4">4×</button>
-        </div>
-        <div id="acoes" class="grupo">
-          <button id="parar" type="button">Voltar à obra</button>
-          <button id="soltar" type="button">Soltar trânsito</button>
-        </div>
+      <div id="velocidade" class="grupo" role="group" aria-label="Velocidade">
+        <button type="button" data-vel="1">1×</button>
+        <button type="button" data-vel="2">2×</button>
+        <button type="button" data-vel="4">4×</button>
+      </div>
+      <div id="acoes" class="grupo">
+        <button id="parar" type="button">Voltar à obra</button>
+        <button id="soltar" type="button">Soltar trânsito</button>
       </div>
     </section>
     <div id="fim" hidden>

@@ -385,7 +385,7 @@ export class View {
       const n = this.net.nodes.get(id)!;
       const target = new Vector3(n.x, 0, n.z);
       const tall = this.canvas.clientWidth < this.canvas.clientHeight;
-      this.fly = { target, at: target.clone().add(new Vector3(-12, 92, 62).multiplyScalar(tall ? 1.65 : 1.15)) };
+      this.fly = { target, at: target.clone().add(new Vector3(-12, 92, 62).multiplyScalar(tall ? 2 : 1.15)) };
     }
     this.signal();
   }
@@ -474,6 +474,12 @@ export class View {
   /** Lugar da placa clicável: atrás dos botões das faixas que chegam. */
   signPoint(n: Node, arm: Arm) {
     const lanes = lanesIn(arm);
+    if (this.canvas.clientWidth < 720) {
+      // Na tela estreita ela fica ao lado da via, para não sair da tela.
+      const s = arm.setback + 6;
+      const [c, u] = [arm.out.at(s), arm.out.dir(s)];
+      return this.project(c.x - u.z * (arm.half + 5), 0.4, c.z + u.x * (arm.half + 5));
+    }
     const d = Math.min(arm.out.length, arm.setback + STOP_GAP + this.net.stopOf(n.id, arm).back + 7 + lanes * 3.4);
     const p = arm.out.at(d);
     const t = arm.out.dir(d);
