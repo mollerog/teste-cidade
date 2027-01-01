@@ -1,12 +1,13 @@
 import "./style.css";
 import { Path } from "./geo";
-import { ICON, heightIcon, roadIcon } from "./icons";
+import { ICON, heightIcon, roadIcon, SIGNS } from "./icons";
 import { LEVELS, type Cls, type Height } from "./levels";
 import { buildInterchange } from "./interchange";
 import { atGrade, laneNames, shapeOf } from "./junction";
-import { lanesIn, lanesOut, laneKey, TIMES, MAX_PHASES, Net, oneWay, SPEC, type Arm, type Mode, type Rule, type State } from "./net";
+import { lanesIn, lanesOut, laneKey, TIMES, MAX_PHASES, Net, oneWay, SPEC, type Arm, type Mode, type Node, type Rule, type State } from "./net";
 import { ARM_TINT, View, type Draw, type Tab } from "./scene";
-import { StretchHand } from "./tools/hands";
+import { CopyHand, StretchHand } from "./tools/hands";
+import { allowReturns, canReturn, cutRoutes, keepLanes, NEXT, resetRoutes, returns, signOf, turnSign } from "./tools/links";
 import { SIGN, Traffic } from "./traffic";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -20,6 +21,7 @@ const money = (k: number) => (k >= 1000 ? `R$ ${(k / 1000).toFixed(2).replace(".
 const MODE: Record<Mode, string> = { livre: "Sem placa", preferencia: "Preferência", pare: "Pare", semaforo: "Semáforo" };
 const TOUCH = matchMedia("(pointer: coarse)").matches;
 const HOW = TOUCH ? "" : "WASD move a câmera, a roda aproxima e o botão direito volta.";
+const SIGN_NAME = { livre: "sem placa", segue: "preferencial", cede: "dê a preferência", para: "pare", misto: "regra por faixa" };
 const RULE: Record<Rule, string> = { segue: "passa direto", cede: "cede a vez", para: "para sempre" };
 
 // ---- Obra salva no navegador ----
@@ -57,8 +59,14 @@ const note = (text: string, seconds = 5) => {
   noteUntil = performance.now() + seconds * 1000;
 };
 
+/** Emenda em que as faixas mudam: também dá para escolher quem vai para onde. */
+function isSeam(n: Node) {
+  const arms = net.armsOf(n.id);
+  return arms.length === 2 && !n.deco && !n.place && !arms.some((a) => a.edge.ring) && (!!n.custom || arms[0].edge.cls !== arms[1].edge.cls);
+}
+
 function changed() {
-  if (view.selected !== null && !(net.nodes.has(view.selected) && net.isJunction(net.nodes.get(view.selected)!))) view.open(null);
+  if (view.selected !== null && !(net.nodes.has(view.selected) && (net.isJunction(net.nodes.get(view.selected)!) || isSeam(net.nodes.get(view.selected)!)))) view.open(null);
   view.refresh();
   chips();
   routes();
@@ -119,10 +127,14 @@ function chips() {
     const { pairs, soft } = shapeOf(net, n);
     kinds.set(n.id, atGrade(net, n, soft) ? CROSSED : !pairs.length ? "Via livre" : soft ? "Só entrada" : "");
   }
-  nodes = [...net.nodes.values()].filter((n) => net.isJunction(n)).map((n) => {
+  nodes = [...net.nodes.values()].filter((n) => net.isJunction(n) || isSeam(n)).map((n) => {
     const el = document.createElement("button");
     el.type = "button";
-    el.className = "no";
+    el.className = net.isJunction(n) ? "no" : "no emenda";
+    // Onde as faixas não mudam, a bolinha fica discreta.
+    const [a, b] = net.armsOf(n.id);
+    el.dataset.igual = String(!n.custom && lanesIn(a) === lanesOut(b) && lanesOut(a) === lanesIn(b));
+    if (!net.isJunction(n)) el.setAttribute("aria-label", "Escolher as faixas desta emenda");
     el.onclick = () => {
       pick(view.selected === n.id ? null : n.id);
     };
@@ -180,7 +192,7 @@ function routeStats() {
   for (const t of trips) {
     const { all, still } = game.onRoute(t.from, t.to);
     const live = game.phase !== "obra";
-    const text = !live ? `${(t.rate * game.day.load).toFixed(0)}/min` : still ? `${still} de ${all} parados` : `${all} andando`;
+    const text = !live ? `${(t.rate * game.day.load).toFixed(0)}/min` : still ? `${still}/${all} parados` : `${all} andando`;
     if (t.stat.textContent !== text) t.stat.textContent = text;
     t.row.dataset.trava = String(live && still >= 4 && still > all * 0.4);
   }
@@ -198,6 +210,7 @@ function pick(id: number | null) {
   view.cancel();
   if (id !== null) trace((pinned = null));
   view.open(id);
+  if (id !== null && !net.isJunction(net.nodes.get(id)!)) view.sheet.tab = "rotas";
   draw();
   sheet();
 }
@@ -215,6 +228,13 @@ function reshape(ground = true) {
   draw();
   sheet();
 }
+
+/** Mudança do painel que o Desfazer sabe voltar. */
+const edit = (change: () => void) => () => {
+  undo.push(net.save());
+  change();
+  reshape();
+};
 
 function button(text: string, run: () => void, on?: boolean) {
   const b = document.createElement("button");
@@ -271,7 +291,8 @@ function laneTokens() {
 
       if (tab !== "rotas" || !lane || !building) continue;
       const source = arms.find((a) => Array.from({ length: lanesIn(a) }, (_, k) => laneKey(a, k)).includes(lane));
-      if (source === arm || l >= lanesOut(arm)) continue;
+      // No próprio braço, só o retorno da faixa de dentro.
+      if (l >= lanesOut(arm) || (source === arm && (l > 0 || lane !== key))) continue;
       const linked = net.routesAt(n).some((r) => r.key === lane && r.outKey === key);
       const exit = button(name, () => {
         net.toggleRoute(n, lane, key);
@@ -279,12 +300,22 @@ function laneTokens() {
       });
       exit.className = "saida";
       exit.style.setProperty("--cor", ARM_TINT[i]);
-      exit.setAttribute("aria-label", `${linked ? "Cortar" : "Permitir"} a ida de ${names.get(lane)} para ${name}`);
+      exit.setAttribute("aria-label", source === arm ? `${linked ? "Cortar" : "Permitir"} o retorno de ${name}` : `${linked ? "Cortar" : "Permitir"} a ida de ${names.get(lane)} para ${name}`);
+      if (source === arm) exit.innerHTML = ICON.retorno;
       press(exit, linked);
       exit.onpointerenter = () => aimExit(key);
       exit.onpointerleave = () => aimExit(null);
       exit.dataset.ligada = String(linked);
       put(exit, () => view.lanePoint(n, arm, l, true));
+    }
+    if (building && lanesIn(arm) && tab === "regras" && n.mode !== "semaforo") {
+      const now = signOf(net, n, arm) as keyof typeof NEXT;
+      const sign = button("", edit(() => turnSign(net, n, arm)));
+      sign.className = "placa";
+      sign.innerHTML = SIGNS[now];
+      sign.dataset.vira = NEXT[now];
+      sign.setAttribute("aria-label", `Via ${names.get(laneKey(arm, 0))![0]}: ${SIGN_NAME[now]}. Clique para: ${SIGN_NAME[NEXT[now]]}`);
+      put(sign, () => view.signPoint(n, arm));
     }
     if (building && lanesIn(arm) && (signal || (tab === "regras" && n.mode !== "livre"))) poleHandle(n, arm, put);
   });
@@ -327,6 +358,9 @@ function sheet() {
     d.append(...parts);
     return d;
   };
+  const cross = net.isJunction(n);
+  $("ponto-nome").textContent = !cross ? "Emenda" : net.armsOf(n.id).some((a) => a.edge.ring) ? "Rotatória" : "Cruzamento";
+  $("abas").hidden = !cross;
   for (const b of all("[data-aba]")) press(b, b.dataset.aba === tab);
   const rows: HTMLElement[] = [];
   let help = "";
@@ -339,22 +373,27 @@ function sheet() {
     else if (lane) {
       help = outs.length ? `${names.get(lane)} pode ir para ${outs.join(", ")}. Toque nos círculos para ligar ou cortar.` : `${names.get(lane)} está fechada: nenhum carro entra por ela.`;
       rows.push(row(
-        button("Cortar todas", () => { net.setRoutes(n, lane, []); reshape(); }),
-        button("Voltar ao padrão", () => { net.setRoutes(n, lane, null); reshape(); }),
+        tool("Voltar ao padrão", ICON.padrao, edit(() => net.setRoutes(n, lane, null))),
+        tool("Cortar saídas", ICON.cortar, edit(() => net.setRoutes(n, lane, []))),
       ));
     } else {
-      help = shape.pairs.length
+      help = !cross
+        ? "Toque numa faixa que chega para escolher em quais ela pode seguir."
+        : shape.pairs.length
         ? "Toque numa faixa que chega para escolher para onde ela pode ir."
         : "Nenhuma rota se cruza aqui: o cruzamento deixou de existir e ninguém para.";
-      if (shape.pairs.length && shape.soft) help = `Aqui ninguém atravessa: a via principal passa direto e quem entra espera a vez. ${help}`;
-      if (Object.keys(n.custom?.routes ?? {}).length) rows.push(row(button("Todas no padrão", () => {
-        for (const k of Object.keys(n.custom?.routes ?? {})) net.setRoutes(n, k, null);
-        reshape();
-      })));
+      if (cross && shape.pairs.length && shape.soft) help = `Aqui ninguém atravessa: a via principal passa direto e quem entra espera a vez. ${help}`;
+      const back = returns(net, n);
+      const turn = tool("Permitir retorno", ICON.retorno, edit(() => allowReturns(net, n, !back)));
+      press(turn, back);
+      turn.hidden = !canReturn(net, n);
+      const reset = tool("Voltar ao padrão", ICON.padrao, edit(() => resetRoutes(net, n)));
+      reset.disabled = !Object.keys(n.custom?.routes ?? {}).length;
+      rows.push(row(tool("Manter na faixa", ICON.manter, edit(() => keepLanes(net, n))), turn, reset, tool("Remover conexões", ICON.cortar, edit(() => cutRoutes(net, n)))));
     }
     if (building && !lane && atGrade(net, n, shape.soft)) {
       help = "Alguém cruza a rodovia no chão: todos freiam e a vantagem dela some. No trevo, a outra via passa por cima e as alças ligam as duas.";
-      rows.unshift(row(button("Montar trevo", () => {
+      rows.unshift(row(tool("Montar trevo", ICON.trevo, () => {
         const before = net.save();
         const spent = net.spent;
         const why = buildInterchange(net, n);
@@ -370,7 +409,7 @@ function sheet() {
 
   if (tab === "regras") {
     rows.push(row(...(["livre", "preferencia", "pare"] as Mode[]).map((m) => button(MODE[m], () => { net.preset(n, m); reshape(false); }, n.mode === m)),
-      button("Trocar a principal", () => { n.flip = !n.flip; net.preset(n, n.mode === "pare" ? "pare" : "preferencia"); reshape(false); })));
+      tool("Trocar a principal", ICON.principal, () => { n.flip = !n.flip; net.preset(n, n.mode === "pare" ? "pare" : "preferencia"); reshape(false); })));
     const at = net.lanesIn(n).find((l) => l.key === lane);
     if (at && n.mode !== "semaforo") {
       const now = net.ruleOf(n, at.arm, at.lane);
@@ -379,8 +418,8 @@ function sheet() {
     help = n.mode === "semaforo"
       ? "Com o semáforo ligado, quem manda é a luz. Escolha um modelo acima para desligar."
       : n.mode === "livre"
-        ? "Sem placa, passa primeiro quem vem da direita. Toque numa faixa para dar uma regra só para ela."
-        : "Verde passa direto, amarelo cede a vez, vermelho para sempre. Toque numa faixa para mudar só a dela.";
+        ? "Sem placa, passa primeiro quem vem da direita. Toque no círculo de uma via para pôr uma placa nela."
+        : "Toque na placa de uma via para trocar a regra dela, ou numa faixa para mudar só a faixa.";
   }
 
   if (tab === "sinal") {
@@ -506,20 +545,59 @@ const shapes: Record<Draw, HTMLButtonElement> = {
   arco: tool("Arco", ICON.arco, () => pickTool({ draw: "arco" })),
   rotatoria: tool("Rotatória", ICON.rotatoria, () => pickTool({ draw: "rotatoria" })),
 };
-const swap = tool("Trocar", ICON.trocar, () => {
+/** Troca de ferramenta; tocar de novo na que está ligada volta a construir. */
+function choose(next: View["tool"]) {
+  const again = view.tool.kind === next.kind && next.kind !== "via";
   view.cancel();
-  view.tool = view.tool.kind === "trocar" ? last : { kind: "trocar", cls: last.cls };
+  view.tool = again ? last : next;
   draw();
-});
-const wreck = tool("Demolir", ICON.demolir, () => {
-  view.cancel();
-  view.tool = view.tool.kind === "demolir" ? last : { kind: "demolir", whole: false };
-  draw();
-});
+}
+const TOOLS = {
+  via: tool("Construir", ICON.construir, () => choose(last)),
+  trocar: tool("Trocar", ICON.trocar, () => choose({ kind: "trocar", cls: last.cls })),
+  faixa: tool("Faixas", ICON.faixas, () => choose({ kind: "faixa", by: 1 })),
+  copiar: tool("Copiar", ICON.copiar, () => choose({ kind: "copiar" })),
+  demolir: tool("Demolir", ICON.demolir, () => choose({ kind: "demolir", whole: false })),
+};
 const undoer = tool("Desfazer", ICON.desfazer, () => {});
 undoer.id = "desfazer";
-$("tracos").append(...Object.values(shapes), swap, wreck, undoer);
-const AIDS = { ligar: "Ligar", angulo: "Ângulo", grade: "Grade", emendar: "Emendar" } as const;
+$("tracos").append(...Object.values(shapes));
+$("ferramentas").append(...Object.values(TOOLS), undoer);
+for (const [id, icon] of [["rotas", ICON.rotas], ["regras", ICON.regras], ["sinal", ICON.sinal]]) document.querySelector(`[data-aba="${id}"]`)!.insertAdjacentHTML("afterbegin", icon);
+$("fechar").innerHTML = ICON.fechar;
+
+/** Botões da ferramenta ligada, ao lado da barra. */
+const setTool = (t: View["tool"]) => () => { view.tool = t; draw(); };
+const copier = () => view.hand as CopyHand;
+const spin = (b: HTMLButtonElement, key: string) => Object.assign(b, { title: `Tecla ${key}` });
+const OPTIONS = {
+  faixa: [tool("Pôr faixa", ICON.faixas, setTool({ kind: "faixa", by: 1 })), tool("Tirar faixa", ICON.menosFaixa, setTool({ kind: "faixa", by: -1 }))],
+  demolir: [tool("Por trecho", ICON.trecho, setTool({ kind: "demolir", whole: false })), tool("Via inteira", ICON.inteira, setTool({ kind: "demolir", whole: true }))],
+  copiar: [
+    spin(tool("Girar", ICON.girarE, () => copier().turn(-1)), "["), spin(tool("Girar", ICON.girarD, () => copier().turn(1)), "]"),
+    spin(tool("Espelhar", ICON.espelharX, () => copier().flip("x")), "F"), spin(tool("Espelhar", ICON.espelharZ, () => copier().flip("z")), "G"),
+  ],
+};
+OPTIONS.copiar.forEach((b, i) => b.setAttribute("aria-label", ["Girar à esquerda", "Girar à direita", "Espelhar os lados", "Espelhar em cima e embaixo"][i]));
+$("opcoes").append(...Object.values(OPTIONS).flat());
+function options() {
+  const t = view.tool;
+  for (const [kind, list] of Object.entries(OPTIONS)) for (const b of list) b.hidden = kind !== t.kind;
+  press(OPTIONS.faixa[0], t.kind === "faixa" && t.by === 1);
+  press(OPTIONS.faixa[1], t.kind === "faixa" && t.by === -1);
+  press(OPTIONS.demolir[0], t.kind === "demolir" && !t.whole);
+  press(OPTIONS.demolir[1], t.kind === "demolir" && t.whole);
+  for (const b of OPTIONS.copiar) b.disabled = !(t.kind === "copiar" && copier()?.clip);
+}
+const AIDS = { ligar: "Ligar", guias: "Guias", angulo: "Ângulo", grade: "Grade", emendar: "Emendar" } as const;
+const AID_USE: Record<keyof typeof AIDS, string> = {
+  ligar: "Ligar: o ponto gruda nas pontas e nas vias próximas, e as vias se conectam.",
+  guias: "Guias: uma linha laranja mostra quando o ponto está alinhado com outra via.",
+  angulo: "Ângulo: a reta gira de 15 em 15 graus e chega às vias em ângulo reto; a curva vira de 15 em 15 graus.",
+  grade: "Grade: longe das vias, o ponto cai de 10 em 10 metros.",
+  emendar: "Emendar: depois de construir, a próxima via já sai da ponta.",
+};
+let hint = "";
 const aids = (Object.keys(AIDS) as (keyof typeof AIDS)[]).map((k) => {
   const b = tool(AIDS[k], ICON[k], () => {
     view.aids[k] = !view.aids[k];
@@ -528,6 +606,8 @@ const aids = (Object.keys(AIDS) as (keyof typeof AIDS)[]).map((k) => {
     if (k === "angulo" && view.aids.angulo) view.aids.grade = false;
     draw();
   });
+  b.onpointerenter = (e) => { if (e.pointerType === "mouse") { hint = AID_USE[k]; draw(); } };
+  b.onpointerleave = () => { if (hint) { hint = ""; draw(); } };
   return { k, b };
 });
 $("encaixes").append(...aids.map((a) => a.b));
@@ -584,20 +664,17 @@ $("desfazer").onclick = () => {
   else if (undo.length) {
     net.load(undo.pop()!);
     changed();
+    sheet();
   }
   draw();
 };
 const chosen = () => (view.selected === null ? undefined : net.nodes.get(view.selected));
-for (const d of level.days) {
-  const b = document.createElement("button");
-  b.type = "button";
-  b.dataset.dia = d.id;
-  b.onclick = () => {
-    game.day = d;
-    draw();
-  };
-  $("dias").append(b);
-}
+const day = $<HTMLSelectElement>("dia");
+for (const d of level.days) day.append(new Option(d.name, d.id));
+day.onchange = () => {
+  game.day = level.days.find((d) => d.id === day.value)!;
+  draw();
+};
 for (const b of all("[data-vel]")) b.onclick = () => {
   speed = Number(b.dataset.vel);
   draw();
@@ -637,6 +714,7 @@ function goBack(dry = false): boolean {
     [!!chosen(), () => pick(null)],
     [building && !!view.bend, () => view.unbend()],
     [building && !!view.from, () => view.cancel()],
+    [building && !!view.hand?.busy, () => view.hand!.cancel()],
     [building && view.tool.kind !== "nada", () => { view.tool = { kind: "nada" }; view.cancel(); draw(); }],
   ];
   const step = steps.find(([on]) => on);
@@ -650,7 +728,11 @@ addEventListener("pointerup", (e) => {
   if (e.button !== 2 || !rightAt) return;
   const still = Math.hypot(e.clientX - rightAt.x, e.clientY - rightAt.y) < 6;
   rightAt = null;
-  if (still) goBack();
+  if (!still) return;
+  // Em cima de uma placa, o botão direito limpa as placas em vez de voltar.
+  const n = chosen();
+  if (n && n.mode !== "livre" && (e.target as Element).closest?.(".placa")) edit(() => net.preset(n, "livre"))();
+  else goBack();
 }, true);
 addEventListener("contextmenu", (e) => e.preventDefault());
 
@@ -672,7 +754,8 @@ function leftAction(): string {
   const n = chosen();
   const building = game.phase === "obra";
   if (!el) return "";
-  if (el.classList.contains("no")) return "Editar cruzamento";
+  if (el.classList.contains("no")) return el.classList.contains("emenda") ? "Escolher as faixas" : "Editar cruzamento";
+  if (el.classList.contains("placa")) return `Trocar para ${SIGN_NAME[el.dataset.vira as Rule]}`;
   if (el.classList.contains("poste")) return "Arrastar o poste";
   if (n && el.classList.contains("saida")) return el.dataset.ligada === "true" ? "Desconectar" : "Conectar";
   if (n && el.classList.contains("faixa")) {
@@ -684,25 +767,30 @@ function leftAction(): string {
   if (n) return view.sheet.tab === "rotas" && view.sheet.lane && building ? "Escolha uma saída" : "";
   if (!building) return "";
   const { tool } = view;
-  if (tool.kind === "trocar" || tool.kind === "demolir") return view.over === "via" ? (tool.kind === "demolir" ? (view.hand?.tip ?? "") : swapText()) : "";
+  if (view.hand) return view.over === "via" ? view.hand.tip : "";
+  if (tool.kind === "trocar") return view.over === "via" ? swapText() : "";
   if (tool.kind !== "via") return "";
   if (tool.draw === "rotatoria" && !view.from) return "Marcar o centro";
-  if (!view.from) return view.over === "ponto" ? "Começar aqui" : "";
+  if (!view.from) return view.snapped ? `Começar ${view.snapped}` : "";
   if (tool.draw === "arco" && !view.bend) return "Marcar o canto";
   const p = view.planned;
-  return p ? (p.ok ? `${p.ring ? `Raio ${p.ring.r} m. ` : ""}Construir por ${money(p.cost)}` : p.why) : "";
+  return p ? (p.ok ? `${p.ring ? `Raio ${p.ring.r} m. ` : ""}Construir por ${money(p.cost)}${view.snapped ? `, ${view.snapped}` : ""}` : p.why) : "";
 }
 
 function pointerAids() {
   const tip = $("dica");
+  const n0 = chosen();
   const inMap = mouse.on && !!mouse.el?.closest("#mapa, #faixas, #nos") && $("fim").hidden;
   const left = inMap ? leftAction() : "";
-  const right = inMap && goBack(true);
+  const unsign = !!n0 && n0.mode !== "livre" && !!mouse.el?.closest(".placa");
+  const right = inMap && (unsign || goBack(true));
   tip.hidden = !inMap || (!left && !(right && (chosen() || view.from)));
   if (!tip.hidden) {
     const [l, r] = [$("dica-clique"), $("dica-voltar")];
     l.hidden = !left;
     r.hidden = !right;
+    const undoes = unsign ? "Tirar as placas" : "Voltar";
+    if (r.lastElementChild!.textContent !== undoes) r.lastElementChild!.textContent = undoes;
     if (l.lastElementChild!.textContent !== left) l.lastElementChild!.textContent = left;
     const x = Math.min(innerWidth - tip.offsetWidth - 8, mouse.x + 18);
     const y = mouse.y + 60 > innerHeight - $("mesa").offsetHeight ? mouse.y - 50 : mouse.y + 22;
@@ -729,6 +817,12 @@ addEventListener("keydown", (e) => {
     pickTool({ level: Math.max(-3, Math.min(3, last.level + (e.code === "PageUp" ? 1 : -1))) as Height });
   }
   if (e.key === "Escape") goBack();
+  if (view.tool.kind === "copiar" && copier()?.clip && !e.ctrlKey && !e.metaKey) {
+    if (e.key === "[") copier().turn(-1);
+    if (e.key === "]") copier().turn(1);
+    if (e.code === "KeyF") copier().flip("x");
+    if (e.code === "KeyG") copier().flip("z");
+  }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") $("desfazer").click();
 });
 
@@ -741,7 +835,9 @@ function grip() {
   if (key === held) return;
   held = key;
   const was = view.hand;
-  view.hand = tool.kind === "demolir" ? new StretchHand(view, net, hooks, "demolir", tool.whole) : null;
+  view.hand = tool.kind === "demolir" ? new StretchHand(view, net, hooks, "demolir", tool.whole)
+    : tool.kind === "faixa" ? new StretchHand(view, net, hooks, tool.by)
+    : tool.kind === "copiar" ? new CopyHand(view, net, hooks) : null;
   was?.cancel();
 }
 const press = (b: HTMLElement, on: boolean) => b.setAttribute("aria-pressed", String(on));
@@ -759,26 +855,37 @@ function draw() {
   $("painel").classList.toggle("estourou", net.spent > level.budget);
   $("painel").classList.toggle("emobra", building);
 
-  $("obra").hidden = !building || !!n;
+  const editing = building && !!n;
+  $("mesa").classList.toggle("ponto", !!n);
+  $("obra").hidden = !building || !!n || (view.tool.kind !== "via" && view.tool.kind !== "trocar");
+  $("obra").dataset.so = view.tool.kind;
+  $("ferramentas").hidden = !building || !!n;
+  $("opcoes").hidden = !building || !!n || !(view.tool.kind in OPTIONS);
+  $("acoes").hidden = editing;
+  options();
   $("sinal").hidden = !n;
-  $("rodape").hidden = building && !!n;
   const tool = view.tool;
   for (const { cls, b } of roadsUi) press(b, (tool.kind === "via" || tool.kind === "trocar") && cls === last.cls);
   for (const { h, b } of heightsUi) press(b, tool.kind === "via" && h === last.level);
   for (const k of Object.keys(shapes) as Draw[]) press(shapes[k], tool.kind === "via" && k === last.draw);
-  press(swap, tool.kind === "trocar");
-  press(wreck, tool.kind === "demolir");
+  for (const [kind, b] of Object.entries(TOOLS)) press(b, tool.kind === kind);
   for (const { k, b } of aids) press(b, view.aids[k]);
   for (const b of all("[data-carta-de]")) press(b, b.dataset.cartaDe === $("obra").dataset.carta);
   $<HTMLButtonElement>("desfazer").disabled = !undo.length && !view.from;
-  if (!n) $("ajuda").textContent = building && peek
+  if (!n) $("ajuda").textContent = building && hint
+    ? hint
+    : building && peek
     ? purpose(peek)
     : !building
     ? "Clique num cruzamento para mexer na preferência e no semáforo sem parar o trânsito."
     : tool.kind === "nada"
       ? "Nada na mão. Escolha uma via para construir ou clique num cruzamento para editar."
     : tool.kind === "demolir"
-      ? "Clique num pedaço da via para demolir só ele, ou arraste para pegar mais. Com Shift, vai a via inteira."
+      ? tool.whole ? "Clique numa via sua para demolir ela inteira, de cruzamento a cruzamento." : "Clique num pedaço da via para demolir só ele, ou arraste para pegar mais."
+    : tool.kind === "faixa"
+      ? `${TOUCH ? "Toque no lado" : "Passe o mouse do lado"} da via em que a faixa ${tool.by > 0 ? "entra" : "sai"}${TOUCH ? "" : " e clique"}, ou arraste para pegar mais. Até 3 por sentido.`
+    : tool.kind === "copiar"
+      ? copier()?.clip ? (TOUCH ? "Toque onde colar. Para soltar a cópia, toque em Copiar." : "Clique onde colar. Girar e espelhar também funcionam nas teclas [ ] F G.") : "Arraste por cima das vias para copiar, ou clique em uma só."
       : tool.kind === "trocar"
         ? `Escolha o novo tipo aqui em cima e clique na via. Agora ela vira ${SPEC[tool.cls].group.toLowerCase()} (${SPEC[tool.cls].name.toLowerCase()}). Repetir na mão única inverte o sentido.`
       : last.draw === "rotatoria"
@@ -793,13 +900,13 @@ function draw() {
   $("rotas").hidden = !!n;
   // Sem isto, a etiqueta taparia o centro do cruzamento que vira rotatória.
   $("nos").hidden = building && tool.kind === "via" && tool.draw === "rotatoria";
-  $("dias").hidden = !building;
-  for (const b of all("[data-dia]")) {
-    const d = level.days.find((x) => x.id === b.dataset.dia)!;
-    const s = saved.stars[d.id] ?? 0;
-    b.textContent = s ? `${d.name} ${"★".repeat(s)}` : d.name;
-    press(b, d === game.day);
-  }
+  day.disabled = !building;
+  day.value = game.day.id;
+  level.days.forEach((d, i) => {
+    const won = saved.stars[d.id] ?? 0;
+    const text = won ? `${d.name} ${"★".repeat(won)}` : d.name;
+    if (day.options[i].text !== text) day.options[i].text = text;
+  });
   $("parar").hidden = building;
   $("velocidade").hidden = building;
   for (const b of all("[data-vel]")) press(b, Number(b.dataset.vel) === speed);
@@ -808,6 +915,7 @@ function draw() {
 
 /** Etiqueta do cruzamento: o modo na obra; no pico, quantos esperam e quanto falta para a luz mudar. */
 function label(n: NonNullable<ReturnType<typeof chosen>>) {
+  if (!net.isJunction(n)) return "";
   if (game.phase === "obra") {
     const soft = kinds.get(n.id) ?? "";
     if (soft !== CROSSED && net.armsOf(n.id).some((a) => a.edge.ring)) return "Rotatória";

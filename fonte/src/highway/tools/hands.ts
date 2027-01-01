@@ -99,6 +99,8 @@ export class StretchHand implements Hand {
       else {
         const lats = this.job > 0 ? [half - 0.3, half + LANE - 0.3] : [half - LANE, half];
         const [l, r] = lats.map((x) => x * k).sort((x, y) => x - y);
+        // O trecho inteiro aparece de leve, porque de longe uma faixa só é fina demais.
+        paint(m, this.net, e, path, s0, s1, -half, half, PICK);
         paint(m, this.net, e, path, s0, s1, l, r, why ? STOP : this.job > 0 ? GO : STOP);
       }
     }
@@ -265,7 +267,7 @@ export class CopyHand implements Hand {
     const { why, cost } = attempt(this.net, () => paste(this.net, clip, spot));
     if (why) return this.hooks.note(why);
     this.version++;
-    this.hooks.done(before, `Cópia construída por ${this.hooks.money(Math.round(cost))}. Clique de novo para repetir ou volte com o botão direito.`);
+    this.hooks.done(before, `Cópia construída por ${this.hooks.money(Math.round(cost))}. ${matchMedia("(pointer: coarse)").matches ? "Toque de novo para repetir, ou em Copiar para soltar." : "Clique de novo para repetir ou volte com o botão direito."}`);
   }
 
   private follow(p: V) {

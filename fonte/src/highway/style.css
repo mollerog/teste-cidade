@@ -47,24 +47,57 @@ button[aria-pressed="true"] { border-color: var(--tinta); background: var(--tint
 #rotas-lista button[data-trava="true"] small { color: #b3261e; font-weight: 700; }
 #nota { position: fixed; top: 74px; left: 50%; width: max-content; max-width: calc(100vw - 24px); margin: 0; padding: 9px 15px; border-radius: 9px; background: #23302fed; color: #fff; text-align: center; transform: translateX(-50%); opacity: 0; transition: opacity 0.2s; pointer-events: none; }
 #nota.visivel { opacity: 1; }
-#mesa { max-height: 52vh; overflow-y: auto; position: fixed; left: 50%; bottom: 8px; width: min(1100px, calc(100vw - 16px)); padding: 7px 10px; border-radius: 12px; background: var(--papel); transform: translateX(-50%); display: grid; gap: 5px; }
+#mesa { max-height: 52vh; overflow-y: auto; position: fixed; left: 50%; bottom: 8px; width: min(1100px, calc(100vw - 16px)); padding: 7px 10px; border-radius: 12px; background: var(--papel); transform: translateX(-50%); display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
+#mesa.ponto { width: min(700px, calc(100vw - 16px)); }
 #mesa button { min-height: 34px; padding: 0 11px; font-size: 13px; }
 .grupo { display: flex; gap: 6px; }
 #ajuste { display: flex; flex-wrap: wrap; gap: 6px 18px; flex: 1 1 100%; }
-#sinal { display: flex; flex-wrap: wrap; gap: 6px 22px; }
+#obra, #sinal { flex: 1 1 100%; }
+#sinal { display: grid; gap: 7px; }
+#ponto { display: flex; gap: 12px; align-items: center; }
+#ponto-nome { font-size: 15px; font-weight: 700; }
+#abas { display: flex; flex: 1; max-width: 420px; gap: 2px; padding: 3px; border-radius: 10px; background: #efe4cd; }
+#mesa #abas button { display: flex; flex: 1; gap: 6px; align-items: center; justify-content: center; min-height: 30px; padding: 0 8px; border: 0; border-radius: 8px; background: none; color: #55605b; }
+#mesa #abas button:hover { color: var(--tinta); }
+#mesa #abas button[aria-pressed="true"] { background: #fff; color: var(--tinta); box-shadow: 0 1px 3px #23302f38; }
+#abas svg { width: 18px; height: 18px; }
+#abas button[aria-pressed="true"] svg { color: #c94a0e; }
+#mesa #fechar { margin-left: auto; display: grid; place-items: center; width: 34px; padding: 0; border: 0; background: none; }
+#mesa #fechar:hover { background: #efe4cd; }
+#fechar svg { width: 20px; height: 20px; }
+#ajuste .grupo { flex-wrap: wrap; }
+#ajuste button { display: flex; gap: 6px; align-items: center; justify-content: center; }
+#ajuste svg { width: 18px; height: 18px; color: #c94a0e; }
+#ajuste button[aria-pressed="true"] svg { color: inherit; }
+#ferramentas, #opcoes { display: flex; gap: 4px; }
+#opcoes { padding-left: 12px; border-left: 1px solid var(--linha); }
+#mesa #ferramentas button, #mesa #opcoes button { display: grid; justify-items: center; align-content: center; gap: 1px; min-width: 56px; min-height: 42px; padding: 2px 5px; border-radius: 8px; font-size: 11.5px; line-height: 1.15; white-space: nowrap; }
+#mesa #ferramentas button:not([aria-pressed="true"]) { border-color: transparent; }
+#ferramentas svg, #opcoes svg { width: 20px; height: 20px; }
+#mesa #opcoes button[aria-pressed="true"] { border-color: var(--obra); background: #fff; color: inherit; box-shadow: inset 0 0 0 2px var(--obra); }
+#obra[data-so="trocar"] .carta:not([data-nome="via"]), #obra[data-so="trocar"] #cartas { display: none; }
+#obra[data-so="trocar"] .carta[data-nome="via"] { display: block; padding: 0; border: 0; }
+#dia { height: 30px; padding: 0 6px; border: 1px solid var(--linha); border-radius: 7px; background: #fff; color: inherit; font: inherit; font-size: 13.5px; font-weight: 600; }
+#laco { position: fixed; z-index: 1; border: 2px solid #2f7fe0; border-radius: 3px; background: #2f7fe022; pointer-events: none; }
+.placa { position: absolute; top: 0; left: 0; width: 44px; min-height: 44px; padding: 0; border: 0; background: none; pointer-events: auto; filter: drop-shadow(0 2px 3px #0006); }
+.placa:hover { background: none; }
+.placa svg { display: block; width: 44px; height: 44px; transition: transform 0.12s; }
+.placa:hover svg { transform: scale(1.12); }
+.saida svg { width: 20px; height: 20px; vertical-align: middle; }
 #obra { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 10px; justify-content: space-between; }
 #cartas { display: none; }
 .carta + .carta { padding-left: 10px; border-left: 1px solid var(--linha); }
-#mesa .carta button { display: grid; justify-items: center; align-content: center; gap: 1px; min-height: 42px; padding: 2px; border-radius: 7px; font-size: 11.5px; line-height: 1.15; white-space: nowrap; }
+#mesa .carta button { display: grid; justify-items: center; align-content: center; gap: 0; min-height: 38px; padding: 1px 2px; border-radius: 7px; font-size: 11.5px; line-height: 1.15; white-space: nowrap; }
 .carta svg { display: block; }
-#tracos { display: grid; grid-template-columns: repeat(7, auto); gap: 4px; }
+#tracos { display: grid; grid-template-columns: repeat(4, 62px); gap: 4px; }
 #tracos svg { width: 20px; height: 20px; }
-#encaixes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 4px; }
+#encaixes { display: grid; grid-auto-flow: column; grid-auto-columns: auto; gap: 4px; margin-top: 4px; }
+#mesa #encaixes button { padding: 2px 4px; font-size: 11px; letter-spacing: -0.1px; }
 #mesa #encaixes button { border-style: dashed; border-radius: 20px; }
 #encaixes svg { width: 18px; height: 18px; }
 #mesa #encaixes button[aria-pressed="true"] { border: 1px solid #1c7a52; background: #1c7a52; }
 #vias { display: flex; gap: 10px; }
-#vias svg { width: 42px; height: 26px; }
+#vias svg { width: 38px; height: 23px; }
 .familia { flex: none; }
 .familia b, .carta > b { display: block; margin-bottom: 2px; font-size: 12px; line-height: 1.2; }
 .familia div { display: grid; grid-auto-flow: column; grid-template-rows: auto auto; gap: 4px; }
@@ -73,15 +106,8 @@ button[aria-pressed="true"] { border-color: var(--tinta); background: var(--tint
 #mesa #alturas button { width: 33px; min-height: 64px; }
 #alturas svg { width: 27px; height: 35px; }
 #alturas button[aria-pressed="true"], #vias button[aria-pressed="true"] { border-color: var(--obra); background: #fff; color: inherit; box-shadow: inset 0 0 0 2px var(--obra); }
-@media (min-width: 1000px) {
-  #mesa { grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 20px; }
-  #obra, #sinal { grid-column: 1 / -1; }
-}
-#ajuda { margin: 0; height: 33px; overflow: hidden; color: var(--suave); font-size: 13px; line-height: 1.25; }
-#sinal:not([hidden]) ~ #ajuda { height: auto; white-space: normal; }
-#fechar { margin-left: auto; }
-#sinal > .grupo { flex: 1 1 100%; }
-#rodape { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; justify-content: space-between; }
+#ajuda { flex: 1 1 200px; margin: 0; max-height: 33px; overflow: hidden; color: var(--suave); font-size: 13px; line-height: 1.25; }
+.ponto #ajuda { flex: 1 1 100%; max-height: none; }
 #acoes { margin-left: auto; }
 #soltar, #seguinte { border-color: var(--obra); background: #c94a0e; color: #fff; }
 #soltar:hover, #seguinte:hover { background: #b13f0a; }
@@ -91,13 +117,15 @@ button[aria-pressed="true"] { border-color: var(--tinta); background: var(--tint
 #tempos input { width: 100%; height: 32px; accent-color: #18794f; }
 #tempos output { min-width: 34px; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
 .estourou #gasto { color: #b3261e; }
-.emobra span:nth-of-type(n + 3) { display: none; }
+.emobra span:nth-of-type(n + 2) { display: none; }
 #nos { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
 .no { position: absolute; top: 0; left: 0; min-height: 32px; padding: 3px 10px; border: 2px solid #fff; border-radius: 16px; background: #1a5fae; color: #fff; font-size: 13px; white-space: nowrap; pointer-events: auto; }
 .no:hover { background: #164f92; }
 .no::after { content: ""; position: absolute; inset: -8px; }
 #nos .no[data-alerta="true"] { background: #b3261e; }
 .no[data-modo="livre"] { background: #5d665f; }
+.no.emenda { width: 20px; min-height: 20px; padding: 0; border-width: 3px; border-radius: 50%; background: #c94a0e; }
+.no.emenda[data-igual="true"] { width: 14px; min-height: 14px; border-width: 2px; background: #5d665f; }
 #faixas { position: fixed; inset: 0; z-index: 1; pointer-events: none; overflow: hidden; }
 .faixa, .saida, .poste { position: absolute; top: 0; left: 0; padding: 0 6px; pointer-events: auto; color: #14201f; font-size: 13px; line-height: 1; }
 .faixa { min-width: 32px; min-height: 32px; border: 2px solid #14201f; border-radius: 7px; background: var(--cor); white-space: nowrap; }
@@ -135,7 +163,7 @@ button[aria-pressed="true"] { border-color: var(--tinta); background: var(--tint
 #fim-metas li.feita::before { content: "★"; color: #b06c00; }
 #fim .grupo { padding: 0; justify-content: center; }
 @media (min-width: 1116px) { #nota { max-width: calc(100vw - 590px); } }
-@media (pointer: coarse) { #rotas button { min-height: 38px; } #mesa button, #mesa .carta button { min-height: 42px; } }
+@media (pointer: coarse) { #rotas button { min-height: 38px; } #mesa button, #mesa .carta button { min-height: 40px; } }
 @media (max-width: 1115px) {
   #obra { grid-template-columns: minmax(0, 1fr); gap: 5px; }
   #cartas { display: flex; }
@@ -146,32 +174,41 @@ button[aria-pressed="true"] { border-color: var(--tinta); background: var(--tint
   #vias { overflow-x: auto; }
   .familia div { grid-template-rows: auto; }
   #mesa #alturas button { flex: 1; }
-  #tracos { grid-template-columns: repeat(7, auto); }
+  #tracos { grid-template-columns: repeat(4, 1fr); }
 }
-/* Celular deitado: as abas e os comandos dividem a mesma linha. */
+/* Celular deitado: abas e opções dividem a mesma linha. */
 @media (max-width: 1115px) and (max-height: 480px) {
-  #mesa { grid-template-columns: minmax(0, 1fr) auto; }
-  #obra { display: contents; }
-  .carta, #ajuda, #sinal { grid-column: 1 / -1; }
-  #cartas { grid-row: 1; }
-  #ajuda { height: 16px; white-space: nowrap; text-overflow: ellipsis; }
-  #mesa #rodape { grid-row: 1; flex-wrap: nowrap; }
+  #obra { grid-template-columns: auto minmax(0, 1fr); align-items: center; }
+  #ajuda { max-height: 17px; }
   .carta > b { display: none; }
 }
 @media (max-width: 720px) {
   #painel { flex-wrap: wrap; gap: 2px 12px; }
-  #painel h1 { width: 100%; }
+  #painel { max-width: 236px; }
+  #dia { flex: 1; max-width: 128px; }
+  #cartas button { padding: 0; }
+  #mesa #cartas button { min-height: 34px; }
+  #ajuste svg { display: none; }
   #fps { position: absolute; top: 50px; right: 0; }
   #rotas { top: 122px; z-index: 3; }
   #nota { top: 166px; }
   #mesa { padding: 7px; }
   .grupo { width: 100%; gap: 5px; }
   #mesa .grupo button { flex: 1; padding: 0 2px; }
-  #rodape > .grupo { width: auto; flex: 1 1 0; }
-  #rodape > #dias { flex-grow: 2.4; }
-  #mesa #rodape button { line-height: 1.15; }
-  #sinal, #rodape { gap: 5px; }
+  #mesa { gap: 5px; }
+  #ponto { flex-wrap: wrap; gap: 4px 8px; }
+  #abas { order: 3; flex: 1 1 100%; max-width: none; }
+  #fechar { margin-left: auto; }
+  #opcoes { order: -1; flex: 1 1 100%; padding: 0; border: 0; }
+  #mesa #opcoes button { flex: 1; }
+  #ajuda { order: -1; flex: 1 1 100%; }
+  #obra, #sinal { order: -2; }
+  #ferramentas { flex: 1; gap: 1px; }
+  #mesa #ferramentas button { flex: 1; min-width: 0; padding: 2px 0; font-size: 10px; }
+  #mesa #acoes { width: auto; }
+  #mesa #acoes button { max-width: 64px; font-size: 12px; line-height: 1.15; }
+  #mesa #velocidade { width: auto; flex: 1; }
   #tempos { grid-template-columns: 1fr; gap: 2px; }
-  #ajuda { height: auto; min-height: 16px; font-size: 12.5px; }
+  #ajuda { min-height: 16px; font-size: 12.5px; }
 }
 @media (prefers-reduced-motion: reduce) { #nota { transition: none; } }
