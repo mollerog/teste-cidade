@@ -1,4 +1,4 @@
-# Malha
+# Highway
 
 Jogo de navegador: ligue os lugares com ruas e avenidas, atravesse o riacho e segure o horário de pico.
 
