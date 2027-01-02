@@ -108,7 +108,7 @@ export function axisOf(a: Arm, b: Arm) {
 export function laneNames(net: Net, n: Node) {
   const arms = [...net.armsOf(n.id)].sort((a, b) => ((a.angle + Math.PI / 2 + 6.5) % 6.2832) - ((b.angle + Math.PI / 2 + 6.5) % 6.2832));
   const names = new Map<string, string>();
-  arms.forEach((a, i) => [0, 1, 2].forEach((l) => names.set(`${armKey(a)}${l}`, `${"ABCD"[i]}${l + 1}`)));
+  arms.forEach((a, i) => [0, 1, 2, 3].forEach((l) => names.set(`${armKey(a)}${l}`, `${"ABCD"[i]}${l + 1}`)));
   return names;
 }
 

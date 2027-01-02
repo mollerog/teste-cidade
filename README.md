@@ -14,7 +14,7 @@ Abra o `index.html` da raiz com dois cliques. É um arquivo só e não precisa d
 1. Cada cidade chega com uma ponta de via dentro da linha tracejada, que é a área de obra. Toque numa seta laranja e depois onde a via termina.
 2. Escolha no painel:
    - **Traçado**: reta, curva ou arco. Trocar muda o tipo de uma via pronta e inverte a mão única. Encaixes: ligar, ângulo, grade e emendar trechos.
-   - **Via**: rua, avenida e rodovia, de mão dupla ou única, com até três faixas por sentido.
+   - **Via**: rua, avenida e rodovia, de mão dupla ou única, com até três faixas por sentido; a rodovia também tem 3 + 3 e mão única de 4 faixas.
    - **Altura**: chão, três níveis de elevado e três de túnel, com o custo de cada um. PageUp e PageDown mudam o nível.
 
    Cruzar outra via no chão abre um cruzamento sozinho.
@@ -34,6 +34,8 @@ No **Sandbox**, em cima do mapa:
 - **Mapas**: cria, abre, renomeia, duplica e apaga mapas. O mapa aberto se salva sozinho, no próprio navegador.
 
 **Desfazer** e **Refazer** (Ctrl+Z e Ctrl+Shift+Z ou Ctrl+Y) valem para as vias e os cruzamentos, não para o cenário.
+
+Onde o mapa acaba, uma camada de nuvens cobre o terreno.
 
 Câmera: WASD ou setas para andar, Q e E para girar, roda do mouse para aproximar, botão direito arrastando para girar e inclinar. Um clique com o botão direito, ou Esc, volta um passo: solta a faixa, fecha o cruzamento, descarta o traçado e larga a ferramenta. No celular, um dedo move e dois giram e aproximam.
 

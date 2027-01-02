@@ -6,8 +6,9 @@ const svg = (w: number, h: number, body: string) => `<svg viewBox="0 0 ${w} ${h}
 /** A via vista de cima, com as faixas e os sentidos de verdade. */
 export function roadIcon(cls: Cls) {
   const { lanes: [go, back], median } = SPEC[cls];
-  const lane = 8;
   const mid = median ? 5 : 0;
+  // Via larga aperta as faixas para caber no mesmo desenho.
+  const lane = Math.min(8, (34 - mid) / (go + back));
   const h = (go + back) * lane + mid;
   const y0 = (40 - h) / 2;
   const at = (i: number) => y0 + i * lane + (i >= back && back ? mid : 0);

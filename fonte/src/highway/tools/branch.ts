@@ -1,5 +1,5 @@
 import { add, cross, dist, dot, neg, Path, right, unit, type V } from "../geo";
-import { armKey, LANE, laneAt, lanesIn, lanesOut, laneKey, MAX_LANES, oneWay, sidesOf, type Arm, type Net, type Node, type Snap } from "../net";
+import { armKey, LANE, laneAt, lanesIn, lanesOut, laneKey, maxLanes, oneWay, sidesOf, type Arm, type Net, type Node, type Snap } from "../net";
 import { changeLanes, runOf, stretchOf, WIDEN } from "./stretch";
 
 /** Sentido da via (1 é o do desenho) e faixa, contada de dentro, em que a saída começa ou a entrada chega. */
@@ -83,10 +83,11 @@ function join(net: Net, n: Node, side: Side, leaving: boolean, heading: V, strip
   const need = leaving ? lanesOut(at.own) : lanesIn(at.own);
   // A entrada chega pela faixa de fora; mais para dentro ela cruzaria quem já vem.
   // Onde a via passaria do máximo de faixas, a saída ou a entrada divide as que já existem com quem segue.
-  const first = Math.max(0, have - need, Math.min(leaving ? side.lane : have - 1, MAX_LANES - need));
+  const max = maxLanes((leaving ? at.before : at.after).edge.cls);
+  const first = Math.max(0, have - need, Math.min(leaving ? side.lane : have - 1, max - need));
   const extra = need - (have - first);
   const word = leaving ? "sair" : "entrar";
-  if (have + extra > MAX_LANES) return `Para ${word} daqui a via teria ${have + extra} faixas, e o limite é ${MAX_LANES} por sentido. ${leaving ? "Comece por uma faixa mais de dentro" : "Use uma via mais estreita"}.`;
+  if (have + extra > max) return `Para ${word} daqui a via teria ${have + extra} faixas, e o limite é ${max} por sentido. ${leaving ? "Comece por uma faixa mais de dentro" : "Use uma via mais estreita"}.`;
   if (extra) {
     const { edge } = wide(at);
     const run = runOf(net, edge.id);
