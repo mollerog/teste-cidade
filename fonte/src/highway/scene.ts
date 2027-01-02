@@ -1151,7 +1151,7 @@ export class View {
   /** Posição na tela de um ponto do mapa. */
   project(x: number, y: number, z: number) {
     const v = new Vector3(x, y, z).project(this.camera);
-    return { x: ((v.x + 1) / 2) * this.canvas.clientWidth, y: ((1 - v.y) / 2) * this.canvas.clientHeight };
+    return { x: ((v.x + 1) / 2) * this.canvas.clientWidth, y: ((1 - v.y) / 2) * this.canvas.clientHeight, behind: v.z > 1 };
   }
 
   private putCars(cars: (Car & { grow?: number })[]) {
