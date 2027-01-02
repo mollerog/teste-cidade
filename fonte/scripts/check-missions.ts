@@ -68,6 +68,7 @@ for (const [name, { k, steps }] of Object.entries(LAYOUTS)) {
   game.day = level.days[0];
   check(`${id}: todas as viagens têm caminho`, game.start(), game.missing() ?? "");
   while (game.phase === "pico") game.step(1 / 30);
+  if (level.rails) check(`${id}: a cancela segura os carros na passagem do trem`, game.railDelay > 0, `${game.railDelay.toFixed(0)} s de espera somada`);
   check(`${id}: dá para segurar o primeiro dia dentro do orçamento`, game.phase === "venceu" && net.spent <= level.budget, `${game.phase} ${game.lostAt ?? ""} ${game.clock.toFixed(0)} s, espera ${game.meanWait.toFixed(1)} s, obra ${net.spent} de ${level.budget}`);
 }
 
@@ -86,4 +87,11 @@ const through = (height: Height) => pantanal.plan({ kind: "free", p: { x: lake.x
 check("a área alagada recusa rua", through(0).why.includes("alagada"), through(0).why);
 check("e recusa túnel", through(-1).why.includes("alagada"), through(-1).why);
 if (PLAY === "facil") check("mas aceita viaduto", through(1).ok, through(1).why);
+const campinas = new Net(MISSIONS[7].level);
+const across = (x: number, z0: number, z1: number, height: Height) => campinas.plan({ kind: "free", p: { x, z: z0 } }, { kind: "free", p: { x, z: z1 } }, "rua", height, "reta");
+check("o trem aceita passagem de nível", across(20, -60, 60, 0).ok, across(20, -60, 60, 0).why);
+check("aceita viaduto e túnel por baixo", across(20, -80, 80, 1).ok && across(20, -80, 80, -1).ok, `${across(20, -80, 80, 1).why} ${across(20, -80, 80, -1).why}`);
+check("recusa ponta de via junto ao trilho", across(20, -60, 16, 0).why.includes("trilho"), across(20, -60, 16, 0).why);
+const tombada = new Net(MISSIONS[8].level).plan({ kind: "free", p: { x: 90, z: -80 } }, { kind: "free", p: { x: 90, z: 80 } }, "rua", 1, "reta");
+check("cidade tombada recusa viaduto", !tombada.ok && tombada.why.includes("viaduto"), tombada.why);
 if (failed) process.exit(1);
