@@ -1,4 +1,4 @@
-# Highway
+# Highway Labs
 
 Jogo de trânsito em 3D para o navegador: ligue São Paulo, Guarulhos e Osasco, atravesse o Tietê e segure o horário de pico.
 

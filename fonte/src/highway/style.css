@@ -279,7 +279,8 @@ button[aria-pressed="true"] { border-color: var(--tinta); background: var(--escu
   .carta > b, #alturas-legenda { display: none; }
 }
 @media (max-width: 720px) {
-  #painel { flex-wrap: wrap; gap: 2px 12px; }
+  #painel { flex-wrap: wrap; gap: 0 12px; padding-block: 6px; }
+  #painel h1 { flex-basis: 100%; font-size: 15px; }
   #painel { max-width: 236px; }
   #dias { flex: 1; max-width: 138px; }
   #cartas button { padding: 0; }
