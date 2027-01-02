@@ -12,6 +12,15 @@ export type Kind = "carro" | "moto" | "onibus" | "caminhao";
 
 /** Segundos com a fila chegando à placa da cidade até perder. */
 export const SPILL_LIMIT = 8;
+/** Segundos de chuva e, com um carro quebrado, até o guincho levar. */
+export const RAIN_TIME = 60;
+export const TOW_TIME = 30;
+/** Quando a chuva começa e quando o carro quebra, em partes do pico. */
+const RAIN_AT = 0.22;
+const CRASH_AT = 0.5;
+/** Na chuva: quanto a velocidade cai e o espaço entre os carros aumenta. */
+const RAIN_SLOW = 0.25;
+const RAIN_GAP = 0.3;
 /** Da origem dos carros até a placa da cidade, em metros. */
 export const SIGN = 86;
 /** Onde fica a placa; em saída curta ela recua, para não cair no cruzamento. */
@@ -47,6 +56,8 @@ export type Seg = {
   ring: number;
   /** Segundos que cada um deixa até o carro da frente. */
   headway: number;
+  /** Quantos carros já passaram por aqui neste pico. */
+  flow: number;
   node: Node;
   from: string | null;
   to: string | null;
@@ -123,6 +134,13 @@ export class Traffic {
   delay = 0;
   /** Trocas de faixa feitas no meio da via. */
   shifts = 0;
+  /** Carro parado na pista e segundos até o guincho levar. */
+  broken: { car: Car; left: number } | null = null;
+  /** Segundos de chuva que faltam. */
+  rain = 0;
+  onEvent: (what: "chuva" | "sol" | "quebrou" | "guincho") => void = () => {};
+  /** Imprevistos do dia que ainda não aconteceram. */
+  private due = { rain: false, crash: false };
   spill: Record<string, number> = {};
   lostAt: string | null = null;
   private far = new Map<string, Float64Array>();
@@ -149,6 +167,9 @@ export class Traffic {
     this.segs = [];
     this.conns = [];
     this.served = this.entered = this.delay = this.shifts = 0;
+    this.broken = null;
+    this.rain = 0;
+    this.due = { rain: false, crash: false };
     this.spill = Object.fromEntries(this.level.places.map((p) => [p.id, 0]));
     this.lostAt = null;
     this.rnd = rng(this.level.seed);
@@ -207,7 +228,63 @@ export class Traffic {
     this.clear();
     if (this.missing()) return false;
     this.phase = "pico";
+    if (!this.level.free) this.due = { rain: !!this.day.rain, crash: !!this.day.crash };
     return true;
+  }
+
+  /** Quanto está molhado, de 0 a 1: a chuva chega e passa aos poucos. */
+  get wet() {
+    return this.rain > 0 ? Math.min(1, (RAIN_TIME - this.rain) / 4, this.rain / 4) : 0;
+  }
+
+  shower() {
+    if (this.rain > 0) return false;
+    this.rain = RAIN_TIME;
+    this.onEvent("chuva");
+    return true;
+  }
+
+  /** Quebra um carro na via mais movimentada em que dá para parar; falso se não há nenhum agora. */
+  breakdown() {
+    if (this.broken) return false;
+    let best: Car | null = null;
+    for (const c of this.cars) {
+      const { seg } = c;
+      // Fora de cruzamento e rotatória, com espaço para frear e para quem vem atrás desviar.
+      if (c.conn || c.go || c.prev || c.shift || seg.ring || c.s < c.len + 8) continue;
+      if (seg.path.length - c.s < c.v ** 2 / 12 + 25) continue;
+      // Perto da placa da cidade seria derrota na certa.
+      if (seg.from && c.s < SIGN + 20) continue;
+      if (!best || seg.flow > best.seg.flow) best = c;
+    }
+    if (!best) return false;
+    this.broken = { car: best, left: TOW_TIME };
+    this.reconsider();
+    this.onEvent("quebrou");
+    return true;
+  }
+
+  /** Quem ainda pode escolher a saída escolhe de novo, com a via como está agora. */
+  private reconsider() {
+    this.measure();
+    for (const c of this.cars) if (!c.conn && !c.go && c.next) c.next = this.pick(c.seg, c.dest);
+  }
+
+  private surprises(dt: number) {
+    if (this.due.rain && this.clock >= this.level.peak * RAIN_AT) this.due.rain = !this.shower();
+    if (this.due.crash && this.clock >= this.level.peak * CRASH_AT) this.due.crash = !this.breakdown();
+    if (this.rain > 0) {
+      this.rain = Math.max(0, this.rain - dt);
+      if (!this.rain) this.onEvent("sol");
+    }
+    const b = this.broken;
+    if (!b || (b.left -= dt) > 0) return;
+    drop(b.car.seg.cars, b.car);
+    drop(this.cars, b.car);
+    this.entered--;
+    this.broken = null;
+    this.reconsider();
+    this.onEvent("guincho");
   }
 
   togglePause() {
@@ -240,7 +317,7 @@ export class Traffic {
             id: this.segs.length, edge: e.id, lane, path,
             rise: (s) => net.heightAt(full, e.level, cut0 + s * k),
             hidden: (s) => net.hidden(full, e.level, cut0 + s * k),
-            vmax: Math.min(SPEC[e.cls].speed, curve), ring: e.ring ?? 0, headway: isFast(e.cls) ? 0.8 : 1.15, node: to, from: from.place ?? null, to: to.place ?? null, outs: [], cars: [], row: [], ghosts: [],
+            vmax: Math.min(SPEC[e.cls].speed, curve), ring: e.ring ?? 0, headway: isFast(e.cls) ? 0.8 : 1.15, node: to, from: from.place ?? null, to: to.place ?? null, outs: [], cars: [], row: [], ghosts: [], flow: 0,
           };
           this.segs.push(seg);
           bySeat.set(seat(e.id, leavesA, lane), seg);
@@ -304,7 +381,9 @@ export class Traffic {
     for (const p of this.level.places) {
       const far = new Float64Array(this.segs.length).fill(Infinity);
       const open: Seg[] = [];
-      const cost = (s: Seg) => s.path.length / s.vmax + s.cars.length * 1.5;
+      // A faixa com o carro quebrado custa caro: muito, se não há outra ao lado.
+      const stalled = (s: Seg) => (this.broken?.car.seg !== s ? 0 : s.row.length < 2 ? 60 : 6);
+      const cost = (s: Seg) => s.path.length / s.vmax + s.cars.length * 1.5 + stalled(s);
       for (const s of this.segs) if (s.to === p.id) { far[s.id] = cost(s); open.push(s); }
       const back = new Map<Seg, Seg[]>();
       for (const c of this.conns) back.set(c.to, [...(back.get(c.to) ?? []), c.from]);
@@ -372,7 +451,7 @@ export class Traffic {
   /** Decide se o carro troca de faixa: antes da saída dele, para fugir da fila ou para ultrapassar. */
   private swerve(c: Car, dt: number) {
     const { seg } = c;
-    if (c.conn || c.go || c.prev || seg.row.length < 2 || c.s < c.len + 1) return;
+    if (c.conn || c.go || c.prev || seg.row.length < 2 || c.s < c.len + 1 || c === this.broken?.car) return;
     c.think -= dt;
     if (c.think > 0 || c.shift) return;
     c.think = 0.4;
@@ -468,11 +547,13 @@ export class Traffic {
     const rule = lit ? "segue" : own;
     if (rule === "para" && car.atLine < 0.7) return false;
     // Quem parou enxerga melhor e aceita uma brecha menor.
-    const margin = (rule === "para" ? 0.2 : rule === "cede" ? (c.to.ring ? 0.4 : 1.7) : this.soft.has(c.node) ? 0.3 : 0.8) + (this.harsh.has(c.node) ? 1.2 : 0);
+    const slick = 1 - RAIN_SLOW * this.wet;
+    const vmax = c.vmax * slick;
+    const margin = ((rule === "para" ? 0.2 : rule === "cede" ? (c.to.ring ? 0.4 : 1.7) : this.soft.has(c.node) ? 0.3 : 0.8) + (this.harsh.has(c.node) ? 1.2 : 0)) / slick;
     const reach = (d: number) => {
-      const t = Math.max(0, (c.vmax - car.v) / 2.2);
+      const t = Math.max(0, (vmax - car.v) / 2.2);
       const run = car.v * t + 1.1 * t * t;
-      return d <= run ? (-car.v + Math.sqrt(car.v * car.v + 4.4 * d)) / 2.2 : t + (d - run) / c.vmax;
+      return d <= run ? (-car.v + Math.sqrt(car.v * car.v + 4.4 * d)) / 2.2 : t + (d - run) / vmax;
     };
     for (const { conn: o, mine, theirs } of c.rivals) {
       for (const u of o.users) {
@@ -542,6 +623,7 @@ export class Traffic {
         prev: null, prevSeg: null, s: 0, v: Math.min(seg.vmax * 0.8, Math.max(0, ahead - 4)), go: false, atLine: 0, travel: 0, shift: null, want: null, think: 0, still: 0,
       };
       seg.cars.push(car);
+      seg.flow++;
       this.cars.push(car);
       this.wait[i] -= 1;
       this.entered++;
@@ -557,13 +639,14 @@ export class Traffic {
       this.measure();
     }
     this.spawn(dt);
+    this.surprises(dt);
 
     for (const [n, segs] of this.busy) {
       const heads: Car[] = [];
       for (const s of segs) {
         // Quem já foi liberado não trava o próximo da fila.
         const h = s.cars.find((c) => !c.go);
-        if (h?.next) heads.push(h);
+        if (h?.next && h !== this.broken?.car) heads.push(h);
       }
       let freed = false;
       heads.sort((a, b) => b.atLine - a.atLine || a.id - b.id);
@@ -612,6 +695,12 @@ export class Traffic {
   }
 
   private drive(c: Car, dt: number) {
+    if (c === this.broken?.car) {
+      c.v = Math.max(0, c.v - 6 * dt);
+      c.s = Math.min(c.s + c.v * dt, c.seg.path.length - 12);
+      c.still = c.v < 0.3 ? c.still + dt : 0;
+      return;
+    }
     let gap = Infinity;
     let lead = 0;
     const see = (g: number, v: number) => {
@@ -670,8 +759,11 @@ export class Traffic {
       }
     }
     if (c.kind === "caminhao" || c.kind === "onibus") want = Math.min(want, HEAVY_SPEED);
+    want *= 1 - RAIN_SLOW * this.wet;
     const pull = c.kind === "caminhao" || c.kind === "onibus" ? 1.5 : 2.2;
-    const star = (c.go || c.conn || gap > 3 ? 2 : 0.5) + Math.max(0, c.v * (c.conn ? Math.min(c.conn.from.headway, c.conn.to.headway) : c.seg.headway) + (c.v * (c.v - lead)) / 5.1);
+    // No molhado, todo mundo deixa mais espaço até o da frente.
+    const headway = (c.conn ? Math.min(c.conn.from.headway, c.conn.to.headway) : c.seg.headway) * (1 + RAIN_GAP * this.wet);
+    const star = (c.go || c.conn || gap > 3 ? 2 : 0.5) + Math.max(0, c.v * headway + (c.v * (c.v - lead)) / 5.1);
     const brake = gap === Infinity ? 0 : (star / Math.max(0.3, gap)) ** 2;
     c.v = Math.max(0, c.v + Math.max(-8, pull * (1 - (c.v / want) ** 4 - brake)) * dt);
     if (gap < 0.5) c.v = Math.min(c.v, Math.max(0, lead * 0.8));
@@ -718,6 +810,7 @@ export class Traffic {
       c.shift = null;
       c.think = 0.5;
       c.seg.cars.push(c);
+      c.seg.flow++;
       c.next = c.seg.to ? null : this.pick(c.seg, c.dest);
     } else if (c.prev && c.s - c.len > 1) {
       drop(c.prev.users, c);

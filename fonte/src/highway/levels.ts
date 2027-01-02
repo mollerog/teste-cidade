@@ -22,7 +22,8 @@ export type Place = {
   line: V[];
 };
 
-export type Day = { id: string; name: string; load: number; wait: number };
+/** `crash`: um carro quebra no meio do pico; `rain`: chove por um minuto. */
+export type Day = { id: string; name: string; load: number; wait: number; crash?: boolean; rain?: boolean };
 /** Rua de bairro do cenário: só desenho, sem trânsito. */
 export type Street = { from: V; to: V; cls?: Cls };
 export type Level = {
@@ -100,8 +101,19 @@ const grid = (xs: number[], z0: number, z1: number, zs: number[], x0: number, x1
   ...zs.map((z) => ({ from: { x: x0, z }, to: { x: x1, z } })),
 ];
 
+/**
+ * Os imprevistos do segundo e do terceiro dia de qualquer missão. Entram carros a menos no lugar deles,
+ * para o dia mudar de desafio sem ficar bem mais difícil. No Sandbox, quem chama é o jogador.
+ */
+const surprising = (days: Day[]): Day[] => days.map((d, i) => {
+  if (i === 0) return d;
+  const load = Math.round(d.load * (i === 1 ? 0.95 : 0.86) * 100) / 100;
+  return { ...d, load, crash: true, rain: i > 1 };
+});
+
 /** Passa uma missão, escrita no tamanho fácil, para o tamanho da dificuldade escolhida. */
-export function sized(l: Level): Level {
+export function sized(level: Level): Level {
+  const l = FREE ? level : { ...level, days: surprising(level.days) };
   if (HARDNESS === "facil") return l;
   const more = l.more?.[HARDNESS];
   return {

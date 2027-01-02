@@ -75,6 +75,7 @@ button[aria-pressed="true"] { border-color: var(--tinta); background: var(--tint
 .mapa .perigo { border-color: #a82418; background: #a82418; color: #fff; }
 #nota { position: fixed; top: 74px; left: 50%; width: max-content; max-width: calc(100vw - 24px); margin: 0; padding: 9px 15px; border-radius: 9px; background: #23302fed; color: #fff; text-align: center; transform: translateX(-50%); opacity: 0; transition: opacity 0.2s; pointer-events: none; }
 #nota.visivel { opacity: 1; }
+#quebrado { position: fixed; z-index: 1; top: 0; left: 0; margin: 0; padding: 5px 9px; border-radius: 7px; background: #c94a0e; color: #fff; font-size: 13px; white-space: nowrap; pointer-events: none; }
 #mesa { max-height: 52vh; overflow-y: auto; position: fixed; left: 50%; bottom: 8px; width: min(1100px, calc(100vw - 16px)); padding: 7px 10px; border-radius: 12px; background: var(--papel); transform: translateX(-50%); display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
 #mesa.ponto { width: min(700px, calc(100vw - 16px)); }
 #mesa button { min-height: 34px; padding: 0 11px; font-size: 13px; }
@@ -119,6 +120,8 @@ button[aria-pressed="true"] { border-color: var(--tinta); background: var(--tint
 #dias-lista button[aria-selected="true"] { background: #efe4cd; }
 #dias-lista button:focus-visible { outline-offset: -3px; }
 #painel #dias-lista span { color: inherit; }
+#dias-lista button > span { text-align: left; }
+#dias-lista em { display: block; text-align: left; color: #5d6a6b; font-size: 12px; font-style: normal; }
 #dias-lista small { color: #a06200; font-size: 13px; letter-spacing: 1px; }
 #laco { position: fixed; z-index: 1; border: 2px solid #2f7fe0; border-radius: 3px; background: #2f7fe022; pointer-events: none; }
 .placa { position: absolute; top: 0; left: 0; width: 44px; min-height: 44px; padding: 0; border: 0; background: none; pointer-events: auto; filter: drop-shadow(0 2px 3px #0006); }

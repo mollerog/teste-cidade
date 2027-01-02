@@ -15,6 +15,7 @@ import { routePath, shapeOf } from "./junction";
 import { finalGeometry, ghostGeometry, poleSpot, roadGeometry, routeGeometry, tripGeometry, Y } from "./roads";
 import type { Brush } from "./sandbox";
 import { signAt, type Car, type Traffic } from "./traffic";
+import { Weather } from "./weather";
 import { plantTrees, townGeometry, treeGeometry, vehicleGeometry, type BodyKind, type Tree, type TreeKind } from "./town";
 
 const PAINTS = ["#f4f1ea", "#d8dadb", "#3b4046", "#b83227", "#2e5f94", "#e3b23a", "#5f7f5a", "#8a8f94"];
@@ -237,6 +238,7 @@ export class View {
   private trees: Tree[];
   private treeMesh = new Map<TreeKind, InstancedMesh>();
   private bodies = new Map<BodyKind, InstancedMesh>();
+  private weather: Weather;
   private handles: { node: number; g: Group }[] = [];
   private control = new Group();
   private lamps: { node: Node; key: string; mats: Record<"verde" | "amarelo" | "vermelho", MeshBasicMaterial>; bar: MeshBasicMaterial }[] = [];
@@ -284,6 +286,7 @@ export class View {
     this.sun.shadow.normalBias = 0.5;
     this.sun.shadow.bias = -0.0004;
     this.scene.add(this.sun);
+    this.weather = new Weather(this.scene, this.sun);
 
     const lawn = new Mesh(
       new PlaneGeometry(WORLD.x * 2, WORLD.z * 2).rotateX(-Math.PI / 2),
@@ -1197,6 +1200,7 @@ export class View {
     const t = this.controls.target;
     t.x = Math.max(-REACH.x, Math.min(REACH.x, t.x));
     t.z = Math.max(-REACH.z, Math.min(REACH.z, t.z));
+    this.weather.update(now, g, t);
     this.renderer.render(this.scene, this.camera);
   }
 }
