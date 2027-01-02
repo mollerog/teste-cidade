@@ -431,6 +431,7 @@ export class Traffic {
       this.cars = this.cars.filter((c) => c.s >= 0);
     }
 
+    if (this.level.free) return;
     for (const p of this.level.places) {
       const full = this.segs.some((s) => s.from === p.id && s.cars.some((c) => c.s < SIGN && c.v < 0.8));
       this.spill[p.id] = Math.max(0, this.spill[p.id] + (full ? dt : -dt * 0.5));

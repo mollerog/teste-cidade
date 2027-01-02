@@ -25,6 +25,13 @@
       <span id="dica-clique"><svg viewBox="0 0 16 20" width="14" height="18" aria-hidden="true"><path d="M8 1a7 7 0 0 0-7 7v1h7z" fill="currentColor"/><rect x="1" y="1" width="14" height="18" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/></svg><b></b></span>
       <span id="dica-voltar"><svg viewBox="0 0 16 20" width="14" height="18" aria-hidden="true"><path d="M8 1a7 7 0 0 1 7 7v1H8z" fill="currentColor"/><rect x="1" y="1" width="14" height="18" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/></svg><b>Voltar</b></span>
     </div>
+    <section id="inicio" aria-label="Menu inicial" hidden>
+      <div>
+        <h2>Highway</h2>
+        <button id="carreira" type="button"><b>Carreira</b><small>Missão 1: Grande São Paulo</small></button>
+        <button id="livre" type="button"><b>Sandbox</b><small>Mapa 4 vezes maior, com cidades, rio e árvores onde você quiser</small></button>
+      </div>
+    </section>
     <div id="topo">
       <div id="painel">
         <h1>Highway</h1>
@@ -32,12 +39,12 @@
           <button id="dia" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="dias-lista"><span></span><svg viewBox="0 0 12 8" width="12" height="8" aria-hidden="true"><path d="M1 1.5l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
           <div id="dias-lista" role="listbox" aria-label="Dia do teste" hidden></div>
         </div>
-        <span>Obra <strong id="gasto"></strong> de <strong id="teto"></strong></span>
+        <span>Obra <strong id="gasto"></strong><span id="de"> de <strong id="teto"></strong></span></span>
         <span>Pico <strong id="relogio"></strong></span>
         <span>Passaram <strong id="passaram">0</strong></span>
         <span>Espera média <strong id="espera">0 s</strong></span>
       </div>
-      <div id="direita"><span id="fps">…</span><button id="camera" type="button">Centralizar</button></div>
+      <div id="direita"><span id="fps">…</span><button id="menu" type="button">Menu</button><button id="camera" type="button">Centralizar</button></div>
     </div>
     <section id="rotas" aria-label="Rotas entre as cidades">
       <button id="rotas-titulo" type="button" aria-expanded="true" aria-controls="rotas-lista"><span></span><svg viewBox="0 0 12 8" width="12" height="8" aria-hidden="true"><path d="M1 1.5l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>

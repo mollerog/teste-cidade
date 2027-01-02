@@ -244,3 +244,10 @@ button[aria-pressed="true"] { border-color: var(--tinta); background: var(--tint
 }
 @media (prefers-reduced-motion: reduce) { #nota { transition: none; } }
 #mesa .mov ~ button { min-width: 130px; }
+#inicio { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; padding: 16px; background: #23302f8c; }
+#inicio > div { display: grid; gap: 12px; width: min(380px, 100%); padding: 24px; border-radius: 14px; background: var(--papel); }
+#inicio h2 { margin: 0 0 4px; font-size: 32px; line-height: 1.1; }
+#inicio button { display: grid; gap: 2px; padding: 12px 16px; text-align: left; }
+#inicio button b { font-size: 18px; }
+#inicio button small { color: var(--suave); font-size: 13.5px; font-weight: 500; }
+.sandbox #de, .sandbox #dias-lista small, .sandbox #painel span:has(#relogio) { display: none; }

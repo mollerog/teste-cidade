@@ -21,6 +21,9 @@ export type Day = { id: string; name: string; load: number; wait: number };
 /** Rua de bairro do cenário: só desenho, sem trânsito. */
 export type Street = { from: V; to: V; cls?: Cls };
 export type Level = {
+  /** Mapa livre: sem orçamento, sem derrota e sem hora para acabar. */
+  free?: boolean;
+  trees?: import("./town").Tree[];
   id: string;
   title: string;
   brief: string;
@@ -39,9 +42,23 @@ export type Level = {
   seed: number;
 };
 
+/** Modo escolhido no menu inicial; o endereço (#carreira, #sandbox) vale mais. */
+export const MODE_KEY = "highway:modo";
+const chosenMode = () => {
+  if (typeof location === "undefined") return "";
+  if (/^#(carreira|sandbox)$/.test(location.hash)) return location.hash.slice(1);
+  try {
+    return sessionStorage.getItem(MODE_KEY) ?? "";
+  } catch {
+    return "";
+  }
+};
+export const PLAY = chosenMode();
+const FREE = PLAY === "sandbox";
+
 /** Metade da área onde se pode construir e metade do cenário, em metros. */
-export const BUILD = { x: 160, z: 115 };
-export const WORLD = { x: 340, z: 260 };
+export const BUILD = FREE ? { x: 320, z: 230 } : { x: 160, z: 115 };
+export const WORLD = FREE ? { x: 360, z: 270 } : { x: 340, z: 260 };
 
 const grid = (xs: number[], z0: number, z1: number, zs: number[], x0: number, x1: number): Street[] => [
   ...xs.map((x) => ({ from: { x, z: z0 }, to: { x, z: z1 } })),
