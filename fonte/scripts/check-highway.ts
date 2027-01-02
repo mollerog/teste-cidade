@@ -41,6 +41,24 @@ function run(net: Net, day: number) {
 const T = (cls: Cls): Step[] => [[-136, -50, 0, -34, cls], [0, -34, 136, -62, cls], [-30, 92, -30, -38, cls]];
 const triangle: Step[] = [[-136, -50, 0, -34, "avenida"], [0, -34, 136, -62, "avenida"], [-30, 92, -84, -44, "avenida"], [-30, 92, 55, -46, "rua"]];
 
+// Quem não cruza nem se junta com ninguém passa direto, mesmo no semáforo.
+const lights = build(T("avenida"));
+set(lights, "semaforo");
+const [tee] = junctions(lights);
+// Uma saída por faixa: a da esquerda vira à esquerda ou segue, a da direita segue ou vira à direita.
+const every = lights.routesAt(tee);
+for (const key of new Set(every.map((r) => r.key))) {
+  const arm = every.find((r) => r.key === key)!.from;
+  const inner = key.endsWith("0");
+  const has = (turn: string) => every.some((r) => r.from === arm && r.turn === turn);
+  const turn = inner ? (has("esquerda") ? "esquerda" : "reto") : has("direita") ? "direita" : "reto";
+  const options = every.filter((r) => r.key === key && r.turn === turn);
+  lights.setRoutes(tee, key, [(options.find((r) => r.outLane === (inner ? 0 : 1)) ?? options[0]).outKey]);
+}
+const met = new Set(shapeOf(lights, tee).pairs.flat().map((r) => `${r.key}>${r.turn}`));
+const loose = lights.routesAt(tee).filter((r) => lights.ruleFor(tee, r.from, r.lane, r.turn) !== "luz");
+check("no semáforo fica livre quem não encontra ninguém", loose.length > 0 && loose.every((r) => !met.has(`${r.key}>${r.turn}`)) && lights.routesAt(tee).length - loose.length === met.size, loose.map((r) => r.turn));
+
 // ---- Dificuldade ----
 const lazy = build(T("rua"));
 check("T de rua sem placa perde no dia útil", run(lazy, 1).t.phase === "perdeu");

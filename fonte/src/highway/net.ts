@@ -1,5 +1,5 @@
 import { add, bezier, cross, crossings, dist, dot, lerp, minRadius, neg, Path, right, unit, type V } from "./geo";
-import { routePath } from "./junction";
+import { clash, routePath } from "./junction";
 import { branchOff, OPEN, type Side, type Strip } from "./tools/branch";
 import { Relief } from "./relief";
 import { BUILD, WORLD, type Base, type Cls, type Height, type Level } from "./levels";
@@ -1692,8 +1692,28 @@ export class Net {
     return main ? "segue" : n.mode === "pare" ? "para" : "cede";
   }
 
+  private clear = new WeakMap<Node, { arms: Arm[]; routes: string; moves: Set<string> }>();
+
+  /** Movimento que não cruza nem se junta com ninguém: passa direto, sem luz e sem placa. */
+  isClear(n: Node, arm: Arm, turn: Turn) {
+    if (!this.isJunction(n)) return false;
+    const arms = this.armsOf(n.id);
+    const routes = JSON.stringify(n.custom?.routes ?? null);
+    let was = this.clear.get(n);
+    if (was?.arms !== arms || was.routes !== routes) {
+      const all = this.routesAt(n).map((r) => ({ from: r.key, path: routePath(this, n, r), head: neg(r.from.dir), move: moveKey(r.from, r.turn) }));
+      const moves = new Set(all.map((r) => r.move));
+      all.forEach((a, i) => all.slice(i + 1).forEach((b) => {
+        if (clash(a, b)) { moves.delete(a.move); moves.delete(b.move); }
+      }));
+      this.clear.set(n, (was = { arms, routes, moves }));
+    }
+    return was.moves.has(moveKey(arm, turn));
+  }
+
   /** O que este movimento obedece: a luz ou uma placa. */
   ruleFor(n: Node, arm: Arm, lane: number, turn: Turn): Rule | "luz" {
+    if (this.isClear(n, arm, turn)) return "segue";
     const own = n.custom?.moves?.[moveKey(arm, turn)];
     return own ?? (n.mode === "semaforo" ? "luz" : this.ruleOf(n, arm, lane));
   }
