@@ -396,7 +396,7 @@ export class Net {
   /** O caminho do braço, seguindo pela mesma via quando ela foi só dividida logo adiante. */
   reach(arm: Arm): Path {
     let path = arm.out;
-    for (let i = 0; i < 4 && path.length < 45; i++) {
+    for (let i = 0; i < 6 && path.length < 75; i++) {
       const id = arm.atA ? arm.edge.b : arm.edge.a;
       const end = path.at(path.length);
       const ahead = path.dir(path.length);
@@ -530,14 +530,14 @@ export class Net {
     const own = dist(kid.out.at(0), n) > 0.5;
     const lane = own ? lat(0) : edge(along) - kid.half;
     const end = Math.min(32, kid.out.length);
-    const first = (ok: (s: number) => boolean) => { let s = 0; while (s < end && !ok(s)) s += 0.25; return s; };
+    const first = (ok: (s: number) => boolean, to = end) => { let s = 0; while (s < to && !ok(s)) s += 0.25; return s; };
     const away = first((s) => lat(s) >= lane + 2.7);
     // No desenho de quem sai do nó, o lado de fora é o direito na saída e o esquerdo na entrada.
     const k = leaving ? 1 : -1;
     kid.spur = {
       apart: away < end - 0.5,
       outer: first((s) => lat(s, k * (k > 0 ? kid.right : kid.left)) >= edge(other)),
-      inner: first((s) => lat(s, -k * (k > 0 ? kid.left : kid.right)) >= edge(along) + 2),
+      inner: first((s) => lat(s, -k * (k > 0 ? kid.left : kid.right)) >= edge(along) + 2, Math.min(70, kid.out.length)),
     };
     const q = kid.out.at(away);
     kid.setback = Math.max(2.5, away);
