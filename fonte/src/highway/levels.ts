@@ -1,6 +1,6 @@
 import type { V } from "./geo";
 
-export type Base = "rua" | "rua-unica" | "avenida" | "avenida-canteiro" | "avenida-unica" | "avenida-tripla" | "rodovia" | "alca" | "rodovia-unica" | "rodovia-tripla";
+export type Base = "rua" | "rua-unica" | "avenida" | "avenida-canteiro" | "avenida-unica" | "avenida-tripla" | "rodovia" | "alca" | "rodovia-unica" | "rodovia-tripla" | "rodovia-larga" | "rodovia-quadrupla";
 /**
  * O tipo da via ou uma variação dele com outras faixas: "avenida~3-2" tem 3 num sentido e 2 no outro.
  * O terceiro número, só na mão única, diz quantas faixas saíram pela esquerda: as que ficaram não mudam de lugar.

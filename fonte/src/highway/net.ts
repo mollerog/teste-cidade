@@ -26,9 +26,11 @@ const BASE: Record<Base, Spec> = {
   "avenida-unica": { name: "Única, 2 faixas", group: "Avenida", lanes: [2, 0], median: 0, speed: 14, rate: 4.5, tight: 13 },
   "avenida-tripla": { name: "Única, 3 faixas", group: "Avenida", lanes: [3, 0], median: 0, speed: 14, rate: 6.5, tight: 15 },
   rodovia: { name: "2 + 2", group: "Rodovia", lanes: [2, 2], median: 1, speed: 22, rate: 10, tight: 26 },
+  "rodovia-larga": { name: "3 + 3", group: "Rodovia", lanes: [3, 3], median: 1, speed: 22, rate: 14.5, tight: 28 },
   alca: { name: "Alça", group: "Rodovia", lanes: [1, 0], median: 0, speed: 14, rate: 2.5, tight: 12 },
   "rodovia-unica": { name: "Única, 2 faixas", group: "Rodovia", lanes: [2, 0], median: 0, speed: 22, rate: 6, tight: 24 },
   "rodovia-tripla": { name: "Única, 3 faixas", group: "Rodovia", lanes: [3, 0], median: 0, speed: 22, rate: 8.5, tight: 26 },
+  "rodovia-quadrupla": { name: "Única, 4 faixas", group: "Rodovia", lanes: [4, 0], median: 0, speed: 22, rate: 11, tight: 28 },
 };
 export const baseOf = (c: Cls) => c.split("~")[0] as Base;
 /** Números depois do til: faixas de ida, de volta e as que saíram pela esquerda. */
@@ -50,7 +52,8 @@ export const SPEC = new Proxy(BASE, {
     return made.get(c);
   },
 }) as Record<Cls, Spec>;
-export const MAX_LANES = 3;
+/** Quantas faixas cabem em cada sentido: a rodovia de mão única vai até quatro, o resto até três. */
+export const maxLanes = (c: Cls) => (SPEC[c].group === "Rodovia" && !BASE[baseOf(c)].lanes[1] && baseOf(c) !== "alca" ? 4 : 3);
 /** O mesmo tipo de via com outras faixas. O eixo não sai do lugar: a faixa a mais cresce só para fora, e `lost` conta as que saíram pela esquerda. */
 export function withLanes(c: Cls, lanes: [number, number], lost = lostLeft(c)): Cls {
   if (lost) return `${baseOf(c)}~${lanes[0]}-${lanes[1]}-${lost}`;
@@ -60,6 +63,8 @@ export function withLanes(c: Cls, lanes: [number, number], lost = lostLeft(c)): 
 export const isHighway = (c: Cls) => SPEC[c].group === "Rodovia" && baseOf(c) !== "alca";
 export const isFast = (c: Cls) => SPEC[c].group === "Rodovia";
 export const oneWay = (c: Cls) => SPEC[c].lanes[1] === 0;
+/** Pista principal de rodovia de mão dupla: a alça não a cruza pela esquerda. */
+const mainRoad = (c: Cls) => baseOf(c) === "rodovia" || baseOf(c) === "rodovia-larga";
 /** Do eixo até as bordas, à esquerda e à direita do desenho. Na mão dupla o eixo é a divisa; na única, o meio da via original, e a borda esquerda pode até passar dele. */
 export function sidesOf(c: Cls): [number, number] {
   const { lanes: [go, back], median } = SPEC[c];
@@ -81,9 +86,9 @@ export const minCurve = (p: Path) => minRadius(p.pts);
 /** Ângulo com que a alça encosta na via. */
 const RAMP_ANGLE = 0.92;
 /** A rotatória é sempre de mão única, com as faixas de um sentido da via escolhida. */
-export const ringOf = (c: Cls): Cls => (["rua-unica", "avenida-unica", "avenida-tripla"] as const)[SPEC[c].lanes[0] - 1];
+export const ringOf = (c: Cls): Cls => (["rua-unica", "avenida-unica", "avenida-tripla"] as const)[Math.min(3, SPEC[c].lanes[0]) - 1];
 /** Raio com que a rotatória começa; ela abre sozinha quando as entradas pedem mais. */
-export const ringMin = (c: Cls) => 4 + 2 * SPEC[c].lanes[0];
+export const ringMin = (c: Cls) => 4 + 2 * Math.min(3, SPEC[c].lanes[0]);
 /** Quantos metros de raio ela pode ganhar para receber uma via. */
 const RING_GROW = 16;
 const SHORT = "Curta demais.";
@@ -526,7 +531,9 @@ export class Net {
   spurAt(n: Node): Spur | null {
     const arms = this.armsOf(n.id);
     if (arms.length !== 3 || n.open || n.deco || arms.some((a) => a.edge.ring) || this.forkAt(n)) return null;
-    for (const kid of arms) {
+    // Primeiro quem nasce fora do eixo: numa via de mão única, a continuação dela também passaria por saída.
+    const off0 = (x: Arm) => +(dist(x.out.at(0), n) > 0.5);
+    for (const kid of [...arms].sort((x, y) => off0(y) - off0(x))) {
       const [a, b] = arms.filter((x) => x !== kid);
       if (!oneWay(kid.edge.cls) || dot(a.dir, b.dir) > -0.9) continue;
       const q = kid.out.at(0);
@@ -998,7 +1005,7 @@ export class Net {
     // Uma faixa só também pode sair de mais para dentro: aí ela abre um cruzamento, para o outro sentido alcançá-la.
     if (leaving && need === 1 && !oneWay(road)) return [0, lanes - 1];
     const first = Math.max(0, lanes - need);
-    return [first, Math.max(first, Math.min(lanes - 1, MAX_LANES - need))];
+    return [first, Math.max(first, Math.min(lanes - 1, maxLanes(road) - need))];
   }
 
   /** Escolhe o sentido e a faixa sob o mouse para uma via de mão única; perto do meio, a via inteira. */
@@ -1780,8 +1787,8 @@ export class Net {
         if (!lanes || !width) continue;
         // A mureta da rodovia só deixa a alça entrar e sair pela direita.
         const [f, g] = [baseOf(from.edge.cls), baseOf(to.edge.cls)];
-        if (f === "alca" && g === "alca" && arms.filter((a) => baseOf(a.edge.cls) === "rodovia").length === 2) continue;
-        if (turn === "esquerda" && ((f === "alca" && g === "rodovia") || (f === "rodovia" && g === "alca"))) continue;
+        if (f === "alca" && g === "alca" && arms.filter((a) => mainRoad(a.edge.cls)).length === 2) continue;
+        if (turn === "esquerda" && ((f === "alca" && mainRoad(to.edge.cls)) || (g === "alca" && mainRoad(from.edge.cls)))) continue;
         // Numa emenda em que a via perdeu faixa pela esquerda, quem está na faixa que continua segue reto nela.
         const shift = arms.length === 2 ? laneShift(from.edge.cls, to.edge.cls) : 0;
         if (shift) {

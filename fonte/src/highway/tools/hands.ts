@@ -1,6 +1,6 @@
 import { add, cross, dot, Path, right, unit, type V } from "../geo";
 import { Mesher } from "../mesher";
-import { LANE, MAX_LANES, Net, oneWay, sidesOf, SPEC, type Edge } from "../net";
+import { LANE, maxLanes, Net, oneWay, sidesOf, SPEC, type Edge } from "../net";
 import { taper } from "../roads";
 import type { Hand, View } from "../scene";
 import { copyEdges, flipClip, paste, settle, turnClip, type Clip } from "./clip";
@@ -102,7 +102,7 @@ export class StretchHand implements Hand {
     const gap = Math.abs(lat) - sidesOf(e.cls)[lat > 0 ? 1 : 0];
     // Nas pontas quem manda é o encaixe da via, e no cruzamento não há beira livre.
     const ends = ([[e.a, true], [e.b, false]] as const).map(([id, atA]) => (this.net.degree(id) < 3 ? -4.5 : this.net.trim(e, atA, false)));
-    const near = gap > -0.2 && gap < LANE + 0.6 && s > ends[0] + 5 && s < path.length - ends[1] - 5 && SPEC[e.cls].lanes[oneWay(e.cls) || lat > 0 ? 0 : 1] < MAX_LANES;
+    const near = gap > -0.2 && gap < LANE + 0.6 && s > ends[0] + 5 && s < path.length - ends[1] - 5 && SPEC[e.cls].lanes[oneWay(e.cls) || lat > 0 ? 0 : 1] < maxLanes(e.cls);
     if (!near) return false;
     // Só oferece a faixa que dá para construir; senão o mouse continua encaixando a via.
     const aim = this.aim(p);

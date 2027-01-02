@@ -1255,7 +1255,7 @@ function draw() {
     : tool.kind === "demolir"
       ? tool.whole ? "Clique numa via sua para demolir ela inteira, de cruzamento a cruzamento." : tool.single ? `${TOUCH ? "Toque" : "Clique"} na faixa que sai, ou arraste por ela para pegar mais. As outras ficam onde estão.` : `Clique num pedaço da via para demolir só ele, ou arraste para pegar mais.${TOUCH ? "" : " Segure Shift para escolher uma faixa só."}`
     : tool.kind === "faixa"
-      ? `${TOUCH ? "Toque no lado" : "Passe o mouse do lado"} da via em que a faixa ${tool.by > 0 ? "entra" : "sai"}${TOUCH ? "" : " e clique"}, ou arraste para pegar mais. Até 3 por sentido.`
+      ? `${TOUCH ? "Toque no lado" : "Passe o mouse do lado"} da via em que a faixa ${tool.by > 0 ? "entra" : "sai"}${TOUCH ? "" : " e clique"}, ou arraste para pegar mais. Até 3 por sentido, 4 na rodovia de mão única.`
     : tool.kind === "copiar"
       ? copier()?.clip ? (TOUCH ? "Toque onde colar. Para soltar a cópia, toque em Copiar." : "Clique onde colar. Girar e espelhar também funcionam nas teclas [ ] F G.") : "Arraste por cima das vias para copiar, ou clique em uma só."
       : tool.kind === "trocar"
