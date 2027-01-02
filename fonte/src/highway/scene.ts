@@ -853,8 +853,8 @@ export class View {
     const round = (lat: number, rad: number, y: number, color: string) => m.poly(Array.from({ length: 20 }, (_, i) => at(lat, Math.cos((i / 10) * Math.PI) * rad, Math.sin((i / 10) * Math.PI) * rad)), y, color);
     const { lanes } = SPEC[e.cls];
     for (const k of [1, -1] as const) {
-      const n = lanes[k > 0 ? 0 : 1];
-      const [first, last] = this.net.exits(n, this.from && !flips(this.from) ? 1 : SPEC[cls].lanes[0]);
+      if (!lanes[k > 0 ? 0 : 1]) continue;
+      const [first, last] = this.net.exits(e.cls, k, cls, !this.from || flips(this.from));
       for (let l = first; l <= last; l++) {
         const lat = k * laneAt(e.cls, l);
         const on = s.side?.k === k && s.side.lane === l;
