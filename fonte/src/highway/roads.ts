@@ -511,9 +511,9 @@ export function finalGeometry(net: Net, plan: Plan) {
   const fresh = [...net.edges.values()].filter((e) => {
     if (e.deco) return false;
     const path = net.path(e);
-    const mid = path.at(path.length / 2);
-    // Metade de uma via que só foi dividida continua igual.
-    return !old.some((o) => o.cls === e.cls && (o.id === e.id || (o.path.nearest(mid).d < 0.3 && o.path.nearest(path.at(path.length / 4)).d < 0.3)));
+    // Metade de uma via que só foi dividida continua igual; a que foi emendada e cresceu, não,
+    // mesmo guardando o número de antes.
+    return !old.some((o) => o.cls === e.cls && [0, 0.25, 0.5, 0.75, 1].every((k) => o.path.nearest(path.at(path.length * k)).d < 0.3));
   });
   const nodes = new Set(fresh.flatMap((e) => [e.a, e.b]));
   for (const id of net.nodes.keys()) if (!had.has(id)) nodes.add(id);

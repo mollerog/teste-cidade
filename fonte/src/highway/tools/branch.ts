@@ -25,6 +25,25 @@ export function branchOff(net: Net, pts: V[], from: Snap, to: Snap): { why: stri
   return { why: "", strips };
 }
 
+/** Saída que ganhou faixa depois de pronta: a via de onde ela sai, ou onde entra, se alarga como se ela já nascesse assim. */
+export function widenEnds(net: Net, id: number): string {
+  for (const atA of [true, false]) {
+    const e = net.edges.get(id);
+    if (!e) return "";
+    const n = net.nodes.get(atA ? e.a : e.b)!;
+    const spur = net.spurAt(n);
+    if (!spur || spur.kid.edge !== e) continue;
+    const { f, leaving, kid, along, other } = spur;
+    const main = net.path(along.edge);
+    const k = dot(main.dir(along.atA ? 0 : main.length), f) > 0 ? 1 : -1;
+    const before = [along, other].find((a) => dot(a.dir, f) < 0)!;
+    const why = join(net, n, { k, lane: lanesIn(before) - 1, flow: f }, leaving, kid.dir, []);
+    if (why) return why;
+    net.layout();
+  }
+  return "";
+}
+
 /** Na ponta repartida, cada faixa segue para a via que está na frente dela. */
 function share(net: Net, id: number) {
   const n = net.nodes.get(id)!;

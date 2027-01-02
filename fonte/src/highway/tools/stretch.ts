@@ -1,5 +1,6 @@
 import { dot, Path, type V } from "../geo";
 import { armKey, lanesIn, lanesOut, MAX_LANES, Net, oneWay, signature, SPEC, withLanes, type Edge, type Node } from "../net";
+import { widenEnds } from "./branch";
 
 /** Via contínua de um cruzamento a outro, mesmo que tenha emendas no meio. */
 export type Run = {
@@ -170,5 +171,9 @@ export function changeLanes(net: Net, at: Stretch, along: boolean, by: 1 | -1): 
     if (!net.nodes.get(id)?.custom) net.dissolve(id);
   }
   net.layout();
+  if (by > 0) for (const id of fresh) {
+    const why = widenEnds(net, id);
+    if (why) return why;
+  }
   return "";
 }

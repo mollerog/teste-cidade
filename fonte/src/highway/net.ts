@@ -589,8 +589,9 @@ export class Net {
       if (n.place || n.deco) continue;
       if (from?.kind === "node" && from.id === n.id) continue;
       if (this.seam(n)) continue;
-      if (dist(n, p) < Math.min(d, this.pull(n.id, 9))) {
-        d = dist(n, p);
+      const more = link ? Math.max(0, ...this.armsOf(n.id).map((a) => a.half + 1.5 - 9)) : 0;
+      if (dist(n, p) - more < Math.min(d, this.pull(n.id, 9))) {
+        d = dist(n, p) - more;
         best = { kind: "node", id: n.id, p: { x: n.x, z: n.z } };
       }
     }
@@ -600,17 +601,27 @@ export class Net {
       if (e.deco || e.level !== 0) continue;
       const path = this.path(e);
       const hit = path.nearest(p);
-      if (hit.d > d || Math.abs(path.at(hit.s).x) > BUILD.x - 8 || Math.abs(path.at(hit.s).z) > BUILD.z - 8) continue;
+      // Via larga: a faixa de fora também encaixa, não só o miolo.
+      // Onde a faixa a mais começa a abrir, a mira cai fora do trecho estreito: ali vale a largura do vizinho.
+      let half = halfOf(e.cls);
+      for (const [id, s] of [[e.a, hit.s], [e.b, path.length - hit.s]] as const) {
+        if (!link || s >= 30 || hit.d <= halfOf(e.cls) || !this.seam(this.nodes.get(id)!)) continue;
+        const wide = Math.max(...this.armsOf(id).map((a) => a.half));
+        if (wide > half) half = Math.max(half, wide);
+      }
+      const off = hit.d - (link ? Math.max(0, half + 1.5 - 8) : 0);
+      if (off > d || Math.abs(path.at(hit.s).x) > BUILD.x - 8 || Math.abs(path.at(hit.s).z) > BUILD.z - 8) continue;
       // Perto de uma ponta, gruda na ponta em vez de criar outro cruzamento ao lado.
       for (const [id, s] of [[e.a, hit.s], [e.b, path.length - hit.s]] as const) {
         const n = this.nodes.get(id)!;
         // Emenda no meio da via vale como a própria via: dali se sai por qualquer faixa livre.
-        if (s < 22 && this.seam(n) && !(from?.kind === "edge" && dist(from.p, n) < 1)) return { kind: "edge", id: e.id, s: id === e.a ? 0 : path.length, p: { x: n.x, z: n.z } };
-        if (s < this.pull(id, 13) && !n.place && !n.deco && !(from?.kind === "node" && from.id === id)) {
+        // Só a até 11 m dela, onde não cabe outra ligação; fora disso fica onde está o mouse.
+        if (s < 11 && this.seam(n) && !(from?.kind === "edge" && dist(from.p, n) < 1)) return { kind: "edge", id: e.id, s: id === e.a ? 0 : path.length, p: { x: n.x, z: n.z } };
+        if (s < this.pull(id, 13) && !this.seam(n) && !n.place && !n.deco && !(from?.kind === "node" && from.id === id)) {
           return { kind: "node", id, p: { x: n.x, z: n.z } };
         }
       }
-      d = hit.d;
+      d = off;
       best = { kind: "edge", id: e.id, s: hit.s, p: path.at(hit.s) };
     }
     const on = best.kind === "edge" && link ? this.edges.get(best.id) : undefined;
@@ -977,8 +988,8 @@ export class Net {
         const own = this.edges.get(s.id)!;
         const end = s.s < 0.5 ? own.a : s.s > this.path(own).length - 0.5 ? own.b : 0;
         for (const a of this.armsOf(end)) shared.add(a.edge.id);
-        // Logo depois de outra saída, a via continua sendo a mesma.
-        if (s.side) for (const [id, d] of [[own.a, s.s], [own.b, this.path(own).length - s.s]]) if (d < 45 && this.spurAt(this.nodes.get(id)!)) for (const a of this.armsOf(id)) shared.add(a.edge.id);
+        // Logo depois de outra saída, ou de onde a via muda de faixas, ela continua sendo a mesma.
+        if (s.side) for (const [id, d] of [[own.a, s.s], [own.b, this.path(own).length - s.s]]) if (d < 45 && (this.spurAt(this.nodes.get(id)!) || this.seam(this.nodes.get(id)!))) for (const a of this.armsOf(id)) shared.add(a.edge.id);
         const { ring } = this.edges.get(s.id)!;
         if (ring) for (const e of this.edges.values()) if (e.ring === ring) shared.add(e.id);
       }
@@ -1085,7 +1096,7 @@ export class Net {
       // Ao lado de uma saída, cada sentido tem o próprio espaço.
       const ways = oneWay(e.cls) ? [[false, true]] : [[false, true], [true, false]];
       const used = beside ? Math.max(...ways.map(([x, y]) => this.trim(e, true, x) + this.trim(e, false, y))) : this.trim(e, true) + this.trim(e, false);
-      if (this.path(e).length - used < (e.ring ? RING_STRETCH : this.degree(e.a) === 1 || this.degree(e.b) === 1 ? 1 : beside ? 0.9 : 7)) why = e.ring ? RING_TIGHT : "Pouco espaço entre os cruzamentos.";
+      if (this.path(e).length - used < (e.ring ? RING_STRETCH : this.degree(e.a) === 1 || this.degree(e.b) === 1 ? 1 : beside ? 0.9 : [e.a, e.b].some((id) => this.seam(this.nodes.get(id)!)) ? 0.5 : 7)) why = e.ring ? RING_TIGHT : "Pouco espaço entre os cruzamentos.";
     }
     return why;
   }

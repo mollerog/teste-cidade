@@ -6,7 +6,7 @@ Abra o `index.html` da raiz com dois cliques. É um arquivo só e não precisa d
 
 ## Como jogar
 
-1. Cada cidade chega com uma ponta de via dentro da linha tracejada, que é a área de obra. Toque num círculo laranja e depois onde a via termina.
+1. Cada cidade chega com uma ponta de via dentro da linha tracejada, que é a área de obra. Toque numa seta laranja e depois onde a via termina.
 2. Escolha no painel:
    - **Traçado**: reta, curva ou arco. Trocar muda o tipo de uma via pronta e inverte a mão única. Encaixes: ligar, ângulo, grade e emendar trechos.
    - **Via**: rua, avenida e rodovia, de mão dupla ou única, com até três faixas por sentido.
