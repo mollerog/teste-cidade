@@ -155,6 +155,8 @@ export type Snap =
   | { kind: "node"; id: number; p: V; side?: Side }
   | { kind: "edge"; id: number; s: number; p: V; side?: Side }
   | { kind: "free"; p: V };
+/** Começou numa faixa em que os carros vêm da via nova: ela é construída ao contrário do desenho. */
+export const flips = (s: Snap | null) => s?.kind === "node" && s.side?.k === -1;
 export type Plan = { pts: V[]; ok: boolean; why: string; cost: number; meters: number; from: Snap; to: Snap; cls: Cls; level: Height; ring?: { c: V; r: number }; /** Rotatória que precisa abrir para esta via caber. */ wider?: Wider; /** Faixas que a via de onde ela sai, ou onde entra, ganha junto. */ strips?: Strip[] };
 export type Wider = { ring: number; r: number; rim: V[]; cls: Cls; /** Ela tinha ajustes de cruzamento, que se perdem. */ tuned: boolean };
 
@@ -417,16 +419,19 @@ export class Net {
   }
 
   /** Lugares, um por faixa, em que uma via de mão única continua a partir de uma ponta. */
-  gates(id: number, cls: Cls, leaving: boolean): { side: Side; p: V }[] {
+  gates(id: number, cls: Cls, leaving?: boolean): { side: Side; p: V; d: V }[] {
+    // Ao começar valem os dois sentidos: na contramão, a via nova nasce chegando na ponta.
+    if (leaving === undefined) return [...this.gates(id, cls, true), ...this.gates(id, cls, false)];
     const arms = this.armsOf(id);
     const n = this.nodes.get(id)!;
     const main = arms.length === 1 ? arms[0] : this.forkAt(n)?.main;
     if (!main || !oneWay(cls) || n.deco || n.place || main.edge.ring || main.edge.level !== 0) return [];
     const have = leaving ? lanesIn(main) : lanesOut(main);
     const need = SPEC[cls].lanes[0];
-    const r = right(leaving ? neg(main.dir) : main.dir);
-    const out: { side: Side; p: V }[] = [];
-    for (let lane = 0; have && lane <= Math.max(0, have - need); lane++) out.push({ side: { k: leaving ? 1 : -1, lane }, p: add(main.out.at(0), r, laneAt(main.edge.cls, lane) + ((need - 1) * LANE) / 2) });
+    const d = leaving ? neg(main.dir) : main.dir;
+    const r = right(d);
+    const out: { side: Side; p: V; d: V }[] = [];
+    for (let lane = 0; have && lane <= Math.max(0, have - need); lane++) out.push({ side: { k: leaving ? 1 : -1, lane }, p: add(main.out.at(0), r, laneAt(main.edge.cls, lane) + ((need - 1) * LANE) / 2), d });
     return out;
   }
 
@@ -655,8 +660,9 @@ export class Net {
     const d = dist(a, b);
     const aside = (s: Snap) => s.kind === "edge" && !!s.side;
     const bend = typeof shape === "object" ? shape : null;
-    const da = shape === "curva" ? this.leave(from, b, cls === "alca" || aside(from) ? "sai" : undefined) : null;
-    const db = shape === "curva" ? this.leave(to, a, cls === "alca" || aside(to) ? "entra" : undefined) : null;
+    const flip = flips(from);
+    const da = shape === "curva" ? this.leave(from, b, cls === "alca" || aside(from) ? (flip ? "entra" : "sai") : undefined) : null;
+    const db = shape === "curva" ? this.leave(to, a, cls === "alca" || aside(to) ? (flip ? "sai" : "entra") : undefined) : null;
     // Curva por igual: chega virada o mesmo tanto que a reta entre as pontas desvia da saída.
     const u = unit(a, b);
     const turn = even && da && !db ? 2 * dot(u, da) : 0;
@@ -671,6 +677,10 @@ export class Net {
       const p1 = c1 ?? add(a, unit(a, c2!), k);
       const p2 = c2 ?? add(b, unit(b, c1!), k);
       pts = bezier(a, p1, p2, b, Math.max(24, Math.round(d / 2.5)));
+    }
+    if (flip) {
+      pts.reverse();
+      [from, to] = [to, from];
     }
     const path = new Path(pts);
     // Se a via sai para o outro lado, ela atravessa a pista: vira cruzamento completo.
@@ -689,13 +699,13 @@ export class Net {
   }
 
   /** Escolhe o sentido e a faixa sob o mouse para uma via de mão única; perto do meio, a via inteira. */
-  sided(s: Snap, p: V, cls: Cls, leaving = true): Snap {
+  sided(s: Snap, p: V, cls: Cls, leaving = true, start = false): Snap {
     if (s.kind === "node") {
-      const list = this.gates(s.id, cls, leaving);
+      const list = this.gates(s.id, cls, start ? undefined : leaving);
       const near = list.reduce((a, b) => (a && dist(a.p, p) <= dist(b.p, p) ? a : b), list[0]);
       // Na ponta ainda inteira, o meio continua valendo.
-      if (!near || dist(near.p, s.p) < 0.5 || (this.degree(s.id) === 1 && dist(near.p, p) > dist(s.p, p))) return s;
-      return { ...s, ...near };
+      if (!near || (dist(near.p, s.p) < 0.5 && near.side.k > 0) || (this.degree(s.id) === 1 && dist(near.p, p) > dist(s.p, p))) return s;
+      return { ...s, side: near.side, p: near.p };
     }
     if (s.kind !== "edge" || !oneWay(cls) || this.edges.get(s.id)!.ring) return s;
     const e = this.edges.get(s.id)!;
