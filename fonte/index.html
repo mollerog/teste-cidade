@@ -60,6 +60,14 @@
       <button id="rotas-titulo" type="button" aria-expanded="true" aria-controls="rotas-lista"><span></span><svg viewBox="0 0 12 8" width="12" height="8" aria-hidden="true"><path d="M1 1.5l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
       <div id="rotas-lista"></div>
     </section>
+    <section id="piores" aria-label="Cruzamentos que mais seguram a fila" hidden>
+      <button id="piores-titulo" type="button" aria-expanded="true" aria-controls="piores-corpo"><span></span><svg viewBox="0 0 12 8" width="12" height="8" aria-hidden="true"><path d="M1 1.5l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+      <div id="piores-corpo">
+        <div id="piores-lista"></div>
+        <p id="legenda">Livre<i></i>Parado</p>
+        <button id="lentidao" type="button"></button>
+      </div>
+    </section>
     <section id="folha" hidden></section>
     <p id="nota" role="status"></p>
     <section id="mesa" aria-label="Painel de obra">
@@ -105,6 +113,7 @@
       <div role="dialog" aria-labelledby="fim-titulo">
         <h2 id="fim-titulo"></h2>
         <p id="fim-texto"></p>
+        <div id="fim-piores" hidden></div>
         <ul id="fim-metas"></ul>
         <div class="grupo"><button id="de-novo" type="button">Voltar à obra</button><button id="seguinte" type="button"></button></div>
       </div>

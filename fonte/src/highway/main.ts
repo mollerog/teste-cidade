@@ -2,6 +2,7 @@ import "./style.css";
 import { Path } from "./geo";
 import { ICON, heightIcon, profileIcon, roadIcon, SIGNS, TURN_ICON } from "./icons";
 import { LEVELS, MODE_KEY, PLAY, saveKey, type Cls, type Height } from "./levels";
+import { Jam, type Culprit } from "./jam";
 import { buildInterchange } from "./interchange";
 import { openMenu } from "./menu";
 import { atGrade, laneNames, shapeOf } from "./junction";
@@ -19,6 +20,7 @@ const all = (q: string) => [...document.querySelectorAll<HTMLButtonElement>(q)];
 const level = PLAY === "sandbox" ? sandboxLevel() : LEVELS[0];
 const net = new Net(level);
 const game = new Traffic(net, level);
+const jam = new Jam(net, game);
 const cityName = (id: string) => level.places.find((p) => p.id === id)!.name;
 const money = (k: number) => (k >= 1000 ? `R$ ${(k / 1000).toFixed(2).replace(".", ",")} mi` : `R$ ${k} mil`);
 
@@ -111,6 +113,8 @@ function isSeam(n: Node) {
 function changed() {
   if (view.selected !== null && !(net.nodes.has(view.selected) && (net.isJunction(net.nodes.get(view.selected)!) || isSeam(net.nodes.get(view.selected)!)))) view.open(null);
   view.refresh();
+  // As cores são da malha de antes; os cruzamentos marcados continuam valendo.
+  painted = false;
   chips();
   routes();
   keep();
@@ -251,6 +255,70 @@ function foldRoutes(open: boolean) {
 }
 $("rotas-titulo").onclick = () => foldRoutes($("rotas-lista").hidden);
 foldRoutes(innerWidth >= 1116 && !TOUCH);
+
+// ---- Onde a fila trava ----
+/** Há um mapa de lentidão para mostrar: o do teste em andamento ou o do último. */
+let painted = false;
+/** Piores cruzamentos, do mais grave para o menos, contando do 1. */
+let ranking: Culprit[] = [];
+let heatOn = true;
+/** Há um teste em andamento ou um resultado que o jogador ainda não fechou. */
+let tested = false;
+const percent = (x: number) => `${Math.round(x * 100)}%`;
+function spotName(id: number) {
+  const n = net.nodes.get(id)!;
+  if (!net.isJunction(n)) return "Emenda de faixas";
+  if (kinds.get(id) === CROSSED) return "Rodovia cruzada no chão";
+  if (net.armsOf(id).some((a) => a.edge.ring)) return "Rotatória";
+  return n.mode === "livre" ? kinds.get(id) || "Cruzamento sem placa" : `Cruzamento com ${MODE[n.mode].toLowerCase()}`;
+}
+/** O que tentar ali, conforme o tipo do cruzamento. */
+function remedy(id: number) {
+  const n = net.nodes.get(id)!;
+  if (!net.isJunction(n)) return "As faixas se juntam ali: leve a via larga mais adiante.";
+  if (kinds.get(id) === CROSSED) return "Monte um trevo para ninguém cruzar a rodovia no chão.";
+  if (net.armsOf(id).some((a) => a.edge.ring)) return "Tente mais uma faixa na rotatória ou outro caminho para parte dos carros.";
+  if (n.mode === "semaforo") return "Tente mais verde para a entrada cheia, mais uma faixa ou outro caminho.";
+  return "Tente um semáforo, mais uma faixa ou outro caminho.";
+}
+function culpritRows(run: (id: number) => void) {
+  return ranking.map(({ node, share, peak }, i) => {
+    const row = document.createElement("button");
+    row.type = "button";
+    const place = document.createElement("i");
+    place.textContent = String(i + 1);
+    const name = document.createElement("span");
+    name.textContent = spotName(node);
+    const stat = document.createElement("small");
+    stat.textContent = `${percent(share)} da espera, até ${peak} ${peak === 1 ? "parado" : "parados"}`;
+    name.append(stat);
+    row.append(place, name);
+    row.onclick = () => run(node);
+    return row;
+  });
+}
+let listed = "";
+/** Refaz a lista; no fim do teste, quem segurou a cidade perdida vem primeiro. */
+function rank() {
+  // Com a obra parada, vale o resultado do teste, menos o que já foi demolido.
+  const known = (id: number) => net.nodes.has(id) && (net.isJunction(net.nodes.get(id)!) || isSeam(net.nodes.get(id)!));
+  ranking = (game.phase === "obra" ? ranking : jam.worst(game.phase === "perdeu" ? game.lostAt : null)).filter((c) => known(c.node)).slice(0, 3);
+  const key = JSON.stringify(ranking.map((c) => [c.node, percent(c.share), c.peak, spotName(c.node)]));
+  if (key === listed) return;
+  listed = key;
+  $("piores-lista").replaceChildren(...culpritRows((id) => pick(id)));
+  $("piores-titulo").firstElementChild!.textContent = ranking.length ? "Onde a fila trava" : "Nenhum cruzamento travado";
+}
+function foldWorst(open: boolean) {
+  $("piores-titulo").setAttribute("aria-expanded", String(open));
+  $("piores-corpo").hidden = !open;
+}
+$("piores-titulo").onclick = () => foldWorst($("piores-corpo").hidden);
+foldWorst(innerWidth >= 1116 && !TOUCH);
+$("lentidao").onclick = () => {
+  heatOn = !heatOn;
+  draw();
+};
 
 // ---- Painel do cruzamento ----
 let tokens: { el: HTMLElement; place: () => { x: number; y: number }; tick?: () => void }[] = [];
@@ -885,12 +953,18 @@ $("soltar").onclick = () => {
     const miss = game.missing();
     if (miss) return note(`Falta caminho de ${cityName(miss[0])} para ${cityName(miss[1])}.`);
     game.start();
+    jam.begin();
+    view.heat.load(jam.strips);
+    ranking = [];
+    painted = tested = true;
     note(level.free ? "Trânsito solto. Ele roda até você parar." : "Trânsito solto. Não deixe a fila chegar à placa de nenhuma cidade.");
   } else game.togglePause();
   draw();
   sheet();
 };
 const back = () => {
+  rank();
+  view.heat.paint();
   game.clear();
   $("fim").hidden = true;
   draw();
@@ -1138,6 +1212,14 @@ function draw() {
         : net.spent ? purpose(last.cls) : `Toque numa seta laranja ou numa via para começar. ${HOW}`;
 
   routeStats();
+  rank();
+  // Com um cruzamento aberto, o chão mostra as rotas dele, que usam as mesmas cores.
+  view.heat.mesh.visible = heatOn && painted && !n;
+  $("lentidao").hidden = !painted;
+  const turn = heatOn ? "Esconder as cores da via" : "Mostrar a lentidão na via";
+  if ($("lentidao").textContent !== turn) $("lentidao").textContent = turn;
+  $("legenda").hidden = !heatOn || !painted;
+  $("piores").hidden = !!n || !tested || (building && !ranking.length && !painted);
   $("rotas").hidden = !!n || !wanted().length;
   // Sem isto, a etiqueta taparia o centro do cruzamento que vira rotatória.
   $("nos").hidden = building && tool.kind === "via" && tool.draw === "rotatoria";
@@ -1177,6 +1259,7 @@ function label(n: NonNullable<ReturnType<typeof chosen>>) {
 }
 
 function finish() {
+  view.heat.paint();
   const won = game.phase === "venceu";
   const stars = game.stars(level.budget);
   const { day } = game;
@@ -1184,7 +1267,12 @@ function finish() {
   $("fim-titulo").textContent = won ? `${day.name}: a cidade andou` : `A fila chegou a ${cityName(game.lostAt!)}`;
   $("fim-texto").textContent = won
     ? `Passaram ${game.served} veículos.`
-    : `Travou aos ${Math.round(game.clock)} s. Veja qual cruzamento segurou a fila: pode faltar faixa, outro caminho ou uma sinalização melhor.`;
+    : `Travou aos ${Math.round(game.clock)} s. ${ranking.length ? `Quem segurou a fila de ${cityName(game.lostAt!)} foi o número 1. ${remedy(ranking[0].node)}` : "Pode faltar faixa, outro caminho ou uma sinalização melhor."}`;
+  $("fim-piores").hidden = !ranking.length;
+  $("fim-piores").replaceChildren(...culpritRows((id) => {
+    back();
+    pick(id);
+  }));
   const goals: [string, boolean][] = [
     ["Segurar o pico inteiro", won],
     [`Obra até ${money(level.budget)} (foi ${money(net.spent)})`, won && net.spent <= level.budget],
@@ -1217,9 +1305,11 @@ function loop(now: number) {
     // Passo fixo: a mesma malha dá sempre o mesmo resultado.
     while (acc >= 1 / 30) {
       game.step(1 / 30);
+      jam.watch(1 / 30);
       acc -= 1 / 30;
     }
     if (frames % 6 === 0) draw();
+    if (frames % 12 === 0 && view.heat.mesh.visible) view.heat.paint();
   }
   if ((game.phase === "venceu" || game.phase === "perdeu") && $("fim").hidden) {
     draw();
@@ -1246,6 +1336,9 @@ function loop(now: number) {
     const text = label(n);
     if (el.textContent !== text) el.textContent = text;
     el.dataset.modo = n.mode;
+    const place = tested ? ranking.findIndex((c) => c.node === id) + 1 : 0;
+    if (place) el.dataset.pior = String(place);
+    else delete el.dataset.pior;
     el.dataset.alerta = String(kinds.get(id) === CROSSED);
     el.hidden = id === view.selected;
   }
@@ -1296,4 +1389,4 @@ else openMenu((mode) => {
 });
 
 /** Usado só pelas conferências automáticas. */
-Object.assign(window, { highway: { game, net, view } });
+Object.assign(window, { highway: { game, net, view, jam } });
