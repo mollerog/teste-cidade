@@ -1059,7 +1059,7 @@ export class View {
       const { busy } = shapeOf(this.net, n);
       const all = movements(this.net, n);
       // Entrada com regra por movimento: cada placa ganha a seta de quem ela manda.
-      const own = all.filter((m) => m.own || (n.mode !== "semaforo" && all.some((o) => o.arm === m.arm && o.own)));
+      const own = all.filter((m) => m.own || (n.mode === "semaforo" ? m.clear : all.some((o) => o.arm === m.arm && o.own)));
       for (const arm of this.net.armsOf(n.id)) {
         const lanes = Array.from({ length: lanesIn(arm) }, (_, l) => l);
         const rules = lanes.filter((l) => busy.has(laneKey(arm, l))).map((l) => this.net.ruleOf(n, arm, l)).filter((x) => x !== "segue");
@@ -1086,9 +1086,10 @@ export class View {
     type Plate = { map: Texture; w: number; h: number };
     const plate = (map: Texture, w: number, h: number): Plate => ({ map, w, h });
     const sign = (rule: string) => plate(this.signs[rule === "para" ? "pare" : "preferencia"], 3.6, 3.6);
-    const moving = moves.filter((v) => v.rule === "cede" || v.rule === "para").map((v) => ({
+    const open = (v: Movement) => light && (v.rule === "cede" || v.clear);
+    const moving = moves.filter((v) => open(v) || v.rule === "cede" || v.rule === "para").map((v) => ({
       lanes: v.lanes,
-      plates: light && v.rule === "cede" ? [plate(this.plates.livre[v.turn], 3, 3)] : [sign(v.rule), plate(this.plates.seta[v.turn], 3, 1.5)],
+      plates: open(v) ? [plate(this.plates.livre[v.turn], 3, 3)] : [sign(v.rule), plate(this.plates.seta[v.turn], 3, 1.5)],
     }));
     // Pilha de placas de cima para baixo.
     const stack = (x: number, top: number, plates: Plate[]) => {

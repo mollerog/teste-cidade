@@ -35,8 +35,9 @@ const SIGN_NAME = { livre: "sem placa", segue: "preferencial", cede: "dê a pref
 const MOVE_NAME = { esquerda: "à esquerda", reto: "em frente", direita: "à direita" };
 const WHICH = "Dê a preferência: só espera se vier alguém. Pare: para todas as vezes, mesmo com a via vazia.";
 /** Com semáforo, "cede" é a conversão livre: não espera o verde, mas espera quem vem. */
-const moveName = (n: { mode: Mode }, r: Movement["rule"]) => r === "luz" ? "no semáforo" : r === "cede" && n.mode === "semaforo" ? "livre" : SIGN_NAME[r];
-const moveIcon = (n: { mode: Mode }, r: Movement["rule"]) => r === "cede" && n.mode === "semaforo" ? SIGNS.solto : SIGNS[r];
+const CLEAR = "Livre: quem não cruza ninguém passa direto.";
+const moveName = (n: { mode: Mode }, r: Movement["rule"]) => r === "livre" && n.mode !== "livre" ? "livre" : r === "luz" ? "no semáforo" : r === "cede" && n.mode === "semaforo" ? "livre" : SIGN_NAME[r];
+const moveIcon = (n: { mode: Mode }, r: Movement["rule"]) => (r === "cede" && n.mode === "semaforo") || (r === "livre" && n.mode !== "livre") ? SIGNS.solto : SIGNS[r];
 const RULE: Record<Rule, string> = { segue: "passa direto", cede: "cede a vez", para: "para todas as vezes" };
 
 // ---- Obra salva no navegador ----
@@ -408,7 +409,8 @@ function laneTokens() {
       if (!el.hidden) press(el, signal ? phase.open.includes(key) && !loose : lane === key);
       if (signal && loose) {
         el.textContent = `${name} livre`;
-        el.onclick = () => note(`${name} não espera a luz. Para mudar, abra Preferência e toque nela.`, 6);
+        const always = net.routesAt(n).every((r) => r.key !== key || net.isClear(n, r.from, r.turn));
+        el.onclick = () => note(always ? `${name} passa direto. ${CLEAR}` : `${name} não espera a luz. Para mudar, abra Preferência e toque nela.`, 6);
       }
       put(el, () => view.lanePoint(n, arm, l, false), n.mode === "semaforo" && !building && !loose ? () => {
         const left = game.countdown(n, key);
@@ -445,13 +447,13 @@ function laneTokens() {
       put(sign, () => view.signPoint(n, arm));
     }
     if (building && tab === "regras" && aimed === arm) for (const m of movements(net, n).filter((x) => x.arm === arm)) {
-      const b = button("", edit(() => turnMovement(net, n, m)));
+      const b = button("", m.clear ? () => note(CLEAR, 5) : edit(() => turnMovement(net, n, m)));
       b.className = "seta";
       b.innerHTML = TURN_ICON[m.turn] + moveIcon(n, m.rule);
       const list = choices(n);
       const next = moveName(n, list[(list.indexOf(m.rule as Rule) + 1) % list.length]);
-      b.dataset.vira = next;
-      b.setAttribute("aria-label", `Seguir ${MOVE_NAME[m.turn]}: ${moveName(n, m.rule)}. Clique para: ${next}`);
+      if (!m.clear) b.dataset.vira = next;
+      b.setAttribute("aria-label", `Seguir ${MOVE_NAME[m.turn]}: ${moveName(n, m.rule)}. ${m.clear ? CLEAR : `Clique para: ${next}`}`);
       // A placa do movimento fica na saída para onde ele leva.
       put(b, () => view.lanePoint(n, m.to, Math.max(0, lanesOut(m.to) - 1) / 2, true));
     }
@@ -557,7 +559,13 @@ function sheet() {
         const box = document.createElement("div");
         box.className = "mov";
         box.innerHTML = TURN_ICON[m.turn];
-        for (const r of choices(n)) {
+        if (m.clear) {
+          const b = button("", () => note(CLEAR, 5), true);
+          b.innerHTML = SIGNS.solto;
+          b.title = CLEAR;
+          b.setAttribute("aria-label", `Via ${via} ${MOVE_NAME[m.turn]}: livre. ${CLEAR}`);
+          box.append(b);
+        } else for (const r of choices(n)) {
           const b = button("", edit(() => setMovement(net, n, m, r)), m.rule === r);
           b.innerHTML = moveIcon(n, r);
           b.title = moveName(n, r);
@@ -567,7 +575,7 @@ function sheet() {
         return box;
       }), ...(own ? [button("Igualar a entrada", edit(() => sameForAll(net, n, at.arm)))] : [])));
     }
-    if (at && n.mode !== "semaforo" && !own && lanesIn(at.arm) > 1) {
+    if (at && n.mode !== "semaforo" && !own && lanesIn(at.arm) > 1 && net.routesAt(n).some((r) => r.key === lane && !net.isClear(n, r.from, r.turn))) {
       const now = net.ruleOf(n, at.arm, at.lane);
       rows.push(row(...(["segue", "cede", "para"] as Rule[]).map((x) => button(`${names.get(lane!)} ${RULE[x]}`, () => { net.setRule(n, lane!, x); reshape(false); }, now === x && n.mode !== "livre"))));
     }
@@ -580,7 +588,7 @@ function sheet() {
       }))));
       help = `Atenção: a ${lanes.map((l) => names.get(laneKey(m.arm, l))).join(", ")} é dividida. Quem espera o verde nela tranca quem está livre ${MOVE_NAME[m.turn]}.`;
     } else if (at) {
-      help = `Via ${via}: ${ways.map((m) => `${MOVE_NAME[m.turn]} ${moveName(n, m.rule)}`).join(", ")}. ${n.mode === "semaforo" ? "Livre não espera o verde, mas espera quem vem na via." : WHICH}`;
+      help = `Via ${via}: ${ways.map((m) => `${MOVE_NAME[m.turn]} ${moveName(n, m.rule)}`).join(", ")}. ${ways.some((m) => m.clear) ? CLEAR : n.mode === "semaforo" ? "Livre não espera o verde, mas espera quem vem na via." : WHICH}`;
     } else help = n.mode === "semaforo"
       ? "Quem manda é a luz. Toque numa faixa que chega para deixar livre a direita, a esquerda ou o reto dela."
       : n.mode === "livre"
