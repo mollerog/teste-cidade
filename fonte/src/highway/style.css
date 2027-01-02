@@ -153,8 +153,8 @@ button[aria-pressed="true"] { border-color: var(--tinta); background: var(--escu
 .carta svg { display: block; }
 #tracos { display: grid; grid-template-columns: repeat(4, 58px); gap: 4px; }
 #tracos svg { width: 20px; height: 20px; }
-#encaixes { display: grid; grid-auto-flow: column; grid-auto-columns: auto; gap: 4px; margin-top: 4px; }
-#mesa #encaixes button { padding: 2px 4px; font-size: 11px; letter-spacing: -0.1px; }
+#encaixes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; margin-top: 4px; }
+#mesa #encaixes button { padding: 2px 0; font-size: 10px; letter-spacing: -0.3px; }
 #mesa #encaixes button { border-style: dashed; border-radius: 20px; }
 #encaixes svg { width: 18px; height: 18px; }
 #mesa #encaixes button[aria-pressed="true"] { border: 1px solid #176843; background: linear-gradient(180deg, #22895d, #176843); color: #fff; }
@@ -193,6 +193,8 @@ button[aria-pressed="true"] { border-color: var(--tinta); background: var(--escu
 .no.emenda { width: 20px; min-height: 20px; padding: 0; border-width: 3px; border-radius: 50%; background: #c94a0e; }
 .no.emenda[data-igual="true"] { width: 14px; min-height: 14px; border-width: 2px; background: #5d665f; }
 #faixas { position: fixed; inset: 0; z-index: 1; pointer-events: none; overflow: hidden; }
+/* O jogo põe estes botões no lugar pelo transform: com transição nele, ao serem recriados eles voavam do canto da tela. */
+#faixas > button, #nos > button { transition-property: background-color, border-color, box-shadow; }
 .faixa, .saida, .poste { position: absolute; top: 0; left: 0; padding: 0 6px; pointer-events: auto; color: #14201f; font-size: 13px; line-height: 1; }
 .faixa { min-width: 32px; min-height: 32px; border: 2px solid #14201f; border-radius: 7px; background: var(--cor); white-space: nowrap; }
 .faixa:hover { background: var(--cor); filter: brightness(1.12); }
@@ -203,8 +205,7 @@ button[aria-pressed="true"] { border-color: var(--tinta); background: var(--escu
 .saida { width: 32px; min-height: 32px; padding: 0; border: 3px dashed #fff; border-radius: 50%; background: #14201fa8; color: #fff; }
 .saida:hover { background: #14201f; }
 .saida[aria-pressed="true"] { border: 3px solid #fff; background: #1a5fae; }
-.saida[data-ligada="true"]:hover { border-color: #ff3b30; background: #a82418; }
-.saida[data-ligada="false"]:hover { border: 3px solid #3ddc84; background: #14613a; }
+.saida:hover { filter: brightness(1.15); }
 #fio { position: fixed; inset: 0; z-index: 1; width: 100%; height: 100%; pointer-events: none; }
 #fio path { fill: none; stroke: #14201f; stroke-width: 9; stroke-linecap: round; }
 #fio path:last-child { stroke-width: 5; stroke-dasharray: 11 10; }
@@ -249,7 +250,15 @@ button[aria-pressed="true"] { border-color: var(--tinta); background: var(--escu
 #fim-metas li::before { content: "☆"; position: absolute; left: 4px; color: var(--suave); }
 #fim-metas li.feita::before { content: "★"; color: #b06c00; }
 #fim .grupo { padding: 0; justify-content: center; }
-@media (min-width: 1116px) { #nota { max-width: calc(100vw - 590px); } }
+/* Lado a lado, os três cartões ficam no meio da linha, com a mesma folga dos dois lados das vias. */
+@media (min-width: 1116px) {
+  #nota { max-width: calc(100vw - 590px); }
+  .carta { display: flex; flex-direction: column; }
+  .carta[data-nome="tracado"] { justify-content: center; }
+  .carta > b + #alturas { margin-top: auto; }
+  #alturas-legenda { margin-bottom: auto; }
+  #vias { justify-content: center; }
+}
 @media (pointer: coarse) { #rotas button { min-height: 38px; } #dias-lista button { min-height: 44px; } #mesa button, #mesa .carta button { min-height: 40px; } }
 @media (max-width: 1115px) {
   #obra { grid-template-columns: minmax(0, 1fr); gap: 5px; }
