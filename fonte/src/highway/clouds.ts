@@ -4,10 +4,12 @@ import { BUILD, WORLD } from "./levels";
 /** Cor das nuvens e do fundo: as duas têm de ser iguais para não aparecer emenda. */
 const CLOUD = "#e9ebe8";
 /** Faixa em que o terreno some, em metros, e o quanto o contorno avança para dentro do mapa. */
-const SOFT = 50;
-const RAGGED = 65;
-/** Onde a nuvem fecha de vez. Fica sempre longe da obra, que nunca é coberta: no sandbox, o cenário quase não passa dela. */
-export const EDGE = { x: Math.max(WORLD.x, BUILD.x + SOFT + RAGGED), z: Math.max(WORLD.z, BUILD.z + SOFT + RAGGED) };
+const SOFT = 40;
+const RAGGED = 45;
+/** Folga mínima entre o limite da obra e a primeira nuvem, em metros. */
+const GAP = 35;
+/** Onde a nuvem fecha de vez. Fica sempre longe da obra, que nunca é coberta: no sandbox, o chão segue um pouco além do cenário. */
+export const EDGE = { x: Math.max(WORLD.x, BUILD.x + GAP + SOFT + RAGGED), z: Math.max(WORLD.z, BUILD.z + GAP + SOFT + RAGGED) };
 
 /**
  * Nuvens onde o mapa acaba. A conta é feita em todo material que aceita neblina, pela
