@@ -4,6 +4,7 @@ import { PLAY, type Cls, type Height } from "../src/highway/levels";
 import { MISSIONS } from "../src/highway/missions";
 import { Net } from "../src/highway/net";
 import { Traffic } from "../src/highway/traffic";
+import { withPairs } from "./pairs";
 
 declare const process: { exit(code: number): void };
 let failed = 0;
@@ -36,12 +37,16 @@ const LAYOUTS: Record<string, { k: number; steps: Step[] }> = {
 for (const [name, { k, steps }] of Object.entries(LAYOUTS)) {
   if (!name.startsWith(`${PLAY} `)) continue;
   const { id, level } = MISSIONS[k];
-  const net = new Net(level);
-  for (const [x, z, X, Z, cls, height, shape] of steps) {
-    const a = net.snap({ x, z });
-    const plan = net.plan(a, net.snap({ x: X, z: Z }, a), cls as Cls, (height ?? 0) as Height, shape ?? "reta");
-    if (!plan.ok || !net.build(plan)) check(`${id}: constrói ${x},${z} a ${X},${Z}`, false, plan.why);
-  }
+  const { net, failed: stuck } = withPairs(level, (net, at) => {
+    const failed: string[] = [];
+    for (const [x, z, X, Z, cls, height, shape] of steps) {
+      const a = net.snap(at({ x, z }));
+      const plan = net.plan(a, net.snap(at({ x: X, z: Z }), a), cls as Cls, (height ?? 0) as Height, shape ?? "reta");
+      if (!plan.ok || !net.build(plan)) failed.push(`${x},${z} a ${X},${Z}: ${plan.why}`);
+    }
+    return failed;
+  });
+  check(`${id}: constrói a obra`, !stuck.length, stuck.join(" "));
   for (const n of net.nodes.values()) if (net.isJunction(n)) { n.green = [14, 10]; net.preset(n, level.noSignals ? "preferencia" : "semaforo"); }
   const game = new Traffic(net, level);
   game.day = level.days[0];

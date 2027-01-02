@@ -8,7 +8,7 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { MapControls } from "three/examples/jsm/controls/MapControls.js";
 import { Path, rng, type V } from "./geo";
 import { addClouds, EDGE } from "./clouds";
-import { BUILD, WORLD, type Cls, type Height, type Place } from "./levels";
+import { BUILD, waysOf, WORLD, type Cls, type Height, type Place } from "./levels";
 import { HeatMap } from "./heat";
 import { lightFor } from "./light";
 import { groundTexture, textured } from "./look";
@@ -495,7 +495,8 @@ export class View {
     const path = new Path(p.line);
     const at = path.at(signAt(p.line));
     const d = path.dir(signAt(p.line));
-    const half = halfOf(p.cls) + 1.6;
+    // Em duas pistas, o pórtico passa por cima das duas.
+    const half = Math.max(...waysOf(p).map(({ line, cls }) => new Path(line).nearest(at).d + halfOf(cls))) + 1.6;
     const g = new Group();
     g.position.set(at.x, 0, at.z);
     g.rotation.y = Math.atan2(d.x, d.z);
