@@ -1,10 +1,10 @@
 import "./style.css";
 import { Path } from "./geo";
-import { ICON, heightIcon, roadIcon, SIGNS, TURN_ICON } from "./icons";
+import { ICON, heightIcon, profileIcon, roadIcon, SIGNS, TURN_ICON } from "./icons";
 import { LEVELS, type Cls, type Height } from "./levels";
 import { buildInterchange } from "./interchange";
 import { atGrade, laneNames, shapeOf } from "./junction";
-import { lanesIn, lanesOut, laneKey, TIMES, MAX_PHASES, Net, oneWay, SPEC, type Arm, type Mode, type Node, type Rule, type State } from "./net";
+import { lanesIn, lanesOut, laneKey, rampOf, RISE, spanOf, TIMES, MAX_PHASES, Net, oneWay, SPEC, type Arm, type Mode, type Node, type Rule, type State } from "./net";
 import { ARM_TINT, View, type Draw, type Tab } from "./scene";
 import { CopyHand, StretchHand } from "./tools/hands";
 import { allowReturns, canReturn, choices, cutRoutes, jammed, keepLanes, movements, NEXT, reserve, resetRoutes, returns, sameForAll, setMovement, signOf, turnMovement, turnSign, type Movement } from "./tools/links";
@@ -693,11 +693,43 @@ for (const group of ["Rua", "Avenida", "Rodovia"] as const) {
   $("vias").append(box);
 }
 const heightsUi = ([-3, -2, -1, 0, 1, 2, 3] as Height[]).map((h) => {
-  const b = tool(h ? `${TIMES[h].toFixed(1).replace(".", ",").replace(",0", "")}×` : "Chão", heightIcon(h), () => pickTool({ level: h }));
+  const b = tool(h ? `${TIMES[h].toFixed(1).replace(".", ",").replace(",0", "")}×` : "Chão", heightIcon(h), () => {
+    pickTool({ level: h });
+    if (TOUCH) showHeight(h, 4000);
+  });
   b.setAttribute("aria-label", h > 0 ? `Elevado, nível ${h}` : h < 0 ? `Túnel, nível ${-h}` : "No chão");
+  b.onpointerenter = (e) => { if (e.pointerType === "mouse") showHeight(h); };
+  b.onpointerleave = (e) => { if (e.pointerType === "mouse") hideHeight(); };
+  b.onfocus = () => { if (b.matches(":focus-visible")) showHeight(h); };
+  b.onblur = hideHeight;
   $("alturas").append(b);
   return { h, b };
 });
+/** Ficha do nível, acima do botão: quanto sobe ou desce, rampa, espaço e preço. */
+let heightTimer = 0;
+function hideHeight() {
+  clearTimeout(heightTimer);
+  $("nivel").hidden = true;
+}
+function showHeight(h: Height, linger = 0) {
+  clearTimeout(heightTimer);
+  const card = $("nivel");
+  const b = heightsUi.find((x) => x.h === h)!.b;
+  card.hidden = !b.offsetParent;
+  if (card.hidden) return;
+  const meters = Math.abs(h) * RISE;
+  $("nivel-nome").textContent = h ? `${h > 0 ? "Elevado" : "Túnel"}, nível ${Math.abs(h)}` : "No chão";
+  $("nivel-perfil").innerHTML = h ? profileIcon(h, rampOf(h), spanOf(h), RISE) : "";
+  $("nivel-medidas").textContent = h
+    ? `${h > 0 ? "Sobe" : "Desce"} ${meters} m, com rampa de ${rampOf(h)} m em cada ponta.`
+    : "Vias que se cruzam aqui viram cruzamento.";
+  $("nivel-custo").textContent = `${h ? `Precisa de ${spanOf(h)} m de via. ` : ""}Custa ${h ? `${TIMES[h]}× o chão: ` : ""}${money(SPEC[last.cls].rate * TIMES[h] * 100)} a cada 100 m.`;
+  const box = b.getBoundingClientRect();
+  const w = card.offsetWidth;
+  card.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, box.left + box.width / 2 - w / 2))}px`;
+  card.style.top = `${Math.max(8, $("mesa").getBoundingClientRect().top - card.offsetHeight - 8)}px`;
+  if (linger) heightTimer = window.setTimeout(hideHeight, linger);
+}
 for (const b of all("[data-carta-de]")) b.onclick = () => {
   // Tocar de novo na aba aberta recolhe o painel e deixa o mapa livre.
   const open = $("obra").dataset.carta === b.dataset.cartaDe;
@@ -910,6 +942,7 @@ addEventListener("keydown", (e) => {
   if (e.code === "PageUp" || e.code === "PageDown") {
     e.preventDefault();
     pickTool({ level: Math.max(-3, Math.min(3, last.level + (e.code === "PageUp" ? 1 : -1))) as Height });
+    showHeight(last.level, 2500);
   }
   if (e.key === "Escape") goBack();
   if (view.tool.kind === "copiar" && copier()?.clip && !e.ctrlKey && !e.metaKey) {

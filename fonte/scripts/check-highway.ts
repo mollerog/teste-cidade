@@ -1,7 +1,7 @@
 // Confere as regras do jogo sem abrir a tela. Rode com: npm run check
 import { LEVELS, type Cls, type Height } from "../src/highway/levels";
 import { shapeOf } from "../src/highway/junction";
-import { Net, type Mode } from "../src/highway/net";
+import { Net, rampOf, RISE, spanOf, TIMES, type Mode } from "../src/highway/net";
 import { Traffic } from "../src/highway/traffic";
 
 const level = LEVELS[0];
@@ -102,10 +102,22 @@ check("trocar de novo inverte a mão", ramp.swap(one.id, "rua-unica") === "" && 
 check("troca muda tipo e custo", ramp.swap(one.id, "avenida-tripla") === "" && ramp.edges.get(one.id)!.cost > one.cost);
 const over = new Net(level);
 over.build(plan(over, [-136, -50, 0, -34, "avenida"]));
-const price = ([1, 2, 3] as Height[]).map((h) => plan(over, [-60, -100, -60, 90, "rua", h]));
+const price = ([1, 2, 3] as Height[]).map((h) => plan(over, h === 3 ? [-145, -100, 140, 60, "rua", h] : [-60, -100, -60, 90, "rua", h]));
 check("elevado passa por cima sem abrir cruzamento", price.every((p) => p.ok) && over.build(price[0]) && junctions(over).length === 0, price.map((p) => p.why || p.cost));
 const dug = new Net(level);
-check("dois túneis na mesma profundidade não se cruzam", dug.build(plan(dug, [-75, -100, 25, 70, "rua", -1])) && !plan(dug, [45, -100, -55, 72, "rua", -1]).ok && plan(dug, [45, -100, -55, 72, "rua", -2]).ok, [plan(dug, [45, -100, -55, 72, "rua", -1]).why, plan(dug, [45, -100, -55, 72, "rua", -2]).why]);
+const deep = (h: Height) => plan(dug, [45, -100, -75, 90, "rua", h]);
+check("dois túneis na mesma profundidade não se cruzam", dug.build(plan(dug, [-75, -100, 45, 90, "rua", -1])) && !deep(-1).ok && deep(-2).ok, [deep(-1).why, deep(-2).why]);
+check("altura, rampa e custo de cada nível", JSON.stringify(([-3, -2, -1, 1, 2, 3] as Height[]).map((h) => [h * RISE, rampOf(h), TIMES[h]])) === "[[-15,130,7],[-10,90,5],[-5,50,3],[5,50,2],[10,90,3],[15,130,4]]");
+const flat = new Net(level);
+check("via menor que as duas rampas é recusada", plan(flat, [-60, -100, -60, spanOf(1) - 102, "rua", 1]).why.startsWith("Elevado curto") && plan(flat, [-60, -100, -60, spanOf(1) - 102, "rua", -1]).why.startsWith("Túnel curto"));
+flat.build(plan(flat, [-136, -50, 0, -34, "avenida"]));
+const edge = (h: Height) => plan(flat, [-60, -85, -60, 60, "rua", h]).why;
+check("no meio da rampa não passa por cima nem por baixo", edge(1).includes("rampa") && edge(-1).includes("rampa"), [edge(1), edge(-1)]);
+const old = new Net(level);
+old.build(plan(old, [-60, -100, -60, 90, "rua", 1]));
+const made = [...old.edges.values()].find((e) => e.level === 1)!;
+made.pts = [{ x: -60, z: -100 }, { x: -60, z: -10 }];
+check("elevado salvo com rampa antiga ainda chega em cima", Math.abs(old.heightAt(old.path({ ...made, id: -1 }), 1, 45) - RISE) < 0.05);
 
 // ---- Obra ----
 const site = new Net(level);

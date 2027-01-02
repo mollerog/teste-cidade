@@ -38,6 +38,16 @@ export function heightIcon(h: Height) {
   return svg(34, 44, s);
 }
 
+/** Perfil da menor via do nível, na mesma escala de comprimento em todos eles. */
+export function profileIcon(h: Height, ramp: number, span: number, rise: number) {
+  const ground = h < 0 ? 12 : 34;
+  const [x0, x1] = [150 - span / 2, 150 + span / 2];
+  const y = ground - rise * h * 1.6;
+  const slope = (a: number, b: number, from: number, to: number) => `C${a + (b - a) * 0.5} ${from} ${a + (b - a) * 0.5} ${to} ${b} ${to}`;
+  const road = `M${x0} ${ground}${slope(x0, x0 + ramp, ground, y)}H${x1 - ramp}${slope(x1 - ramp, x1, y, ground)}`;
+  return svg(300, 46, `<path d="M0 ${ground}h300v${46 - ground}H0z" fill="#b98a5e"/><path d="M0 ${ground}h300v3H0z" fill="#7f9a4c"/><path d="${road}" fill="none" stroke="#23302f" stroke-width="4"/>${[x0 + ramp, x1 - ramp].map((x) => `<circle cx="${x}" cy="${y}" r="3.5" fill="#e85d1a"/>`).join("")}`);
+}
+
 const line = (d: string, extra = "") => svg(26, 26, `<g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${d}</g>${extra}`);
 const dot = (x: number, y: number) => `<circle cx="${x}" cy="${y}" r="3" fill="currentColor"/>`;
 export const ICON = {

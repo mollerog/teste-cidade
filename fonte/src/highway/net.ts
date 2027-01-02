@@ -63,7 +63,7 @@ export const divideAt = (c: Cls) => (oneWay(c) ? 0 : ((SPEC[c].lanes[1] - SPEC[c
 /** Do eixo da via ao meio da faixa, para a direita de quem anda nela; 0 é a faixa da esquerda. `back` é o sentido contrário ao do desenho. */
 export const laneAt = (c: Cls, lane: number, back = false) => (oneWay(c) ? LANE * (lane + 0.5 - SPEC[c].lanes[0] / 2) : (back ? -1 : 1) * divideAt(c) + SPEC[c].median + LANE * (lane + 0.5));
 /** Quanto o metro encarece em cada altura. */
-export const TIMES: Record<Height, number> = { [-3]: 4.6, [-2]: 3.6, [-1]: 2.6, 0: 1, 1: 2, 2: 2.8, 3: 3.6 } as Record<Height, number>;
+export const TIMES: Record<Height, number> = { [-3]: 7, [-2]: 5, [-1]: 3, 0: 1, 1: 2, 2: 3, 3: 4 } as Record<Height, number>;
 export const minCurve = (p: Path) => minRadius(p.pts);
 /** Ângulo com que a alça encosta na via. */
 const RAMP_ANGLE = 0.92;
@@ -84,10 +84,16 @@ const WATER_TIMES = 2.4;
 export const STOP_GAP = 4.6;
 /** Da boca do cruzamento até a linha de parada; dentro da rotatória não há faixa de pedestre, então a linha fica mais perto. */
 export const gapOf = (e: Edge) => (e.ring ? 1 : STOP_GAP);
-/** Elevado: onde a rampa começa, altura de cada nível e comprimento da rampa. */
+/** Trecho plano na ponta do elevado, para o cruzamento caber; já conta dentro da rampa. */
 export const LEAD = 16;
-export const RISE = 5.6;
-export const rampOf = (h: number) => [0, 26, 42, 58][Math.abs(h)];
+/** Metros que cada nível sobe ou desce. */
+export const RISE = 5;
+/** Da ponta da via até chegar na altura do nível. */
+export const rampOf = (h: number) => (h ? 10 + 40 * Math.abs(h) : 0);
+/** Menor via que cabe no nível: uma rampa em cada ponta e um respiro no meio. */
+export const spanOf = (h: number) => 2 * rampOf(h) + 6;
+/** Diferença de altura para uma via passar pela outra: o caminhão mais a laje. */
+const CLEAR = 4.4;
 /** Distância da ponta até a boca do túnel. */
 export const PORTAL = 24;
 
@@ -349,11 +355,18 @@ export class Net {
     return this.river.nearest(p).d < this.level.river.width / 2 + pad;
   }
 
-  /** Altura da pista em cada ponto da via. */
+  /** Rampa da via; obra salva quando a rampa era mais curta sobe no espaço que tem. */
+  private climb(path: Path, level: Height, s: number, flat: number) {
+    const l = path.length;
+    const ramp = Math.min(rampOf(level), l / 2 - 3);
+    return RISE * level * smooth((Math.min(s, l - s) - flat) / Math.max(1, ramp - flat));
+  }
+
+  /** Altura da pista que se vê em cada ponto da via. */
   heightAt(path: Path, level: Height, s: number) {
     const l = path.length;
     let h = 0;
-    if (level > 0) h = RISE * level * smooth((Math.min(s, l - s) - LEAD) / rampOf(level));
+    if (level > 0) h = this.climb(path, level, s, LEAD);
     if (level >= 0) {
       const gap = this.river.nearest(path.at(s)).d - this.level.river.width / 2;
       const near = Math.min(s, l - s);
@@ -362,9 +375,24 @@ export class Net {
     return h;
   }
 
-  /** Longe o bastante da boca do túnel para outra via passar por cima. */
+  /** Altura de verdade, com o túnel descendo a partir da boca. */
+  private depthAt(path: Path, level: Height, s: number) {
+    return level < 0 ? this.climb(path, level, s, PORTAL) : this.heightAt(path, level, s);
+  }
+
+  /** Fundo o bastante para outra via passar por cima. */
   private buried(path: Path, level: Height, s: number) {
-    return level < 0 && s > PORTAL + 9 && s < path.length - PORTAL - 9;
+    return level < 0 && this.depthAt(path, level, s) < -CLEAR;
+  }
+
+  /** As duas vias passam uma pela outra com folga, no eixo e na largura toda da pista? */
+  private clears(a: Path, la: Height, ca: Cls, sa: number, b: Path, lb: Height, cb: Cls, sb: number) {
+    const gap = (da: number, db: number) => this.depthAt(a, la, Math.max(0, Math.min(a.length, sa + da))) - this.depthAt(b, lb, Math.max(0, Math.min(b.length, sb + db)));
+    const mid = gap(0, 0);
+    if (Math.abs(mid) <= CLEAR) return false;
+    const sin = Math.max(0.3, Math.abs(cross(a.dir(sa), b.dir(sb))));
+    const [wa, wb] = [halfOf(cb) / sin, halfOf(ca) / sin];
+    return [-wa, wa].every((d) => gap(d, 0) * Math.sign(mid) > CLEAR) && [-wb, wb].every((d) => gap(0, d) * Math.sign(mid) > CLEAR);
   }
 
   hidden(path: Path, level: Height, s: number) {
@@ -650,9 +678,7 @@ export class Net {
     const loose = (s: Snap) => s.kind === "node" && this.degree(s.id) === 1;
     if (l < (loose(from) && loose(to) ? 9 : 20)) return SHORT;
     if (minRadius(path.pts) < SPEC[cls].tight) return TIGHT;
-    if (level > 0 && l < 2 * (LEAD + rampOf(level)) + 6) return `Elevado curto: as rampas pedem ${2 * (LEAD + rampOf(level)) + 6} m.`;
-    const deep = 2 * PORTAL + 4 - 20 * level;
-    if (level < 0 && l < deep) return `Túnel curto: nesta profundidade ele pede ${deep} m.`;
+    if (level && l < spanOf(level)) return `${level > 0 ? "Elevado" : "Túnel"} curto: duas rampas de ${rampOf(level)} m pedem ${spanOf(level)} m de via.`;
     for (const p of path.pts) if (Math.abs(p.x) > BUILD.x - 4 || Math.abs(p.z) > BUILD.z - 4) return "Fora da área de obra.";
     for (const s of [from, to]) {
       if (s.kind === "node" && this.degree(s.id) >= 4) return "Esse cruzamento já tem quatro vias.";
@@ -683,11 +709,11 @@ export class Net {
       const other = this.path(e);
       for (const hit of crossings(path, other)) {
         if (shared.has(e.id) && (hit.sa < 2 || hit.sa > l - 2)) continue;
-        const mine = this.buried(path, level, hit.sa) ? level * 7 : this.heightAt(path, level, hit.sa);
-        const its = this.buried(other, e.level, hit.sb) ? e.level * 7 : this.heightAt(other, e.level, hit.sb);
-        if (Math.abs(mine - its) > 4.4) continue;
-        if (mine < 0 && its < 0) return "Já passa um túnel nessa profundidade.";
-        if (Math.abs(mine) > 0.25 || Math.abs(its) > 0.25) return "Aqui falta altura para passar. Mude o nível.";
+        if (this.clears(path, level, cls, hit.sa, other, e.level, e.cls, hit.sb)) continue;
+        const mine = this.depthAt(path, level, hit.sa);
+        const its = this.depthAt(other, e.level, hit.sb);
+        if (mine < 0 && its < 0 && level === e.level) return "Já passa um túnel nessa profundidade.";
+        if (Math.abs(mine) > 0.25 || Math.abs(its) > 0.25) return "Aqui a rampa ainda não tem altura para passar. Afaste a ponta ou mude o nível.";
         if (level !== 0 || e.level !== 0) return "Elevado e túnel não abrem cruzamento no meio.";
         if (e.ring) return "Termine na borda da rotatória, sem atravessar.";
         if (Math.min(hit.sa, l - hit.sa) < 20) return "Cruzamentos perto demais um do outro.";
@@ -788,7 +814,7 @@ export class Net {
       if (e.ring && (hits.length || inside)) return "Já existe uma rotatória aqui.";
       if (e.level !== 0) {
         if (inside) return "Um elevado ou túnel termina aqui dentro.";
-        if (hits.some((h) => !this.buried(other, e.level, h.sb) && Math.abs(this.heightAt(other, e.level, h.sb)) < 4.4)) return "Aqui falta altura para passar por baixo.";
+        if (hits.some((h) => !this.clears(path, 0, plan.cls, h.sa, other, e.level, e.cls, h.sb))) return "Aqui falta altura para passar por baixo.";
       } else if (hits.length) {
         if (e.fixed && hits.length > 1) return "A via da cidade não pode ficar dentro da rotatória.";
       } else if (!inside && path.pts.some((p) => other.nearest(p).d < half + halfOf(e.cls) + 1.5)) return "Perto demais de outra via.";
