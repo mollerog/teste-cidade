@@ -754,7 +754,7 @@ function opened(m: Mesher, net: Net, n: Node, arms: Arm[]) {
   }
 }
 
-/** A obra como ela vai ficar: constrói de verdade, desenha só o que é novo ou mudou e desfaz. */
+/** A obra como ela vai ficar: constrói de verdade, desenha só o que é novo ou mudou e desfaz. `joins` diz se ela forma um cruzamento. */
 export function finalGeometry(net: Net, plan: Plan) {
   const keep = net.save();
   const old = [...net.edges.values()].filter((e) => !e.deco).map((e) => ({ id: e.id, cls: e.cls, path: new Path(e.pts) }));
@@ -770,6 +770,7 @@ export function finalGeometry(net: Net, plan: Plan) {
   });
   const nodes = new Set(fresh.flatMap((e) => [e.a, e.b]));
   for (const id of net.nodes.keys()) if (!had.has(id)) nodes.add(id);
+  let joins = false;
   for (const e of fresh) {
     road(m, net, e);
     const path = net.path(e);
@@ -779,6 +780,7 @@ export function finalGeometry(net: Net, plan: Plan) {
     const n = net.nodes.get(id)!;
     const arms = net.armsOf(id);
     if (!arms.length || n.place || n.deco) continue;
+    joins ||= arms.length > 2;
     if (arms.length === 2) {
       if (!elbow(m, n, arms)) jointMarks(m, net, n, arms);
       continue;
@@ -796,7 +798,7 @@ export function finalGeometry(net: Net, plan: Plan) {
   net.load(keep);
   // De onde a via sai e até onde ela vai.
   const path = new Path(plan.pts);
-  for (const s of [0, path.length]) {
+  for (const s of plan.ring ? [] : [0, path.length]) {
     const [o, t] = [path.at(s), path.dir(s)];
     const r = right(t);
     const y = Math.max(0, net.heightAt(path, plan.level, s)) + 0.7;
@@ -805,7 +807,7 @@ export function finalGeometry(net: Net, plan: Plan) {
     if (oneWay(plan.cls)) for (const w of [-1, 1]) m.ribbon([add(add(o, t, -0.5), r, w * 0.95), add(o, t, 0.6)], -0.22, 0.22, y + 0.05, C.white);
     else disc(0.7, 0.05, C.white);
   }
-  return m.build();
+  return { geometry: m.build(), joins };
 }
 
 /** Desenho transparente da via que o jogador está puxando. */
