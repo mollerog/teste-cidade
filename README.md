@@ -6,7 +6,10 @@ Abra o `index.html` da raiz com dois cliques. É um arquivo só e não precisa d
 
 ## Modos
 
-- **Campanha**: o mesmo desafio em três tamanhos de mapa, cada um com a obra salva à parte. Fácil é o mapa normal, com 3 cidades. Médio tem o dobro da área, com 4 cidades e 1 rodovia de fora. Difícil tem 4 vezes a área, com 5 cidades e 2 rodovias de fora.
+- **Campanha**: três missões, cada uma em três tamanhos de mapa, com a obra salva à parte. Fácil é o mapa normal; Médio tem o dobro da área e ganha uma rodovia de fora; Difícil tem 4 vezes a área, com 5 cidades e 2 rodovias de fora.
+  1. **Grande São Paulo**: atravesse o Tietê.
+  2. **Serra do Mar**: a serra só se atravessa por túnel; na garganta cabe uma via.
+  3. **Baixada Santista**: o canal do porto aceita uma travessia só (duas no Difícil).
 - **Sandbox**: mapa livre, do tamanho do difícil.
 
 ## Como jogar
@@ -25,7 +28,7 @@ Abra o `index.html` da raiz com dois cliques. É um arquivo só e não precisa d
    - **Preferência**: qual faixa passa direto, cede a vez ou para sempre.
    - **Semáforo**: fases, ordem, tempo de verde, atraso do ciclo e posição do poste.
 4. **Solte o trânsito**. Se a fila alcança a placa de uma cidade, o teste acaba.
-5. São três dias, cada um mais cheio: Domingo, Dia útil e Véspera de feriado. Cada dia dá até três estrelas: aguentar o pico, ficar no orçamento e manter a espera média baixa.
+5. São três dias, cada um mais cheio (na Grande São Paulo: Domingo, Dia útil e Véspera de feriado). Cada dia dá até três estrelas: aguentar o pico, ficar no orçamento e manter a espera média baixa.
 
 No **Sandbox**, em cima do mapa:
 
@@ -44,6 +47,7 @@ npm install
 npm run dev      # abre o jogo em modo de desenvolvimento
 npm run check    # confere as regras sem abrir a tela
 npm run check:maps  # confere o mapa de cada dificuldade
+npm run check:missions  # confere as outras missões
 npm run types    # confere os tipos
 npm run build    # gera ../index.html
 ```
@@ -51,6 +55,7 @@ npm run build    # gera ../index.html
 Tudo fica em `fonte/src/highway`:
 
 - `menu.ts`: a tela de início. A foto de fundo é `public/inicio.webp`, tirada do jogo por `scripts/foto.mjs`.
+- `missions.ts`, `relief.ts`, `landmarks.ts`: as outras missões, a serra e o cenário delas.
 - `levels.ts`: os mapas e as dificuldades, os nomes das cidades, a quantidade de carros e o orçamento.
 - `net.ts`: as vias, a obra e os ajustes dos cruzamentos.
 - `junction.ts`: conflitos e preferência entre as rotas de um cruzamento.
