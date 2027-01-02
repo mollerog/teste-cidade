@@ -218,7 +218,7 @@ const pick = (net: Net, x: number, z: number, X: number, Z: number, min: number)
     const spot = (d: number, l: number) => { const t = path.dir(s + d); const c = path.at(s + d); return { x: c.x - t.z * l, z: c.z + t.x * l }; };
     const p = spot(0, lat);
     const on = net.sided(net.snap(p), p, cls, leaving);
-    const far = { kind: "free" as const, p: spot((leaving ? 42 : -42) * Math.sign(lat || 1), Math.sign(lat || 1) * (lat < 0 ? 26 : 45)) };
+    const far = { kind: "free" as const, p: spot((leaving ? 42 : -30) * Math.sign(lat || 1), Math.sign(lat || 1) * (!leaving ? 24 : lat < 0 ? 26 : 45)) };
     const before = net.spent;
     const plan = leaving ? net.plan(on, far, cls, 0) : net.plan(far, on, cls, 0);
     const done = net.build(plan);
@@ -257,6 +257,19 @@ const pick = (net: Net, x: number, z: number, X: number, Z: number, min: number)
     check(`trânsito usa a alça de ${cls} sem bater`, ok && sides && !r.crash && r.t.served >= plain.t.served, [plan.why, sides, r.crash]);
     console.log("     com alça:", r.t.phase, r.t.served, r.t.meanWait.toFixed(1), "| sem:", plain.t.phase, plain.t.served, plain.t.meanWait.toFixed(1));
   }
+}
+
+// ---- Saída e entrada em lados opostos, a poucos metros ----
+for (const [z, draw] of [[46, "curva"], [50, "curva"], [55, "curva"], [62, "curva"], [70, "curva"], [55, "reta"]] as const) {
+  const net = build(T);
+  const go = (x: number, z: number, X: number, Z: number) => {
+    const [a, b] = [net.sided(net.snap({ x, z }), { x, z }, "rua-unica", true), net.sided(net.snap({ x: X, z: Z }), { x: X, z: Z }, "rua-unica", false)];
+    const plan = net.plan(a, b, "rua-unica", 0, draw);
+    return [net.build(plan), plan.why];
+  };
+  const [one, two] = [go(-95, -41, -35, 62), go(-25, z, 50, -33)];
+  const r = run(net, 1);
+  check(`saída a ${z - 62} m da entrada do outro lado, em ${draw}, sem bater`, !!one[0] && !!two[0] && !r.crash, [one, two, r.crash, r.t.served]);
 }
 
 // ---- Ponta repartida por faixa ----

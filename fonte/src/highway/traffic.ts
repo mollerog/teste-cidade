@@ -1,7 +1,7 @@
 import { neg, offset, Path, rng, type V } from "./geo";
 import type { Day, Level } from "./levels";
 import { atGrade, clash, givesWay, routePath } from "./junction";
-import { gapOf, isFast, laneAt, minCurve, Net, SPEC, type Arm, type Node, type Turn } from "./net";
+import { cutOf, gapOf, isFast, laneAt, minCurve, Net, SPEC, type Arm, type Node, type Turn } from "./net";
 
 export type Phase = "obra" | "pico" | "pausa" | "venceu" | "perdeu";
 /** Velocidade de quem passa num cruzamento direto de rodovia, em m/s. */
@@ -219,7 +219,7 @@ export class Traffic {
           const edge = m.from.edge;
           const conn: Conn = {
             id: this.conns.length, node: n, from, to, arm: m.from, lane: m.lane, key: m.key, turn: m.turn, head: neg(m.from.dir), path,
-            rise: (s) => (s < back ? net.heightAt(m.from.out, edge.level, m.from.setback + gapOf(edge) + back - s) : 0),
+            rise: (s) => (s < back ? net.heightAt(m.from.out, edge.level, cutOf(m.from) + gapOf(m.from) + back - s) : 0),
             vmax: joint ? from.vmax : open ? Math.min(slow, from.vmax, m.turn === "reto" ? 13 : 9) : Math.min(slow, from.vmax), free: false, zip: !open && m.turn === "reto", rivals: [], split: new Map(), users: [],
           };
           this.conns.push(conn);
@@ -308,6 +308,10 @@ export class Traffic {
     if (room < car.len + 2 && (tail || room < c.to.path.length)) return false;
     // Rotatória cheia trava em círculo: quem chega só entra se sobrar vaga em outro trecho dela.
     if (c.to.ring && !c.from.ring && !this.segs.some((s) => s.ring === c.to.ring && s !== c.to && this.airy(s))) return false;
+    // Entre duas saídas vizinhas não dá para esperar: só passa se ninguém estiver entrando logo depois.
+    if (!force && c.turn === "reto" && c.to.path.length < 30 && this.net.isJunction(c.node)) for (const o of c.to.outs) {
+      if (o.turn === "reto" && this.soft.has(o.node) && o.rivals.some((r) => r.conn.turn !== "reto" && r.conn.users.some((u) => u.conn === r.conn))) return false;
+    }
     const own = c.zip || mode === "livre" ? "segue" : this.net.ruleFor(c.node, c.arm, c.lane, c.turn);
     const lit = own === "luz";
     if (c.free && !lit) return true;
@@ -332,6 +336,8 @@ export class Traffic {
         const rear = u.conn === o ? u.s - u.len : u.seg === o.to ? o.path.length + u.s - u.len : -u.len;
         if (rear < (c.zip ? theirs[0] + 1 : theirs[1])) return false;
       }
+      // No trecho curto entre duas saídas, quem já foi liberado lá atrás não consegue parar.
+      if (force && o.from.path.length < 30 && o.turn === "reto" && this.conns.some((k) => k.to === o.from && k.users.length)) return false;
       if (c.zip || force || !givesWay(this.net, c.node, c, o, this.soft.has(c.node))) continue;
       if (mode === "semaforo" && this.net.ruleFor(o.node, o.arm, o.lane, o.turn) === "luz") {
         const light = this.light(o.node, o.key);
@@ -345,6 +351,14 @@ export class Traffic {
         if (d > 75) break;
         if (o.from.cars[0] !== r && r.v < 0.3) continue;
         if ((d + theirs[0]) / Math.max(r.v, 6) < clear + margin) return false;
+      }
+      // Trecho curto entre duas saídas vizinhas: quem vem por ele ainda está no trecho de antes.
+      const span = o.from.path.length;
+      if (span < 30 && o.turn === "reto") for (const k of this.conns) {
+        if (k.to !== o.from) continue;
+        const late = (d: number, v: number) => (d + theirs[0]) / Math.max(v, 6) < clear + margin;
+        if (k.users.some((u) => (u.conn === k || u.seg === k.from) && late(span + k.path.length - u.s + (u.conn ? 0 : k.from.path.length), u.v))) return false;
+        if (k.from.cars.some((r) => r.next === k && !r.go && (r === k.from.cars[0] || r.v > 0.3) && late(span + k.path.length + k.from.path.length - r.s, r.v))) return false;
       }
     }
     return true;

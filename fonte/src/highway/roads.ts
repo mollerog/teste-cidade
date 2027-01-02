@@ -2,7 +2,7 @@ import { add, arc, bezier, cross, dist, dot, neg, Path, right, type V } from "./
 import { BUILD, type Cls } from "./levels";
 import { axisOf, shapeOf } from "./junction";
 import { Mesher } from "./mesher";
-import { gapOf, halfOf, sidesOf, isFast, LANE, laneKey, lanesIn, lanesOut, laneAt, Net, oneWay, PORTAL, SPEC, type Arm, type Edge, type Node, type Plan } from "./net";
+import { cutOf, gapOf, halfOf, sidesOf, isFast, LANE, laneKey, lanesIn, lanesOut, laneAt, Net, oneWay, PORTAL, SPEC, type Arm, type Edge, type Node, type Plan, type Spur } from "./net";
 
 const C = {
   walk: "#c9bda6", shoulder: "#b9ae97", kerb: "#e6dcc8", road: "#474a50", fast: "#3f4349", white: "#f2eee2", yellow: "#f0b62e",
@@ -93,7 +93,7 @@ function arrow(m: Mesher, out: Path, d: number, lat: number, turns: Set<string>)
 }
 
 /** Emenda ou cotovelo entre duas vias: um arco só, com as bordas paralelas ao eixo. */
-function elbow(m: Mesher, n: Node, arms: Arm[]) {
+function elbow(m: Mesher, n: Node, arms: Arm[], plain = false) {
   // O arco anda no sentido em que a via foi desenhada, para as faixas caírem do lado certo.
   const [a, b] = !arms[0].atA || arms[1].atA ? arms : [arms[1], arms[0]];
   const path = new Path(arc(a.out.at(a.setback), neg(a.out.dir(a.setback)), b.out.at(b.setback), b.out.dir(b.setback)));
@@ -109,7 +109,7 @@ function elbow(m: Mesher, n: Node, arms: Arm[]) {
     for (let i = 1; i < rim.length; i++) m.poly([rim[i - 1][0], rim[i - 1][1], rim[i][1], rim[i][0]], y, color);
   }
   const same = a.edge.cls === b.edge.cls && (a.atA !== b.atA || SPEC[a.edge.cls].lanes[0] === SPEC[a.edge.cls].lanes[1]);
-  if (!same || n.custom) {
+  if (!same || (n.custom && !plain)) {
     if (!n.deco) guides(m, path, a, b);
     return false;
   }
@@ -133,6 +133,62 @@ function guides(m: Mesher, path: Path, a: Arm, b: Arm) {
   if (oneWay(a.edge.cls) && oneWay(b.edge.cls) && a.atA !== b.atA) {
     const [p, q] = a.atA ? [a.left, b.right] : [-a.right, -b.left];
     m.ribbon(along(p - Math.sign(p) * 0.25, q - Math.sign(q) * 0.25).pts, -0.08, 0.08, Y.mark, C.yellow);
+  }
+}
+
+/** Saída ou entrada lateral: a via principal segue inteira e a nova se solta dela, com um bico pintado entre as duas. */
+function spurred(m: Mesher, net: Net, n: Node, { kid, along, other, f, leaving }: Spur, whole = true) {
+  if (whole) {
+    if (!elbow(m, n, [other, along], true) && !oneWay(along.edge.cls)) axes(m, [[other, along]]);
+  }
+  const r = right(f);
+  // Coordenadas no rumo da via: x para a frente, y para fora.
+  const way = leaving ? 1 : -1;
+  const at = (x: number, y: number) => add(add(n, f, x * way), r, y);
+  const rim = (s: number, side: number) => add(kid.out.at(s), right(kid.out.dir(s)), side);
+  const x = (p: V) => ((p.x - n.x) * f.x + (p.z - n.z) * f.z) * way;
+  const edge = (a: Arm) => (dot(a.dir, f) > 0 ? a.right : a.left);
+  const [out, inn] = leaving ? [kid.right, -kid.left] : [-kid.left, kid.right];
+  const { outer, inner } = kid.spur!;
+  const cls = kid.edge.cls;
+  // Canto de fora, arredondado.
+  for (const [grow, y, color] of [[WALK, Y.walk, verge(cls)], [0.28, Y.kerb, C.kerb], [0, Y.road, tone(cls)]] as const) {
+    const e = edge(other) + grow;
+    const c = at(x(rim(outer, out)), e);
+    const [p, q] = [at(x(c) - 4, e), rim(Math.min(kid.out.length, outer + 4), out + Math.sign(out) * grow)];
+    const curve = Array.from({ length: 9 }, (_, i) => { const u = i / 8; return { x: (1 - u) ** 2 * p.x + 2 * u * (1 - u) * c.x + u * u * q.x, z: (1 - u) ** 2 * p.z + 2 * u * (1 - u) * c.z + u * u * q.z }; });
+    const core = at(x(c), edge(other) - 0.5);
+    for (let i = 1; i < curve.length; i++) m.poly([core, curve[i - 1], curve[i]], y, color);
+  }
+  // Faixa extra que vira a saída: o asfalto dela segue inteiro até a via nova.
+  if (edge(other) > edge(along) + 1) m.poly([at(-3, edge(other) - LANE), at(-3, edge(other)), rim(outer + 2, out), rim(outer + 2, inn)], Y.road, tone(cls));
+  // Bico entre as duas, até a folga da calçada.
+  const e = edge(along);
+  const gap = (s: number) => { const p = rim(s, inn); return (p.x - n.x) * r.x + (p.z - n.z) * r.z - e; };
+  let s0 = inner;
+  while (s0 > 0 && gap(s0) > 0) s0 -= 0.25;
+  const steps = Math.max(1, Math.ceil((inner - s0) / 1));
+  const foot = (s: number) => at(x(rim(s, inn)), e);
+  for (let i = 1; i <= steps; i++) {
+    const [u, v] = [s0 + ((inner - s0) * (i - 1)) / steps, s0 + ((inner - s0) * i) / steps];
+    m.poly([foot(u), rim(u, inn), rim(v, inn), foot(v)], Y.road, tone(cls));
+  }
+  m.poly([foot(inner), rim(inner, inn), rim(inner + 0.3, inn), at(x(foot(inner)) + 0.3, e)], Y.kerb, C.kerb);
+  for (const u of [0.55, 0.95]) {
+    const s = s0 + (inner - s0) * u;
+    const [p, q] = [foot(s), rim(s, inn)];
+    const tip = at((x(p) + x(q)) / 2 - dist(p, q) * 0.7, e + gap(s) / 2);
+    m.ribbon([p, tip], -0.09, 0.09, Y.mark, C.white);
+    m.ribbon([tip, q], -0.09, 0.09, Y.mark, C.white);
+  }
+  // Quem entra e espera tem uma linha tracejada; com semáforo, a linha é cheia.
+  const shape = shapeOf(net, n);
+  const lit = n.mode === "semaforo";
+  for (const a of [kid, along, other]) for (let l = 0; l < lanesIn(a); l++) {
+    if (!lit && (a !== kid || !shape.busy.has(laneKey(a, l)))) continue;
+    const [mid, d] = [-laneAt(a.edge.cls, l), cutOf(a) + gapOf(a) + net.stopOf(n.id, a).back];
+    if (d + 1 > a.out.length) continue;
+    for (const k of lit ? [0] : [-1.2, -0.4, 0.4, 1.2]) patch(m, a.out, d, d + 0.4, mid + k - (lit ? LANE / 2 - 0.15 : 0.22), mid + k + (lit ? LANE / 2 - 0.15 : 0.22), C.white);
   }
 }
 
@@ -193,7 +249,7 @@ function crossMarks(m: Mesher, net: Net, n: Node, arms: Arm[]) {
       if (Math.abs(l + 0.27) > SPEC[cls].median) patch(m, a.out, b + 0.9, b + 3.7, l, l + 0.55, C.white);
     }
     if (!shape) continue;
-    const line = b + gapOf(a.edge) + net.stopOf(n.id, a).back;
+    const line = b + gapOf(a) + net.stopOf(n.id, a).back;
     keys.forEach((key, lane) => {
       const mid = laneAt(cls, lane);
       const turns = new Set(shape.routes.filter((k) => k.key === key).map((k) => k.turn as string));
@@ -232,8 +288,8 @@ function axes(m: Mesher, through: [Arm, Arm][]) {
     else for (const k of [-0.2, 0.2]) d.band(0, axis.length, k - 0.08, k + 0.08, Y.mark, C.yellow);
     for (const arm of [a, b]) {
       const c = new Deck(m, arm.out, () => 0, 2);
-      if (SPEC[arm.edge.cls].median) divider(c, arm.setback, Math.min(arm.out.length, arm.setback + gapOf(arm.edge) + 0.5), arm.edge.cls);
-      else for (const k of [-0.2, 0.2]) c.band(arm.setback, Math.min(arm.out.length, arm.setback + gapOf(arm.edge) + 0.5), k - 0.08, k + 0.08, Y.mark, C.yellow);
+      if (SPEC[arm.edge.cls].median) divider(c, arm.setback, Math.min(arm.out.length, arm.setback + gapOf(arm) + 0.5), arm.edge.cls);
+      else for (const k of [-0.2, 0.2]) c.band(arm.setback, Math.min(arm.out.length, arm.setback + gapOf(arm) + 0.5), k - 0.08, k + 0.08, Y.mark, C.yellow);
     }
   }
 }
@@ -304,7 +360,7 @@ function lanes(d: Deck, cls: Cls, a: number, b: number, m0: number, m1: number) 
 
 function road(m: Mesher, net: Net, e: Edge) {
   const path = net.path(e);
-  const cut = (atA: boolean) => net.trim(e, atA, false);
+  const cut = (atA: boolean) => net.edgeOf(e, atA);
   let [s0, s1] = [cut(true), path.length - cut(false)];
   const root = net.nodes.get(e.a)!;
   // Fora da área de obra quem desenha esta pista é o cenário.
@@ -315,10 +371,18 @@ function road(m: Mesher, net: Net, e: Edge) {
   const spans: [number, number][] = e.level < 0 ? [[s0, PORTAL + 1], [path.length - PORTAL - 1, s1]] : [[s0, s1]];
   for (const [a, b] of spans) {
     if (b <= a) continue;
-    d.band(a, b, -left - WALK, side + WALK, Y.walk, verge(e.cls));
-    d.band(a, b, -left - 0.28, side + 0.28, Y.kerb, C.kerb);
-    d.band(a, b, -left, side, Y.road, tone(e.cls));
-    const [m0, m1] = [a + (s0 === a && net.armsOf(e.a).length > 2 ? gapOf(e) + 0.5 : 0), b - (s1 === b && net.armsOf(e.b).length > 2 ? gapOf(e) + 0.5 : 0)];
+    // Na saída lateral o asfalto começa dentro da via, e cada calçada só onde ele já está fora dela.
+    const [p, q] = [s0 === a ? net.armsOf(e.a) : [], s1 === b ? net.armsOf(e.b) : []].map((l, i) => l.find((x) => x.edge === e && x.atA === !i)?.spur);
+    const rim = (k: 0 | 1) => [p ? p[k ? "outer" : "inner"] : a, q ? path.length - q[k ? "outer" : "inner"] : b] as const;
+    for (const [grow, y, color] of [[WALK, Y.walk, verge(e.cls)], [0.28, Y.kerb, C.kerb]] as const) {
+      if (!p && !q) d.band(a, b, -left - grow, side + grow, y, color);
+      else for (const k of [0, 1] as const) {
+        const [u, v] = rim(k);
+        if (v > u) d.band(u, v, k ? 0 : -left - grow, k ? side + grow : 0, y, color);
+      }
+    }
+    d.band(p ? 0 : a, q ? path.length : b, -left, side, Y.road, tone(e.cls));
+    const [m0, m1] = [a + (s0 === a && net.armsOf(e.a).length > 2 ? (gapOf(net.armsOf(e.a).find((x) => x.edge === e && x.atA)!) && gapOf(net.armsOf(e.a).find((x) => x.edge === e && x.atA)!) + 0.5) : 0), b - (s1 === b && net.armsOf(e.b).length > 2 ? (gapOf(net.armsOf(e.b).find((x) => x.edge === e && !x.atA)!) && gapOf(net.armsOf(e.b).find((x) => x.edge === e && !x.atA)!) + 0.5) : 0)];
     if (m1 - m0 < 2) continue;
     lanes(d, e.cls, a, b, m0, m1);
   }
@@ -407,6 +471,11 @@ export function roadGeometry(net: Net) {
       if (!elbow(m, n, arms) && !n.deco) jointMarks(m, net, n, arms);
       continue;
     }
+    const spur = net.spurAt(n);
+    if (spur) {
+      spurred(m, net, n, spur);
+      continue;
+    }
     junction(m, n, arms);
     if (arms.length > 2) crossMarks(m, net, n, arms);
   }
@@ -459,6 +528,12 @@ export function finalGeometry(net: Net, plan: Plan) {
     if (!arms.length || n.place || n.deco) continue;
     if (arms.length === 2) {
       if (!elbow(m, n, arms)) jointMarks(m, net, n, arms);
+      continue;
+    }
+    const spur = net.spurAt(n);
+    if (spur) {
+      // A via que já existia só entra na prévia quando ela também muda.
+      spurred(m, net, n, spur, fresh.includes(spur.along.edge) || fresh.includes(spur.other.edge));
       continue;
     }
     junction(m, n, arms);
@@ -532,6 +607,6 @@ export function ghostGeometry(net: Net, plan: Plan) {
 /** Poste do braço: na linha de parada, à direita de quem chega ou do outro lado. */
 export function poleSpot(net: Net, n: Node, a: Arm) {
   const stop = net.stopOf(n.id, a);
-  const d = Math.min(a.setback + gapOf(a.edge) + stop.back, a.out.length);
+  const d = Math.min(cutOf(a) + gapOf(a) + stop.back, a.out.length);
   return { p: a.out.at(d), t: a.out.dir(d), d, left: stop.left };
 }

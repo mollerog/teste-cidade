@@ -1,15 +1,15 @@
 import { add, arc, bezier, cross, crossings, dist, dot, neg, offset, Path, right, type V } from "./geo";
-import { armKey, gapOf, isHighway, laneAt, Net, oneWay, type Arm, type Node, type Route } from "./net";
+import { armKey, cutOf, gapOf, isHighway, laneAt, Net, oneWay, type Arm, type Node, type Route } from "./net";
 
 /** Linha que o carro percorre da faixa de chegada até a de saída. */
 export function routePath(net: Net, n: Node, r: Route) {
   const back = net.isJunction(n) ? net.stopOf(n.id, r.from).back : 0;
-  const near = r.from.setback + (net.isJunction(n) ? gapOf(r.from.edge) : 0);
+  const near = cutOf(r.from) + (net.isJunction(n) ? gapOf(r.from) : 0);
   const lead = offset([...r.from.out.cut(near, near + Math.max(back, 0.8))].reverse(), laneAt(r.from.edge.cls, r.lane));
-  const exit = offset(r.to.out.cut(r.to.setback, r.to.setback + 1), laneAt(r.to.edge.cls, r.outLane));
+  const exit = offset(r.to.out.cut(cutOf(r.to, false), cutOf(r.to, false) + 1), laneAt(r.to.edge.cls, r.outLane));
   const [a, b] = [lead[lead.length - 1], exit[0]];
   const da = neg(r.from.out.dir(near));
-  const db = r.to.out.dir(r.to.setback);
+  const db = r.to.out.dir(cutOf(r.to, false));
   // Numa emenda ou cotovelo, a faixa acompanha o arco do asfalto.
   if (!net.isJunction(n) && r.from !== r.to) return new Path(arc(a, da, b, db));
   const k = r.from === r.to ? Math.max(6, dist(a, b) * 0.67) : dist(a, b) * (r.turn === "reto" ? 0.35 : 0.5);
