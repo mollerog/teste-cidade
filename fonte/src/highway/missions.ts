@@ -134,6 +134,123 @@ const santista: Level = {
   theme: "litoral",
 };
 
+// ---- Brasília ----
+const brasilia: Level = {
+  ...sized({
+    id: "brasilia",
+    title: "Brasília",
+    brief: "Na capital não há semáforo: só preferência, pare, rotatória e trevo. O Lago Paranoá separa o Lago Sul. Ligue Taguatinga, Sobradinho, Gama e Lago Sul.",
+    budget: 6000,
+    peak: 180,
+    places: [
+      { id: "taguatinga", name: "Taguatinga", road: "Estrada Parque", tint: "#b3261e", cls: "rodovia", line: [{ x: -292, z: -40 }, { x: -136, z: -34 }] },
+      { id: "sobradinho", name: "Sobradinho", road: "BR-020", tint: "#1d5fa8", cls: "avenida", line: [{ x: -40, z: -236 }, { x: -40, z: -92 }] },
+      { id: "gama", name: "Gama", road: "BR-060", tint: "#1f7a4d", cls: "rodovia", line: [{ x: -40, z: 236 }, { x: -40, z: 92 }] },
+      { id: "lagosul", name: "Lago Sul", road: "Ponte JK", tint: "#8a4fa3", cls: "avenida", line: [{ x: 292, z: 30 }, { x: 136, z: 28 }] },
+    ],
+    river: {
+      name: "Lago Paranoá", width: 44,
+      line: [{ x: 90, z: -300 }, { x: 78, z: -140 }, { x: 56, z: -50 }, { x: 72, z: 40 }, { x: 60, z: 130 }, { x: 76, z: 300 }],
+    },
+    demand: [...both("taguatinga", "gama", 6), ...both("taguatinga", "sobradinho", 5), ...both("sobradinho", "gama", 6), ...both("taguatinga", "lagosul", 5), ...both("sobradinho", "lagosul", 4), ...both("gama", "lagosul", 4)],
+    days: [
+      { id: "recesso", name: "Recesso", load: 0.8, wait: 16 },
+      { id: "expediente", name: "Dia de expediente", load: 1.25, wait: 28 },
+      { id: "posse", name: "Dia de posse", load: 1.6, wait: 30 },
+    ],
+    blocks: [{ x: -104, z: -78, r: 20, look: "casas" }, { x: -104, z: 70, r: 20, look: "casas" }, { x: 20, z: 88, r: 19, look: "campo" }],
+    streets: [
+      ...grid([-250, -210, -170, -130], 96, 168, [96, 132, 168], -250, -130),
+      ...grid([-250, -210, -170, -130], -192, -120, [-192, -156, -120], -250, -130),
+      ...grid([150, 190, 230, 270], 84, 156, [84, 120, 156], 150, 270),
+    ],
+    more: {
+      medio: {
+        brief: "Na capital não há semáforo: só preferência, pare, rotatória e trevo. Agora a BR-040 traz mais gente de fora.",
+        budget: 10000,
+        places: [{ id: "br040", name: "BR-040", road: "Rodovia", tint: "#4b5d67", cls: "rodovia", gate: true, line: [{ x: -362, z: 74 }, { x: -206, z: 68 }] }],
+        demand: [...both("br040", "sobradinho", 4), ...both("br040", "lagosul", 4), ...both("br040", "gama", 3)],
+        blocks: [{ x: 160, z: -80, r: 20, look: "casas" }],
+        streets: [],
+      },
+      dificil: {
+        brief: "Na capital não há semáforo. São cinco cidades, com Planaltina, mais a BR-040 e a BR-050 chegando de fora.",
+        budget: 18000,
+        places: [
+          { id: "planaltina", name: "Planaltina", road: "BR-010", tint: "#c77700", cls: "avenida", line: [{ x: 452, z: -110 }, { x: 296, z: -104 }] },
+          { id: "br040", name: "BR-040", road: "Rodovia", tint: "#4b5d67", cls: "rodovia", gate: true, line: [{ x: -452, z: 110 }, { x: -296, z: 104 }] },
+          { id: "br050", name: "BR-050", road: "Rodovia", tint: "#6b4f3a", cls: "rodovia", gate: true, line: [{ x: 230, z: 351 }, { x: 230, z: 207 }] },
+        ],
+        demand: [...both("planaltina", "taguatinga", 3), ...both("planaltina", "gama", 3), ...both("br040", "sobradinho", 3), ...both("br040", "lagosul", 3), ...both("br050", "lagosul", 3), ...both("br050", "sobradinho", 3)],
+        blocks: [{ x: -230, z: -150, r: 20, look: "casas" }, { x: 150, z: 150, r: 20, look: "casas" }, { x: 190, z: -180, r: 21, look: "campo" }],
+        streets: [],
+      },
+    },
+    seed: 41,
+  }),
+  noSignals: true,
+  theme: "cerrado",
+};
+
+// ---- Pantanal ----
+/** As áreas alagadas ficam no miolo e crescem com o mapa. */
+const wet = [{ x: -52, z: -14, r: 40 }, { x: 58, z: -42, r: 34 }, { x: 44, z: 54, r: 32 }];
+const grown = Math.sqrt(K.x * K.z);
+
+const pantanal: Level = {
+  ...sized({
+    id: "pantanal",
+    title: "Pantanal",
+    brief: "A área alagada só se atravessa por viaduto: dê a volta em terra firme ou pague para passar por cima. Ligue Cuiabá, Corumbá, Campo Grande e Poconé.",
+    budget: 7000,
+    peak: 180,
+    places: [
+      { id: "cuiaba", name: "Cuiabá", road: "BR-163", tint: "#b3261e", cls: "rodovia", line: [{ x: -20, z: -236 }, { x: -20, z: -92 }] },
+      { id: "corumba", name: "Corumbá", road: "BR-262", tint: "#1f7a4d", cls: "rodovia", line: [{ x: -292, z: 52 }, { x: -136, z: 48 }] },
+      { id: "campogrande", name: "Campo Grande", road: "Av. Afonso Pena", tint: "#1d5fa8", cls: "avenida", line: [{ x: -30, z: 236 }, { x: -30, z: 92 }] },
+      { id: "pocone", name: "Poconé", road: "Transpantaneira", tint: "#c77700", cls: "avenida", line: [{ x: 292, z: 10 }, { x: 136, z: 10 }] },
+    ],
+    // Sem rio, a linha fica longe de tudo.
+    river: { name: "", width: 0, line: [{ x: -1e5, z: 1e5 }, { x: 1e5, z: 1e5 }] },
+    demand: [...both("cuiaba", "campogrande", 8), ...both("corumba", "pocone", 7), ...both("cuiaba", "corumba", 5), ...both("campogrande", "pocone", 5), ...both("cuiaba", "pocone", 4), ...both("corumba", "campogrande", 4)],
+    days: [
+      { id: "vazante", name: "Vazante", load: 0.8, wait: 16 },
+      { id: "safra", name: "Safra de soja", load: 1.25, wait: 22 },
+      { id: "pesca", name: "Temporada de pesca", load: 1.6, wait: 24 },
+    ],
+    blocks: [{ x: -108, z: -72, r: 19, look: "campo" }, { x: 108, z: 80, r: 19, look: "casas" }],
+    streets: [
+      ...grid([-220, -180, -140], -180, -108, [-180, -144, -108], -220, -140),
+      ...grid([60, 100, 140], 134, 206, [134, 170, 206], 60, 140),
+    ],
+    more: {
+      medio: {
+        brief: "A área alagada só se atravessa por viaduto. Agora a BR-070 traz mais gente de fora.",
+        budget: 10000,
+        places: [{ id: "br070", name: "BR-070", road: "Rodovia", tint: "#4b5d67", cls: "rodovia", gate: true, line: [{ x: -362, z: -80 }, { x: -206, z: -74 }] }],
+        demand: [...both("br070", "pocone", 4), ...both("br070", "campogrande", 4), ...both("br070", "cuiaba", 3)],
+        blocks: [{ x: 160, z: -100, r: 20, look: "casas" }],
+        streets: [],
+      },
+      dificil: {
+        brief: "A área alagada só se atravessa por viaduto. São cinco cidades, com Miranda, mais a BR-070 e a BR-158 chegando de fora.",
+        budget: 18000,
+        places: [
+          { id: "miranda", name: "Miranda", road: "BR-262", tint: "#8a4fa3", cls: "avenida", line: [{ x: -140, z: 351 }, { x: -140, z: 207 }] },
+          { id: "br070", name: "BR-070", road: "Rodovia", tint: "#4b5d67", cls: "rodovia", gate: true, line: [{ x: -452, z: -110 }, { x: -296, z: -104 }] },
+          { id: "br158", name: "BR-158", road: "Rodovia", tint: "#6b4f3a", cls: "rodovia", gate: true, line: [{ x: 452, z: -130 }, { x: 296, z: -124 }] },
+        ],
+        demand: [...both("miranda", "cuiaba", 4), ...both("miranda", "pocone", 3), ...both("br070", "pocone", 3), ...both("br070", "campogrande", 3), ...both("br158", "corumba", 3), ...both("br158", "campogrande", 3)],
+        blocks: [{ x: -180, z: -130, r: 20, look: "casas" }, { x: 220, z: 110, r: 20, look: "casas" }, { x: -220, z: 150, r: 21, look: "campo" }],
+        streets: [],
+      },
+    },
+    seed: 53,
+  }),
+  reserves: wet.map((a) => ({ x: a.x * K.x, z: a.z * K.z, r: a.r * grown })),
+  theme: "pantanal",
+};
+
 /**
  * As missões da campanha, na ordem do menu. A dificuldade sobe em faixas de umas dez missões.
  * Nesta primeira faixa: 3 ou 4 cidades no fácil, 4 e uma rodovia de fora no médio, 5 e duas no difícil.
@@ -143,6 +260,8 @@ export const MISSIONS: { id: string; challenge: string; level: Level }[] = [
   { id: "grande-sao-paulo", challenge: "Três cidades e o Tietê no meio", level: LEVELS[0] },
   { id: "serra-do-mar", challenge: "A serra só se atravessa por túnel", level: serra },
   { id: "baixada-santista", challenge: "Poucas travessias no canal do porto", level: santista },
+  { id: "brasilia", challenge: "Nenhum semáforo: só rotatória, preferência e trevo", level: brasilia },
+  { id: "pantanal", challenge: "A área alagada só se atravessa por viaduto", level: pantanal },
 ];
 
 /** Número da missão escolhida; sem escolha, ou com uma que não existe mais, vale a primeira. */

@@ -1,6 +1,6 @@
 import { Color, Vector3, type BufferGeometry } from "three";
 import { add, dist, Path, right, rng, type V } from "./geo";
-import { beach, downtown, port, ridges, sea, themed } from "./landmarks";
+import { beach, downtown, port, ridges, sea, themed, wetlands } from "./landmarks";
 import { BUILD, grow, PUSH, WORLD, type Level } from "./levels";
 import { Mesher, type P3 } from "./mesher";
 import { bezierLine, halfOf, type Net } from "./net";
@@ -377,6 +377,7 @@ export function townGeometry(level: Level, net: Net) {
   }
 
   ridges(m, net.relief);
+  wetlands(m, level, keep);
   ground(m, level);
   return { geometry: m.build(), taken };
 }
@@ -444,7 +445,7 @@ function ground(m: Mesher, level: Level) {
     const q: P3[] = [[s * (bx + 0.06), -2.4, p.z - w * s * -1], [s * (bx + 0.06), -2.4, p.z - w * s], [s * (bx + 0.06), 0.08, p.z - w * s], [s * (bx + 0.06), 0.08, p.z + w * s]];
     m.quad(q[0], q[1], q[2], q[3], "#34544f");
   }
-  if (level.theme !== "serra") hills(m, level);
+  if (!level.theme || level.theme === "litoral") hills(m, level);
 }
 
 /** Serra ao norte, atrás de Osasco e Guarulhos. */
@@ -567,7 +568,7 @@ export function plantTrees(taken: Spot[], net: Net): Tree[] {
     const wild = net.relief.at({ x, z }) > 1;
     const grove = Math.sin(x * 0.05 + 2) + Math.cos(z * 0.07 - x * 0.02);
     if (!wild && grove < (inside ? 0.9 : 0.25) && r() > (inside ? 0.1 : 0.3)) continue;
-    if ((net.level.theme !== "serra" && onHill(x, z)) || net.inWater({ x, z }, 5)) continue;
+    if (((!net.level.theme || net.level.theme === "litoral") && onHill(x, z)) || net.level.reserves?.some((a) => dist(a, { x, z }) < a.r + 2) || net.inWater({ x, z }, 5)) continue;
     if (taken.some((t) => Math.hypot(t.x - x, t.z - z) < t.r + 1.5)) continue;
     if (out.some((t) => dist(t, { x, z }) < 3.8)) continue;
     if (roads.some((e) => e.path.nearest({ x, z }).d < e.pad)) continue;

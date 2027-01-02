@@ -6,10 +6,12 @@ Abra o `index.html` da raiz com dois cliques. É um arquivo só e não precisa d
 
 ## Modos
 
-- **Campanha**: três missões, cada uma em três tamanhos de mapa, com a obra salva à parte. Fácil é o mapa normal; Médio tem o dobro da área e ganha uma rodovia de fora; Difícil tem 4 vezes a área, com 5 cidades e 2 rodovias de fora.
+- **Campanha**: cinco missões, cada uma em três tamanhos de mapa, com a obra salva à parte. Fácil é o mapa normal; Médio tem o dobro da área e ganha uma rodovia de fora; Difícil tem 4 vezes a área, com 5 cidades e 2 rodovias de fora.
   1. **Grande São Paulo**: atravesse o Tietê.
   2. **Serra do Mar**: a serra só se atravessa por túnel; na garganta cabe uma via.
   3. **Baixada Santista**: o canal do porto aceita uma travessia só (duas no Difícil).
+  4. **Brasília**: não há semáforo.
+  5. **Pantanal**: a área alagada só se atravessa por viaduto.
 - **Sandbox**: mapa livre, do tamanho do difícil.
 
 ## Como jogar
