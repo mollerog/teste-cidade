@@ -781,7 +781,6 @@ const AID_USE: Record<keyof typeof AIDS, string> = {
   grade: "Grade: longe das vias, o ponto cai de 10 em 10 metros.",
   emendar: "Emendar: depois de construir, a próxima via já sai da ponta.",
 };
-let hint = "";
 const aids = (Object.keys(AIDS) as (keyof typeof AIDS)[]).map((k) => {
   const b = tool(AIDS[k], ICON[k], () => {
     view.aids[k] = !view.aids[k];
@@ -790,12 +789,9 @@ const aids = (Object.keys(AIDS) as (keyof typeof AIDS)[]).map((k) => {
     if (k === "angulo" && view.aids.angulo) view.aids.grade = false;
     draw();
   });
-  b.onpointerenter = (e) => { if (e.pointerType === "mouse") { hint = AID_USE[k]; draw(); } };
-  b.onpointerleave = () => { if (hint) { hint = ""; draw(); } };
   return { k, b };
 });
 $("encaixes").append(...aids.map((a) => a.b));
-let peek: Cls | null = null;
 const USE: Record<string, string> = {
   Rua: "barata e faz curva fechada. Serve para pouco movimento.",
   Avenida: "aguenta bem cruzamento e semáforo. Serve onde muita gente vira.",
@@ -814,53 +810,117 @@ for (const group of ["Rua", "Avenida", "Rodovia"] as const) {
   const list = document.createElement("div");
   for (const cls of (Object.keys(SPEC) as Cls[]).filter((c) => SPEC[c].group === group)) {
     const b = tool(SPEC[cls].name, roadIcon(cls), () => pickTool({ cls }));
-    // Com o mouse em cima, diz para que serve antes de escolher.
-    b.onpointerenter = (e) => { if (e.pointerType === "mouse") { peek = cls; draw(); } };
-    b.onpointerleave = () => { if (peek) { peek = null; draw(); } };
     roadsUi.push({ cls, b });
     list.append(b);
   }
   box.append(title, list);
   $("vias").append(box);
 }
+const sentence = (t: string) => t[0].toUpperCase() + t.slice(1);
 const heightsUi = ([-3, -2, -1, 0, 1, 2, 3] as Height[]).map((h) => {
   const b = tool(h ? `${TIMES[h].toFixed(1).replace(".", ",").replace(",0", "")}×` : "Chão", heightIcon(h), () => {
     pickTool({ level: h });
     if (TOUCH) showHeight(h, 4000);
   });
   b.setAttribute("aria-label", h > 0 ? `Elevado, nível ${h}` : h < 0 ? `Túnel, nível ${-h}` : "No chão");
-  b.onpointerenter = (e) => { if (e.pointerType === "mouse") showHeight(h); };
-  b.onpointerleave = (e) => { if (e.pointerType === "mouse") hideHeight(); };
-  b.onfocus = () => { if (b.matches(":focus-visible")) showHeight(h); };
-  b.onblur = hideHeight;
   $("alturas").append(b);
   return { h, b };
 });
-/** Ficha do nível, acima do botão: quanto sobe ou desce, rampa, espaço e preço. */
-let heightTimer = 0;
-function hideHeight() {
-  clearTimeout(heightTimer);
+// ---- Pop-up explicativo, acima do botão ----
+let cardTimer = 0;
+function hideCard() {
+  clearTimeout(cardTimer);
   $("nivel").hidden = true;
 }
-function showHeight(h: Height, linger = 0) {
-  clearTimeout(heightTimer);
+type Info = {
+  /** Etiqueta colorida antes do nome, e a cor dela. */
+  tag: string;
+  tone: "tunel" | "chao" | "elevado" | "obra";
+  name: string;
+  text: string;
+  keys?: string[];
+  art?: string;
+  facts?: [string, string][];
+};
+const el = (tag: string, text: string) => Object.assign(document.createElement(tag), { textContent: text });
+function showCard(b: HTMLElement, info: Info, linger = 0) {
+  clearTimeout(cardTimer);
   const card = $("nivel");
-  const b = heightsUi.find((x) => x.h === h)!.b;
   card.hidden = !b.offsetParent;
   if (card.hidden) return;
-  const meters = Math.abs(h) * RISE;
-  $("nivel-nome").textContent = h ? `${h > 0 ? "Elevado" : "Túnel"}, nível ${Math.abs(h)}` : "No chão";
-  $("nivel-perfil").innerHTML = h ? profileIcon(h, rampOf(h), spanOf(h), RISE) : "";
-  $("nivel-medidas").textContent = h
-    ? `${h > 0 ? "Sobe" : "Desce"} ${meters} m, com rampa de ${rampOf(h)} m em cada ponta.`
-    : "Vias que se cruzam aqui viram cruzamento.";
-  $("nivel-custo").textContent = `${h ? `Precisa de ${spanOf(h)} m de via. ` : ""}Custa ${h ? `${TIMES[h]}× o chão: ` : ""}${money(SPEC[last.cls].rate * TIMES[h] * 100)} a cada 100 m.`;
+  card.dataset.tom = info.tone;
+  $("nivel-selo").textContent = info.tag;
+  $("nivel-nome").textContent = info.name;
+  $("nivel-teclas").replaceChildren(...(info.keys ?? []).map((k) => el("kbd", k)));
+  $("nivel-perfil").innerHTML = info.art ?? "";
+  $("nivel-texto").textContent = info.text;
+  $("nivel-dados").replaceChildren(...(info.facts ?? []).map(([term, value]) => {
+    const box = document.createElement("div");
+    box.append(el("dt", term), el("dd", value));
+    return box;
+  }));
   const box = b.getBoundingClientRect();
   const w = card.offsetWidth;
   card.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, box.left + box.width / 2 - w / 2))}px`;
   card.style.top = `${Math.max(8, $("mesa").getBoundingClientRect().top - card.offsetHeight - 8)}px`;
-  if (linger) heightTimer = window.setTimeout(hideHeight, linger);
+  if (linger) cardTimer = window.setTimeout(hideCard, linger);
 }
+/** Com o mouse em cima ou pelo teclado, o botão se explica. */
+function explain(b: HTMLButtonElement, info: () => Info) {
+  b.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") showCard(b, info()); });
+  b.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") hideCard(); });
+  b.addEventListener("focus", () => { if (b.matches(":focus-visible")) showCard(b, info()); });
+  b.addEventListener("blur", hideCard);
+}
+
+/** Quanto sobe ou desce, rampa, comprimento mínimo e preço. */
+function heightInfo(h: Height): Info {
+  const meters = Math.abs(h) * RISE;
+  const price = `${money(SPEC[last.cls].rate * TIMES[h] * 100)} / 100 m`;
+  return {
+    tag: h ? (h > 0 ? "Elevado" : "Túnel") : "Chão",
+    tone: h ? (h > 0 ? "elevado" : "tunel") : "chao",
+    name: h ? `Nível ${Math.abs(h)}` : "No chão",
+    keys: TOUCH ? [] : ["PgUp", "PgDn"],
+    art: profileIcon(h, rampOf(h), spanOf(h), RISE),
+    text: h
+      ? `${h > 0 ? "Sobe" : "Desce"} ${meters} m, com rampa de ${rampOf(h)} m em cada ponta.`
+      : "Vias que se cruzam aqui viram cruzamento.",
+    facts: h ? [["Custo", `${TIMES[h]}× o chão`], ["Preço", price], ["Via mínima", `${spanOf(h)} m`]] : [["Preço", price]],
+  };
+}
+const showHeight = (h: Height, linger = 0) => showCard(heightsUi.find((x) => x.h === h)!.b, heightInfo(h), linger);
+for (const { h, b } of heightsUi) explain(b, () => heightInfo(h));
+
+for (const { cls, b } of roadsUi) explain(b, () => {
+  const { group, name, rate } = SPEC[cls];
+  const kind = cls === "alca" ? "Alça" : group;
+  return { tag: kind, tone: "obra", name, art: roadIcon(cls), text: sentence(USE[kind]), facts: [["Preço", `${money(rate * 100)} / 100 m`]] };
+});
+for (const { k, b } of aids) explain(b, () => ({
+  tag: "Encaixe", tone: view.aids[k] ? "chao" : "obra", name: AIDS[k],
+  text: sentence(AID_USE[k].slice(AID_USE[k].indexOf(":") + 2)),
+  facts: [["Agora", view.aids[k] ? "Ligado" : "Desligado"]],
+}));
+const SHAPE_USE: Record<Draw, string> = {
+  reta: "Do começo ao fim em linha reta.",
+  curva: "Curva suave, que sai alinhada com a via de onde começa.",
+  arco: "Marque o começo, o canto e o fim.",
+  rotatoria: "Marque o centro e afaste o mouse para escolher o raio.",
+};
+for (const k of Object.keys(shapes) as Draw[]) explain(shapes[k], () => ({ tag: "Traçado", tone: "obra", name: shapes[k].textContent!, text: SHAPE_USE[k] }));
+const TOOL_USE: Record<keyof typeof TOOLS, string> = {
+  via: "Desenhe vias novas no mapa.",
+  trocar: "Muda o tipo de uma via pronta e inverte a mão única.",
+  faixa: "Põe ou tira uma faixa do lado que você escolher.",
+  copiar: "Copia um pedaço da obra para colar em outro lugar.",
+  demolir: "Tira um trecho, a via inteira ou só uma faixa.",
+  cena: "Cidades, rodovias de fora, rio e árvores.",
+};
+for (const [k, b] of Object.entries(TOOLS)) explain(b, () => ({ tag: "Ferramenta", tone: "obra", name: b.textContent!, text: TOOL_USE[k as keyof typeof TOOLS] }));
+explain(undoer, () => ({ tag: "Ferramenta", tone: "obra", name: "Desfazer", keys: ["Ctrl", "Z"], text: "Volta a última mudança nas vias e cruzamentos." }));
+explain(redoer, () => ({ tag: "Ferramenta", tone: "obra", name: "Refazer", keys: ["Ctrl", "Shift", "Z"], text: "Refaz o que foi desfeito." }));
+
 for (const b of all("[data-carta-de]")) b.onclick = () => {
   // Tocar de novo na aba aberta recolhe o painel e deixa o mapa livre.
   const open = $("obra").dataset.carta === b.dataset.cartaDe;
@@ -1185,11 +1245,7 @@ function draw() {
   for (const b of all("[data-carta-de]")) press(b, b.dataset.cartaDe === $("obra").dataset.carta);
   $<HTMLButtonElement>("desfazer").disabled = !undo.length && !view.from;
   $<HTMLButtonElement>("refazer").disabled = !redo.length;
-  if (!n) $("ajuda").textContent = building && hint
-    ? hint
-    : building && peek
-    ? purpose(peek)
-    : !building
+  if (!n) $("ajuda").textContent = !building
     ? "Clique num cruzamento para mexer na preferência e no semáforo sem parar o trânsito."
     : tool.kind === "cena"
       ? SCENERY[tool.brush]
@@ -1198,7 +1254,7 @@ function draw() {
     : tool.kind === "demolir"
       ? tool.whole ? "Clique numa via sua para demolir ela inteira, de cruzamento a cruzamento." : tool.single ? `${TOUCH ? "Toque" : "Clique"} na faixa que sai, ou arraste por ela para pegar mais. As outras ficam onde estão.` : `Clique num pedaço da via para demolir só ele, ou arraste para pegar mais.${TOUCH ? "" : " Segure Shift para escolher uma faixa só."}`
     : tool.kind === "faixa"
-      ? `${TOUCH ? "Toque no lado" : "Passe o mouse do lado"} da via em que a faixa ${tool.by > 0 ? "entra" : "sai"}${TOUCH ? "" : " e clique"}, ou arraste para pegar mais. Até 3 por sentido.`
+      ? `${TOUCH ? "Toque no lado" : "Passe o mouse do lado"} da via em que a faixa ${tool.by > 0 ? "entra" : "sai"}${TOUCH ? "" : " e clique"}, ou arraste para pegar mais. Até 3 por sentido, 4 na rodovia de mão única.`
     : tool.kind === "copiar"
       ? copier()?.clip ? (TOUCH ? "Toque onde colar. Para soltar a cópia, toque em Copiar." : "Clique onde colar. Girar e espelhar também funcionam nas teclas [ ] F G.") : "Arraste por cima das vias para copiar, ou clique em uma só."
       : tool.kind === "trocar"
