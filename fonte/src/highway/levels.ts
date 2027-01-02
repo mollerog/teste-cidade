@@ -29,6 +29,14 @@ export type Level = {
   /** Mapa livre: sem orçamento, sem derrota e sem hora para acabar. */
   free?: boolean;
   trees?: import("./town").Tree[];
+  /** Serras dentro da obra: rua e elevado não passam, só túnel com as bocas do lado de fora. */
+  ridges?: { line: V[]; width: number; height: number }[];
+  /** Quantas vias podem atravessar a água; sem valor, quantas couberem. */
+  crossings?: number;
+  /** Dali para o sul é mar. */
+  sea?: number;
+  /** Cenário em volta da obra; sem valor, o da Grande São Paulo. */
+  theme?: "serra" | "litoral";
   id: string;
   title: string;
   brief: string;
@@ -42,7 +50,7 @@ export type Level = {
   demand: [string, string, number][];
   days: Day[];
   /** Bairros dentro da área de obra, que a rua precisa contornar. */
-  blocks: { x: number; z: number; r: number; look: "casas" | "campo" }[];
+  blocks: { x: number; z: number; r: number; look: "casas" | "campo" | "porto" }[];
   streets: Street[];
   seed: number;
 };
@@ -58,7 +66,7 @@ const chosenMode = (): Play => {
   // "carreira" é o nome antigo da campanha, que só tinha o mapa de hoje.
   const known = (s: string | null): Play => (s === "carreira" || s === "campanha" ? "facil" : s === "sandbox" || DIFFICULTIES.includes(s as Difficulty) ? (s as Play) : "");
   if (typeof location === "undefined") return "";
-  const asked = known(location.hash.slice(1));
+  const asked = known(location.hash.slice(1).split("/")[0]);
   if (asked) return asked;
   try {
     return known(sessionStorage.getItem(MODE_KEY));
@@ -68,7 +76,7 @@ const chosenMode = (): Play => {
 };
 export const PLAY = chosenMode();
 const FREE = PLAY === "sandbox";
-const HARDNESS: Difficulty = PLAY === "" || PLAY === "sandbox" ? "facil" : PLAY;
+export const HARDNESS: Difficulty = PLAY === "" || PLAY === "sandbox" ? "facil" : PLAY;
 
 /** Metade da área de obra, em metros: o médio tem o dobro da área do fácil; o difícil, 4 vezes, igual ao sandbox. */
 const SIZES: Record<Difficulty, V> = { facil: { x: 160, z: 115 }, medio: { x: 230, z: 160 }, dificil: { x: 320, z: 230 } };
@@ -79,19 +87,19 @@ export const WORLD = FREE ? { x: 335, z: 245 } : { x: BUILD.x + 180, z: BUILD.z 
 /** Quanto a divisa da obra andou em relação ao mapa fácil: o cenário em volta anda junto. */
 export const PUSH = { x: BUILD.x - SIZES.facil.x, z: BUILD.z - SIZES.facil.z };
 /** Quanto o miolo do mapa esticou. */
-const K = { x: BUILD.x / SIZES.facil.x, z: BUILD.z / SIZES.facil.z };
+export const K = { x: BUILD.x / SIZES.facil.x, z: BUILD.z / SIZES.facil.z };
 
 /**
  * Via comprida guarda mais fila: com os mesmos carros, o mapa grande ficaria mais fácil que o pequeno.
  * Por isso o movimento cresce junto com a dificuldade.
  */
-const CROWD: Record<Difficulty, number> = { facil: 1, medio: 1.2, dificil: 1.4 };
+export const CROWD: Record<Difficulty, number> = { facil: 1, medio: 1.2, dificil: 1.4 };
 
 /** Onde a obra de cada dificuldade fica salva. O fácil guarda o nome antigo, para ninguém perder a obra. */
-export const levelId = (d: Difficulty) => (d === "facil" ? "grande-sao-paulo" : `grande-sao-paulo-${d}`);
+export const levelId = (d: Difficulty, mission = "grande-sao-paulo") => (d === "facil" ? mission : `${mission}-${d}`);
 export const saveKey = (id: string) => `highway:${id}:1`;
 
-const grid = (xs: number[], z0: number, z1: number, zs: number[], x0: number, x1: number): Street[] => [
+export const grid = (xs: number[], z0: number, z1: number, zs: number[], x0: number, x1: number): Street[] => [
   ...xs.map((x) => ({ from: { x, z: z0 }, to: { x, z: z1 } })),
   ...zs.map((z) => ({ from: { x: x0, z }, to: { x: x1, z } })),
 ];

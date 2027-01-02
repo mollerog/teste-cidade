@@ -1,10 +1,11 @@
 import "./style.css";
 import { Path } from "./geo";
 import { ICON, heightIcon, profileIcon, roadIcon, SIGNS, TURN_ICON } from "./icons";
-import { LEVELS, MODE_KEY, PLAY, type Cls, type Height } from "./levels";
+import { MODE_KEY, PLAY, type Cls, type Height } from "./levels";
 import { buildInterchange } from "./interchange";
 import { atGrade, laneNames, shapeOf } from "./junction";
 import { lanesIn, lanesOut, laneKey, rampOf, RISE, spanOf, TIMES, MAX_PHASES, Net, oneWay, SPEC, type Arm, type Mode, type Node, type Rule, type State } from "./net";
+import { MISSIONS, missionIndex } from "./missions";
 import { sandboxLevel, SceneryHand, type Brush } from "./sandbox";
 import { ARM_TINT, View, type Draw, type Tab } from "./scene";
 import { CopyHand, StretchHand } from "./tools/hands";
@@ -13,7 +14,7 @@ import { signAt, Traffic } from "./traffic";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const all = (q: string) => [...document.querySelectorAll<HTMLButtonElement>(q)];
-const level = PLAY === "sandbox" ? sandboxLevel() : LEVELS[0];
+const level = PLAY === "sandbox" ? sandboxLevel() : MISSIONS[missionIndex()].level;
 const net = new Net(level);
 const game = new Traffic(net, level);
 const cityName = (id: string) => level.places.find((p) => p.id === id)!.name;
