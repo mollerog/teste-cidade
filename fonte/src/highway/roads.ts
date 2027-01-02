@@ -533,12 +533,18 @@ function portal(m: Mesher, path: Path, atA: boolean, half: number) {
   m.place();
 }
 
+/** Altura em que a marca do túnel aparece por cima da serra. */
+function cover(net: Net, p: V, gap = 0.9) {
+  const h = net.relief.at(p);
+  return h > 0 ? h + gap : 0;
+}
+
 export function roadGeometry(net: Net) {
   const m = new Mesher();
   for (const e of net.edges.values()) {
     road(m, net, e);
     if (e.level < 0) {
-      const d = new Deck(m, net.path(e), () => -0.14, 2.5);
+      const d = new Deck(m, net.path(e), (s) => -0.14 + cover(net, net.path(e).at(s)), 2.5);
       d.dashes(PORTAL + 11, net.path(e).length - PORTAL - 11, 0, 0.5, 2, 3, "#d9d2a8");
     }
   }
@@ -614,7 +620,7 @@ export function finalGeometry(net: Net, plan: Plan) {
   for (const e of fresh) {
     road(m, net, e);
     const path = net.path(e);
-    if (e.level < 0) new Deck(m, path, () => 0.2, 2.5).dashes(PORTAL + 2, path.length - PORTAL - 2, 0, halfOf(e.cls) * 1.2, 3, 2.5, C.kerb);
+    if (e.level < 0) new Deck(m, path, (s) => 0.2 + cover(net, path.at(s)), 2.5).dashes(PORTAL + 2, path.length - PORTAL - 2, 0, halfOf(e.cls) * 1.2, 3, 2.5, C.kerb);
   }
   for (const id of nodes) {
     const n = net.nodes.get(id)!;
@@ -654,7 +660,7 @@ export function ghostGeometry(net: Net, plan: Plan) {
   const m = new Mesher();
   const path = new Path(plan.pts);
   const half = halfOf(plan.cls);
-  const d = new Deck(m, path, (s) => Math.max(0, net.heightAt(path, plan.level, s)), plan.ring ? 1 : 2.5);
+  const d = new Deck(m, path, (s) => Math.max(0, net.heightAt(path, plan.level, s)) + (plan.level < 0 ? cover(net, path.at(s), 5) : 0), plan.ring ? 1 : 2.5);
   const c0 = plan.ok ? "#1fa37a" : "#e0392b";
   for (const s of plan.strips ?? []) taper(m, new Path(s.pts), s.from, s.to, s.open, s.close, c0);
   const [left, side] = sidesOf(plan.cls);

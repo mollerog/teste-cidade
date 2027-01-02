@@ -32,13 +32,18 @@
         <h2>Highway</h2>
         <div id="modos">
           <p>Ligue as cidades e segure o horário de pico.</p>
-          <button id="campanha" class="via-placa" type="button"><span><b>Campanha</b><small>Três dias de trânsito, em três tamanhos de mapa</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg></button>
+          <button id="campanha" class="via-placa" type="button"><span><b>Campanha</b><small>Missões com desafios diferentes, em três tamanhos de mapa</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg></button>
           <button id="livre" class="via-placa" type="button"><span><b>Sandbox</b><small>Mapa livre, com tudo onde você quiser</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg></button>
         </div>
+        <div id="missoes" hidden>
+          <p>Campanha: escolha a missão.</p>
+          <div id="missoes-lista"></div>
+          <button id="missoes-voltar" class="voltar" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H5M11 6l-6 6 6 6"/></svg>Voltar</button>
+        </div>
         <div id="dificuldades" hidden>
-          <p>Campanha: escolha o tamanho do mapa.</p>
+          <p id="dificuldades-titulo"></p>
           <div id="dificuldades-lista"></div>
-          <button id="menu-voltar" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H5M11 6l-6 6 6 6"/></svg>Voltar</button>
+          <button id="menu-voltar" class="voltar" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H5M11 6l-6 6 6 6"/></svg>Voltar</button>
         </div>
       </div>
     </section>
