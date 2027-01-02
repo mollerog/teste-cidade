@@ -1,4 +1,4 @@
-import { neg, offset, Path, rng, type V } from "./geo";
+import { lerp, neg, offset, Path, rng, type V } from "./geo";
 import type { Day, Level } from "./levels";
 import { atGrade, clash, givesWay, routePath } from "./junction";
 import { cutOf, gapOf, isFast, laneAt, minCurve, Net, SPEC, type Arm, type Node, type Turn } from "./net";
@@ -16,7 +16,22 @@ export const SPILL_LIMIT = 8;
 export const SIGN = 86;
 /** Onde fica a placa; em saída curta ela recua, para não cair no cruzamento. */
 export const signAt = (line: V[]) => Math.min(SIGN, new Path(line).length * 0.7);
+/** Ônibus e caminhão não passam disto, em m/s. */
+const HEAVY_SPEED = 15;
 const SIZE: Record<Kind, number> = { carro: 4.3, moto: 2.1, onibus: 10, caminhao: 9 };
+
+/** Trecho menor que isto não dá espaço para trocar de faixa. */
+const SHIFT_ROOM = 40;
+/** Segundos que uma troca de faixa custa para quem já está na via. */
+const SHIFT_COST = 4;
+/** Ao planejar o caminho ela pesa mais: quem pode já entra na faixa certa. */
+const PLAN_COST = 25;
+/** Quanto pesa um veículo parado no meio da faixa, sem fila na frente dele. */
+const BLOCK_COST = 30;
+/** Só troca por vantagem quem ganha mais do que isto, em segundos. */
+const SHIFT_GAIN = 4;
+/** Perto do cruzamento a divisa é cheia: só troca quem precisa. */
+const SOLID = 20;
 
 /** Uma faixa de uma via, num sentido. */
 export type Seg = {
@@ -37,7 +52,13 @@ export type Seg = {
   to: string | null;
   outs: Conn[];
   cars: Car[];
+  /** As faixas deste sentido, da esquerda para a direita; só ela mesma onde não dá para trocar. */
+  row: Seg[];
+  /** Quem já trocou, mas ainda ocupa um pedaço desta faixa. */
+  ghosts: Car[];
 };
+/** Troca de faixa: o carro já conta na faixa nova e desliza até ela entre `s0` e `s0 + len`. */
+type Shift = { from: Seg; to: Seg; s0: number; len: number };
 /** Caminho dentro do cruzamento, de uma faixa a outra. */
 export type Conn = {
   id: number;
@@ -80,6 +101,13 @@ export type Car = {
   go: boolean;
   atLine: number;
   travel: number;
+  shift: Shift | null;
+  /** Faixa em que precisa entrar para não perder a saída. */
+  want: Seg | null;
+  /** Segundos até pensar de novo em trocar. */
+  think: number;
+  /** Segundos parado. */
+  still: number;
 };
 
 
@@ -93,6 +121,8 @@ export class Traffic {
   served = 0;
   entered = 0;
   delay = 0;
+  /** Trocas de faixa feitas no meio da via. */
+  shifts = 0;
   spill: Record<string, number> = {};
   lostAt: string | null = null;
   private far = new Map<string, Float64Array>();
@@ -103,6 +133,8 @@ export class Traffic {
   /** Cruzamentos em que ninguém atravessa ninguém. */
   private soft = new Set<Node>();
   private harsh = new Set<Node>();
+  /** Caminhos que chegam a cada faixa. */
+  private into = new Map<Seg, Conn[]>();
   private busy: [Node, Seg[], Conn[]][] = [];
 
   constructor(readonly net: Net, readonly level: Level) {
@@ -116,7 +148,7 @@ export class Traffic {
     this.cars = [];
     this.segs = [];
     this.conns = [];
-    this.served = this.entered = this.delay = 0;
+    this.served = this.entered = this.delay = this.shifts = 0;
     this.spill = Object.fromEntries(this.level.places.map((p) => [p.id, 0]));
     this.lostAt = null;
     this.rnd = rng(this.level.seed);
@@ -149,6 +181,14 @@ export class Traffic {
     if (!seg) return null;
     const list: { path: Path; rise: (s: number) => number }[] = [seg];
     for (let i = 0; i < 80 && seg.to !== b; i++) {
+      const aside = this.better(seg, b);
+      if (aside) {
+        // A linha muda de faixa no meio do trecho.
+        const shift = { from: seg, to: aside, s0: aside.path.length / 2 - 12, len: 24 };
+        const n = Math.ceil(aside.path.length / 2);
+        list[list.length - 1] = { path: new Path(Array.from({ length: n + 1 }, (_, k) => slide(shift, (aside.path.length * k) / n))), rise: aside.rise };
+        seg = aside;
+      }
       const c = this.pick(seg, b);
       if (!c) return null;
       list.push(c, c.to);
@@ -192,6 +232,7 @@ export class Traffic {
         const centre = full.cut(cut0, full.length - cut1);
         const from = net.nodes.get(leavesA ? e.a : e.b)!;
         const to = net.nodes.get(leavesA ? e.b : e.a)!;
+        const first = this.segs.length;
         for (let lane = 0; lane < SPEC[e.cls].lanes[leavesA ? 0 : 1]; lane++) {
           const path = new Path(offset(centre, laneAt(e.cls, lane)));
           const k = (full.length - cut0 - cut1) / path.length;
@@ -199,11 +240,13 @@ export class Traffic {
             id: this.segs.length, edge: e.id, lane, path,
             rise: (s) => net.heightAt(full, e.level, cut0 + s * k),
             hidden: (s) => net.hidden(full, e.level, cut0 + s * k),
-            vmax: Math.min(SPEC[e.cls].speed, curve), ring: e.ring ?? 0, headway: isFast(e.cls) ? 0.8 : 1.15, node: to, from: from.place ?? null, to: to.place ?? null, outs: [], cars: [],
+            vmax: Math.min(SPEC[e.cls].speed, curve), ring: e.ring ?? 0, headway: isFast(e.cls) ? 0.8 : 1.15, node: to, from: from.place ?? null, to: to.place ?? null, outs: [], cars: [], row: [], ghosts: [],
           };
           this.segs.push(seg);
           bySeat.set(seat(e.id, leavesA, lane), seg);
         }
+        const row = this.segs.slice(first);
+        for (const s of row) s.row = !e.ring && row.every((q) => q.path.length >= SHIFT_ROOM) ? row : [s];
       }
     }
     for (const n of net.nodes.values()) {
@@ -246,6 +289,8 @@ export class Traffic {
     // Cruzamento direto na rodovia: todos freiam forte e pedem uma brecha maior.
     this.harsh = new Set([...net.nodes.values()].filter((n) => net.isJunction(n) && atGrade(net, n, this.soft.has(n))));
     for (const c of this.conns) if (this.harsh.has(c.node)) c.vmax = Math.min(c.vmax, HARSH_SPEED);
+    this.into = new Map();
+    for (const c of this.conns) this.into.set(c.to, [...(this.into.get(c.to) ?? []), c]);
     this.busy = [];
     for (const n of net.nodes.values()) {
       const conns = this.conns.filter((c) => c.node === n);
@@ -270,6 +315,10 @@ export class Traffic {
           const d = far[s.id] + cost(q) + 3;
           if (d < far[q.id] - 1e-6) { far[q.id] = d; if (!open.includes(q)) open.push(q); }
         }
+        for (const q of s.row) {
+          const d = far[s.id] + PLAN_COST * Math.abs(q.lane - s.lane);
+          if (d < far[q.id] - 1e-6) { far[q.id] = d; if (!open.includes(q)) open.push(q); }
+        }
       }
       this.far.set(p.id, far);
     }
@@ -284,6 +333,100 @@ export class Traffic {
       if (k < d) { d = k; best = c; }
     }
     return best;
+  }
+
+  /** Segundos do fim desta faixa até o destino, sem trocar mais de faixa nela. */
+  private onward(seg: Seg, dest: string) {
+    if (seg.to) return seg.to === dest ? 0 : Infinity;
+    const far = this.far.get(dest)!;
+    return seg.outs.reduce((d, c) => Math.min(d, far[c.to.id] + 3), Infinity);
+  }
+
+  /** Para a viagem desenhada: a outra faixa do trecho de onde o caminho é mais curto. */
+  private better(seg: Seg, dest: string) {
+    const cost = (s: Seg) => this.onward(s, dest) + SHIFT_COST * Math.abs(s.lane - seg.lane);
+    const best = seg.row.reduce((a, b) => (cost(b) < cost(a) ? b : a), seg);
+    return best === seg ? null : best;
+  }
+
+  /** Segundos daqui ao destino por esta faixa, contando a fila e quem vai devagar na frente. */
+  private laneCost(c: Car, seg: Seg, s: number) {
+    const on = this.onward(seg, c.dest);
+    if (on === Infinity) return on;
+    let queue = 0;
+    let lead: Car | null = null;
+    let blocked = 0;
+    let clear = seg.path.length - 9;
+    for (const o of seg.cars) {
+      if (o === c || o.s <= s) break;
+      queue++;
+      if (o.still > 3 && !o.go && o.s < clear) blocked = BLOCK_COST;
+      clear = o.s - o.len - 8;
+      lead = o;
+    }
+    const top = Math.min(seg.vmax, c.kind === "caminhao" || c.kind === "onibus" ? HEAVY_SPEED : Infinity);
+    const pace = lead && lead.v > 4 && lead.s - s < 45 ? Math.min(top, lead.v) : top;
+    return (seg.path.length - s) / pace + queue * 1.5 + blocked + on;
+  }
+
+  /** Decide se o carro troca de faixa: antes da saída dele, para fugir da fila ou para ultrapassar. */
+  private swerve(c: Car, dt: number) {
+    const { seg } = c;
+    if (c.conn || c.go || c.prev || seg.row.length < 2 || c.s < c.len + 1) return;
+    c.think -= dt;
+    if (c.think > 0 || c.shift) return;
+    c.think = 0.4;
+    c.want = null;
+    const costs = seg.row.map((q) => this.laneCost(c, q, (c.s * q.path.length) / seg.path.length));
+    const from = (lane: number) => Math.min(...costs.map((k, i) => k + SHIFT_COST * Math.abs(i - lane)));
+    // Quem está na faixa errada troca assim que puder.
+    const must = costs[seg.lane] === Infinity;
+    const stay = must ? from(seg.lane) : costs[seg.lane];
+    const gain = (q: Seg) => stay - from(q.lane) - (must || costs[q.lane] < Infinity ? 0 : Infinity);
+    const to = seg.row.filter((q) => Math.abs(q.lane - seg.lane) === 1).reduce<Seg | null>((a, q) => (gain(q) > (a ? gain(a) : must ? 0 : SHIFT_GAIN) ? q : a), null);
+    if (!to) return;
+    const s = (c.s * to.path.length) / seg.path.length;
+    const left = to.path.length - s;
+    if (must) c.want = to;
+    // Sai de trás do carro da frente antes de encostar nele.
+    const front = seg.cars[seg.cars.indexOf(c) - 1];
+    const gap = front ? front.s - front.len - c.s - Math.max(0, c.v - front.v) : Infinity;
+    const len = Math.min(Math.max(must ? 8 : 12, c.v * 1.8), left - 1, gap * 1.5 + 2);
+    if (left < (must ? 9 : SOLID + len) || len < Math.max(4.5, c.v) || !this.fits(c, to, s, must)) return;
+    drop(seg.cars, c);
+    seg.ghosts.push(c);
+    const i = to.cars.findIndex((o) => o.s < s);
+    to.cars.splice(i < 0 ? to.cars.length : i, 0, c);
+    c.shift = { from: seg, to, s0: s, len };
+    c.seg = to;
+    c.s = s;
+    c.atLine = 0;
+    c.want = null;
+    c.next = to.to ? null : this.pick(to, c.dest);
+    c.think = must ? 0.4 : 5;
+    this.shifts++;
+  }
+
+  /** Cabe na outra faixa sem ninguém precisar frear forte. */
+  private fits(c: Car, to: Seg, s: number, must: boolean) {
+    const k = must ? 0.6 : 1;
+    const ok = (at: number, o: Car) => (at > s
+      ? at - o.len - s > k * (2 + c.v * 0.4) + Math.max(0, c.v ** 2 - o.v ** 2) / 6
+      : s - c.len - at > k * (2 + o.v * 0.4) + Math.max(0, o.v ** 2 - c.v ** 2) / 6);
+    // Não entra na frente de quem já foi liberado para o cruzamento.
+    if (to.cars.some((o) => !ok(o.s, o) || (o.go && o.s <= s))) return false;
+    if (to.ghosts.some((o) => !ok((o.s * to.path.length) / o.seg.path.length, o))) return false;
+    let coming = 0;
+    for (const u of this.coming(to)) {
+      if (u.conn && !ok(u.s - u.conn.path.length, u)) return false;
+      coming += u.len + 2;
+    }
+    return !coming || s - c.len > coming + 2;
+  }
+
+  /** Liberados no cruzamento de trás que ainda não chegaram a esta faixa. */
+  private coming(to: Seg) {
+    return (this.into.get(to) ?? []).flatMap((k) => k.users.filter((u) => u.seg !== to));
   }
 
   light(n: Node, key: string): Light {
@@ -396,7 +539,7 @@ export class Traffic {
       const ahead = last ? last.s - last.len : 99;
       const car: Car = {
         id: this.nextId++, kind, len: SIZE[kind], tint: this.rnd(), home: from, dest: to, seg, conn: null, next: this.pick(seg, to),
-        prev: null, prevSeg: null, s: 0, v: Math.min(seg.vmax * 0.8, Math.max(0, ahead - 4)), go: false, atLine: 0, travel: 0,
+        prev: null, prevSeg: null, s: 0, v: Math.min(seg.vmax * 0.8, Math.max(0, ahead - 4)), go: false, atLine: 0, travel: 0, shift: null, want: null, think: 0, still: 0,
       };
       seg.cars.push(car);
       this.cars.push(car);
@@ -441,6 +584,7 @@ export class Traffic {
       if (first) this.free(first);
     }
 
+    for (const c of this.cars) this.swerve(c, dt);
     for (const c of this.cars) this.drive(c, dt);
     for (const c of this.cars) this.advance(c);
     const gone = this.cars.filter((c) => c.s < 0);
@@ -488,6 +632,7 @@ export class Traffic {
       }
       const last = conn.to.cars[conn.to.cars.length - 1];
       if (last) see(before + conn.path.length + last.s - last.len, last.v);
+      for (const g of conn.to.ghosts) see(before + conn.path.length + (g.s * conn.to.path.length) / g.seg.path.length - g.len, g.v);
     };
     let want: number;
     if (c.conn) {
@@ -498,6 +643,22 @@ export class Traffic {
       const left = c.seg.path.length - c.s;
       want = c.seg.vmax;
       if (i > 0) see(c.seg.cars[i - 1].s - c.seg.cars[i - 1].len - c.s, c.seg.cars[i - 1].v);
+      for (const g of c.seg.ghosts) {
+        const at = (g.s * c.seg.path.length) / g.seg.path.length;
+        if (at > c.s) see(at - g.len - c.s, g.v);
+      }
+      if (!c.go) for (const q of c.seg.row) if (q !== c.seg) for (const o of q.cars) {
+        // Dá a vez a quem precisa desta faixa para sair, se ainda dá para frear com calma.
+        if (o.want !== c.seg) continue;
+        const at = (o.s * c.seg.path.length) / q.path.length;
+        if (at <= c.s || at > c.s + 60 || (i > 0 && c.seg.cars[i - 1].s < at)) continue;
+        const room = at - o.len - c.s;
+        if (room > 2 + Math.max(0, c.v ** 2 - o.v ** 2) / 5) see(room, o.v);
+      }
+      if (!c.next && !c.seg.to) {
+        // Na faixa errada, espera a brecha antes da linha. Quem vai para a direita para mais à frente, e dois que querem se trocar não emparelham.
+        see(left - (c.want && c.want.lane < c.seg.lane ? 24 : 10), 0);
+      }
       if (c.next) {
         want = Math.min(want, Math.sqrt(c.next.vmax ** 2 + 4.8 * Math.max(0, left)));
         if (!c.go) {
@@ -508,7 +669,7 @@ export class Traffic {
         else if (i === 0 || c.seg.cars[i - 1].go) into(c.next, left);
       }
     }
-    if (c.kind === "caminhao" || c.kind === "onibus") want = Math.min(want, 15);
+    if (c.kind === "caminhao" || c.kind === "onibus") want = Math.min(want, HEAVY_SPEED);
     const pull = c.kind === "caminhao" || c.kind === "onibus" ? 1.5 : 2.2;
     const star = (c.go || c.conn || gap > 3 ? 2 : 0.5) + Math.max(0, c.v * (c.conn ? Math.min(c.conn.from.headway, c.conn.to.headway) : c.seg.headway) + (c.v * (c.v - lead)) / 5.1);
     const brake = gap === Infinity ? 0 : (star / Math.max(0.3, gap)) ** 2;
@@ -518,10 +679,21 @@ export class Traffic {
     c.travel += dt;
     if (!c.conn && !c.go && c.next) c.s = Math.min(c.s, c.seg.path.length);
     if (c.v < 1) this.delay += dt;
+    c.still = c.v < 0.3 ? c.still + dt : 0;
+    if (c.shift && !c.conn) {
+      const past = c.s - c.len - c.shift.s0;
+      if (past > c.shift.len * 0.6) drop(c.shift.from.ghosts, c);
+      if (past > c.shift.len) c.shift = null;
+    }
   }
 
   private advance(c: Car) {
     if (!c.conn && c.s >= c.seg.path.length) {
+      if (!c.next && !c.seg.to) {
+        c.s = c.seg.path.length;
+        return;
+      }
+      if (c.shift && (!c.next || c.go)) drop(c.shift.from.ghosts, c);
       if (!c.next) {
         c.seg.cars.splice(c.seg.cars.indexOf(c), 1);
         if (c.prev) drop(c.prev.users, c);
@@ -543,6 +715,8 @@ export class Traffic {
       c.conn = null;
       c.go = false;
       c.atLine = 0;
+      c.shift = null;
+      c.think = 0.5;
       c.seg.cars.push(c);
       c.next = c.seg.to ? null : this.pick(c.seg, c.dest);
     } else if (c.prev && c.s - c.len > 1) {
@@ -554,13 +728,14 @@ export class Traffic {
   /** Ponto da pista `back` metros atrás da frente do carro. */
   spot(c: Car, back: number): { p: V; y: number; hidden: boolean } {
     let s = c.s - back;
+    const on = (g: Seg, d: number) => (c.shift?.to === g ? slide(c.shift, d) : g.path.at(d));
     if (c.conn) {
       if (s >= 0) return { p: c.conn.path.at(s), y: c.conn.rise(s), hidden: false };
       const g = c.prevSeg!;
       s += g.path.length;
-      return { p: g.path.at(s), y: g.rise(s), hidden: g.hidden(s) };
+      return { p: on(g, s), y: g.rise(s), hidden: g.hidden(s) };
     }
-    if (s >= 0 || !c.prev) return { p: c.seg.path.at(s), y: c.seg.rise(Math.max(0, s)), hidden: c.seg.hidden(s) };
+    if (s >= 0 || !c.prev) return { p: on(c.seg, s), y: c.seg.rise(Math.max(0, s)), hidden: c.seg.hidden(s) };
     return { p: c.prev.path.at(s + c.prev.path.length), y: 0, hidden: false };
   }
 
@@ -589,6 +764,12 @@ export class Traffic {
     if (this.phase !== "venceu") return 0;
     return 1 + +(this.net.spent <= budget) + +(this.meanWait <= this.day.wait);
   }
+}
+
+/** Ponto de quem troca de faixa, `s` metros depois do começo da faixa nova. */
+function slide({ from, to, s0, len }: Shift, s: number): V {
+  const k = Math.max(0, Math.min(1, (s - s0) / len));
+  return lerp(from.path.at((s * from.path.length) / to.path.length), to.path.at(s), k * k * (3 - 2 * k));
 }
 
 /** Sorteia o veículo. As motos são sempre a mesma parte do que não é caminhão nem ônibus. */
