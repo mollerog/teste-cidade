@@ -225,6 +225,8 @@ export class View {
   private over3 = new Mesh(undefined, new MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.7, side: DoubleSide, depthTest: false }));
   private model = new Mesh(undefined, new MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: 0.8, side: DoubleSide }));
   private hasModel = false;
+  /** A prévia fica no lugar mesmo com o mouse fora do mapa. */
+  modelHeld = false;
   private spot = new Group();
   private grid = new Group();
   private trees: Tree[];
@@ -1074,7 +1076,7 @@ export class View {
       h.g.scale.setScalar(this.from?.kind === "node" && this.from.id === h.node ? 1.25 : pulse);
     }
     this.showGrid();
-    this.model.visible = this.hasModel && building && this.selected === null && this.over !== null;
+    this.model.visible = this.hasModel && building && this.selected === null && (this.over !== null || this.modelHeld);
     this.over3.visible &&= building && this.selected === null;
     this.controls.enablePan = !(this.down?.touch && this.from) && !(this.handy && this.hand!.grabs);
     if (!building) this.spot.visible = this.ghost.visible = false;
