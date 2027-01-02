@@ -18,6 +18,7 @@ import { CopyHand, StretchHand } from "./tools/hands";
 import { allowReturns, canReturn, choices, cutRoutes, jammed, keepLanes, movements, NEXT, reserve, resetRoutes, returns, sameForAll, setMovement, signOf, turnMovement, turnSign, type Movement } from "./tools/links";
 import { Traffic } from "./traffic";
 import { startTutorial } from "./tutorial";
+import { ambient, play, soundControls } from "./sound";
 import solution from "./tutorial-obra.json";
 import { Path, type V } from "./geo";
 
@@ -139,6 +140,7 @@ view.onBuild = (plan) => {
   undo.push(net.save());
   const before = [...net.nodes.values()].filter((n) => net.isJunction(n)).length;
   net.build(plan);
+  play("construir");
   const fresh = [...net.nodes.values()].filter((n) => net.isJunction(n)).length > before;
   changed();
   if (fresh && worst()) note("Essa via cruza a rodovia no chão, e a rodovia trava ali. Clique no aviso e monte um trevo.", 9);
@@ -153,6 +155,7 @@ const hooks = {
   done: (before: State, text: string) => {
     undo.push(before);
     changed();
+    play(/demolid|retirada/i.test(text) ? "demolir" : "construir");
     note(text, 7);
   },
 };
@@ -552,6 +555,7 @@ function sheet() {
         undo.push(before);
         pick(null);
         changed();
+        play("construir");
         note(`Trevo montado por ${money(net.spent - spent)}. Se não gostar, use Desfazer.`, 8);
       })));
     }
@@ -966,6 +970,7 @@ view.onSwap = (id) => {
   if (why) return note(why);
   undo.push(before);
   changed();
+  play("construir");
   note(oneWay(last.cls) ? "Via trocada. Toque de novo para inverter o sentido." : `A via virou ${SPEC[last.cls].group.toLowerCase()}.`);
 };
 $("desfazer").onclick = () => {
@@ -983,6 +988,7 @@ function travel(from: State[], to: State[]) {
   if (!from.length || game.phase !== "obra") return;
   to.push(net.save());
   net.load(from.pop()!);
+  play("desfazer");
   settled = JSON.stringify(net.save());
   changed();
   sheet();
@@ -993,6 +999,7 @@ function forecast(d: Day) {
   return level.free ? "" : [d.rain && "chuva", d.crash && "um carro quebrado"].filter(Boolean).join(" e ");
 }
 game.onEvent = (what) => {
+  if (what === "quebrou" || what === "guincho") play(what);
   if (what === "chuva") note("Começou a chover: todos andam mais devagar e mais separados.", 7);
   else if (what === "sol") note("A chuva passou.", 4);
   else if (what === "quebrou") note("Um carro quebrou e fechou a faixa. O guincho está a caminho.", 7);
@@ -1416,6 +1423,7 @@ function finish() {
     keep();
   }
   $("fim").hidden = false;
+  play(won ? "venceu" : "perdeu");
 }
 
 let then = performance.now();
@@ -1441,6 +1449,8 @@ function loop(now: number) {
     finish();
   }
   view.render(now);
+  // Com a câmera perto, o trânsito soa mais alto.
+  ambient(game, Math.max(0, Math.min(1, (600 - view.camera.position.distanceTo(view.controls.target)) / 500)));
   for (const { id, el, fill, spot, fora } of tags) {
     // A plaqueta fica presa ao lugar no mapa: saiu da tela junto com a cidade, some junto.
     const at = view.project(spot.x, 0, spot.z);
@@ -1615,6 +1625,7 @@ if (TUTORIAL) {
 
 // Na tela de início o 3D nem se desenha: atrás dela fica a foto. Cada modo tem um mapa, então a página recarrega.
 delete document.documentElement.dataset.recarga;
+soundControls();
 if (PLAY) {
   requestAnimationFrame(loop);
   openClouds();
