@@ -153,6 +153,103 @@ function station(m: Mesher, x: number, z: number, keep: Keep) {
   keep(x + 11, z, 12);
 }
 
+/** Duas torres gêmeas, a cúpula e a cuia do Congresso. */
+function congress(m: Mesher, x: number, z: number, keep: Keep) {
+  m.place(x, z);
+  m.box(0, 0, 0, 70, 0.4, 34, "#d8d4c8");
+  m.box(0, 0.4, 0, 62, 2.4, 24, "#f4f2ea");
+  for (const a of [-3.2, 3.2]) {
+    m.box(a, 2.8, 0, 4.6, 30, 9, "#f4f2ea");
+    for (let y = 5; y < 31; y += 3) m.box(a, y, 4.55, 4.2, 1.2, 0.1, "#3f5a66");
+  }
+  for (let i = 0; i < 6; i++) m.rod(-20, 2.8 + i * 0.9, 0, 9 - i * 1.4, 9 - (i + 1) * 1.4 + 0.2, 0.9, "#fbfaf5", 16);
+  for (let i = 0; i < 6; i++) m.rod(20, 2.8 + i * 0.9, 0, 3 + i * 1.4, 3 + (i + 1) * 1.4, 0.9, "#fbfaf5", 16);
+  m.place();
+  for (const a of [-24, 0, 24]) keep(x + a, z, 20);
+}
+
+/** Catedral: colunas curvas que se abrem em coroa. */
+function cathedral(m: Mesher, x: number, z: number, keep: Keep) {
+  m.place(x, z);
+  m.rod(0, 0, 0, 17, 17, 0.4, "#d8d4c8", 20);
+  m.rod(0, 0.4, 0, 10, 4, 12, "#6f9fbc", 16);
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    const at = (r: number) => ({ x: x + Math.cos(a) * r, z: z + Math.sin(a) * r });
+    for (const [r, y, h] of [[10.5, 0.4, 5], [8, 5, 4], [5.5, 8.6, 3.6], [5, 12, 3], [6.5, 14.6, 3]]) {
+      const p = at(r);
+      m.place(p.x, p.z);
+      m.rod(0, y, 0, 0.55, 0.5, h, "#fbfaf5", 5);
+    }
+  }
+  m.place();
+  keep(x, z, 20);
+}
+
+/** Fazenda pantaneira com curral e gado. */
+function ranch(m: Mesher, x: number, z: number, keep: Keep) {
+  m.place(x, z);
+  m.box(0, 0, 0, 56, 0.12, 36, "#b9a06c");
+  m.box(-16, 0.1, -6, 14, 5, 9, "#f1e3c4");
+  m.roof(-16, 5.1, -6, 17, 3.4, 12, 3, "#b5502f", "#f1e3c4");
+  for (const a of [2, 26]) for (let b = -14; b <= 14; b += 4) m.box(a, 0, b, 0.35, 1.8, 0.35, "#6d4a2d");
+  for (const b of [-14, 14]) for (let a = 2; a <= 26; a += 4) m.box(a, 0, b, 0.35, 1.8, 0.35, "#6d4a2d");
+  for (const y of [0.8, 1.5]) for (const b of [-14, 14]) m.box(14, y, b, 24, 0.2, 0.2, "#6d4a2d");
+  const r = rng(12);
+  for (let i = 0; i < 9; i++) cow(m, x + 5 + r() * 19, z - 11 + r() * 22, r() * 6, r() < 0.5 ? "#fbfaf5" : "#8a5a3c");
+  m.place();
+  for (const a of [-16, 14]) keep(x + a, z, 18);
+}
+
+function cow(m: Mesher, x: number, z: number, rot: number, tint: string) {
+  m.place(x, z, rot);
+  m.box(0, 0.8, 0, 2.6, 1.4, 1.2, tint);
+  m.box(1.6, 1.5, 0, 0.9, 0.9, 0.8, tint);
+  for (const a of [-0.9, 0.9]) for (const b of [-0.4, 0.4]) m.box(a, 0, b, 0.3, 0.8, 0.3, "#3a3330");
+}
+
+/** Lagoas do Pantanal, com brejo em volta, juncos, vitórias-régias e jacarés. */
+export function wetlands(m: Mesher, level: Level, keep: Keep) {
+  const r = rng(level.seed + 3);
+  for (const a of level.reserves ?? []) {
+    m.place();
+    const disc = (rad: number, y: number, color: string) => {
+      const ring = Array.from({ length: 28 }, (_, i) => {
+        const t = (i / 28) * Math.PI * 2;
+        const k = rad * (0.93 + 0.07 * Math.sin(t * 5 + a.x) * Math.sin(t * 3 + a.z));
+        return { x: a.x + Math.cos(t) * k, z: a.z + Math.sin(t) * k };
+      });
+      m.poly(ring, y, color);
+    };
+    disc(a.r + 4, 0.05, "#7c9447");
+    disc(a.r, 0.07, "#5f9b8c");
+    disc(a.r * 0.66, 0.09, "#4c8c85");
+    const spot = (from: number, to: number) => {
+      const [t, d] = [r() * Math.PI * 2, a.r * (from + r() * (to - from))];
+      return { x: a.x + Math.cos(t) * d, z: a.z + Math.sin(t) * d };
+    };
+    for (let i = 0; i < a.r; i++) {
+      const p = spot(0.82, 1.02);
+      m.place(p.x, p.z);
+      for (const k of [-0.5, 0, 0.5]) m.rod(k, 0, k * 0.6, 0.12, 0.03, 1.4 + r(), "#8faa4a", 4);
+    }
+    for (let i = 0; i < a.r / 2; i++) {
+      const p = spot(0.1, 0.75);
+      m.place(p.x, p.z);
+      m.rod(0, 0.09, 0, 1.1, 1.1, 0.08, "#4f8a3a", 9);
+    }
+    for (let i = 0; i < 3; i++) {
+      const p = spot(0.2, 0.7);
+      m.place(p.x, p.z, r() * 6);
+      m.box(0, 0.08, 0, 4, 0.5, 0.9, "#3d4a2c");
+      m.box(2.6, 0.08, 0, 1.4, 0.35, 0.55, "#47552f");
+      m.box(-2.8, 0.08, 0, 1.8, 0.25, 0.35, "#3d4a2c");
+    }
+    keep(a.x, a.z, a.r + 3);
+  }
+  m.place();
+}
+
 /** Marcos de cada missão que não é a Grande São Paulo. */
 export function themed(m: Mesher, level: Level, keep: Keep) {
   // O que está ao norte da obra recua com ela nos mapas maiores.
@@ -162,6 +259,18 @@ export function themed(m: Mesher, level: Level, keep: Keep) {
     refinery(m, plant.x, plant.z, keep);
     const stop = out(214, -176);
     station(m, stop.x, stop.z, keep);
+    return;
+  }
+  if (level.theme === "cerrado") {
+    const seat = out(206, -190);
+    congress(m, seat.x, seat.z, keep);
+    const church_ = out(-70, 180);
+    cathedral(m, church_.x, church_.z, keep);
+    return;
+  }
+  if (level.theme === "pantanal") {
+    const farm = out(-220, 170);
+    ranch(m, farm.x, farm.z, keep);
     return;
   }
   const shore = level.sea!;
@@ -188,6 +297,10 @@ export function themed(m: Mesher, level: Level, keep: Keep) {
 export function downtown(level: Level, p: V) {
   const spots: [number, number, number][] = level.theme === "serra"
     ? [[-20, -190 - PUSH.z, 0.5], [0, 172 + PUSH.z, 0.35]]
+    : level.theme === "cerrado"
+    ? [[-190 - PUSH.x / 2, 132 + PUSH.z, 0.5], [210 + PUSH.x, 120 + PUSH.z, 0.4]]
+    : level.theme === "pantanal"
+    ? [[100, 170 + PUSH.z, 0.1]]
     : [[-120 - PUSH.x / 2, 150 + PUSH.z, 1], [140 + PUSH.x / 2, 150 + PUSH.z, 0.9]];
   return Math.max(...spots.map(([x, z, top]) => top - Math.hypot((p.x - x) / (190 + PUSH.x), (p.z - z) / 110)));
 }

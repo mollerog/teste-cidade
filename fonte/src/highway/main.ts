@@ -589,8 +589,10 @@ function sheet() {
 
   if (tab === "sinal") {
     if (n.mode !== "semaforo") {
-      rows.push(row(button("Ligar o semáforo", () => { net.preset(n, "semaforo"); reshape(); })));
-      help = "Com o semáforo você define as fases, a ordem delas e quanto tempo cada faixa fica aberta.";
+      if (!level.noSignals) rows.push(row(button("Ligar o semáforo", () => { net.preset(n, "semaforo"); reshape(); })));
+      help = level.noSignals
+        ? "Nesta missão não há semáforo. Use a preferência, o pare, uma rotatória ou um trevo."
+        : "Com o semáforo você define as fases, a ordem delas e quanto tempo cada faixa fica aberta.";
     } else {
       const list = net.phasesOf(n);
       const s = view.sheet;

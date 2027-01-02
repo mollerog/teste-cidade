@@ -1207,6 +1207,11 @@ export class Net {
       this.snag = s;
       return level < 0 ? "A boca do túnel cairia dentro da serra. Comece e termine mais longe dela." : "A serra só se atravessa por túnel.";
     }
+    for (const a of this.level.reserves ?? []) for (let s = 1; s < l; s += 2.5) {
+      if (dist(path.at(s), a) >= a.r + half || (level > 0 && this.heightAt(path, level, s) > 3)) continue;
+      this.snag = s;
+      return level > 0 ? "A rampa do viaduto cairia na área alagada. Comece e termine mais longe dela." : "A área alagada só se atravessa por viaduto.";
+    }
     // Saída rente, nova ou que já existia: ela se afasta da via devagar.
     const rente = [from, to].some((s, i) => s.kind === "edge" ? s.side : s.kind === "node" && !s.side && dist(path.at(i ? l : 0), s.p) > 0.5);
     for (let s = 1; s < l; s += 2.5) {
@@ -1323,6 +1328,7 @@ export class Net {
     if (path.pts.some((p) => this.inWater(p, 6)) || this.inWater(c)) return "A rotatória precisa de terra firme.";
     if (this.blocks.some((b) => dist(b, c) < b.r + half + r)) return "Há construções no caminho.";
     if (this.relief.blocks(c, half + r)) return "A rotatória não cabe na serra.";
+    if (this.level.reserves?.some((a) => dist(a, c) < a.r + half + r)) return "A rotatória não cabe na área alagada.";
     for (const n of this.nodes.values()) {
       if (n.deco) continue;
       const d = dist(n, c);
