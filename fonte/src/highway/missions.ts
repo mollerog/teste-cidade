@@ -23,7 +23,7 @@ const serra: Level = {
     peak: 180,
     places: [
       { id: "saobernardo", name: "São Bernardo", road: "Via Anchieta", tint: "#8a4fa3", cls: "rodovia", line: [{ x: -292, z: -88 }, { x: -136, z: -76 }] },
-      { id: "mogi", name: "Mogi das Cruzes", road: "Rod. Mogi-Bertioga", tint: "#1d5fa8", cls: "avenida", line: [{ x: 292, z: -90 }, { x: 136, z: -78 }] },
+      { id: "mogi", name: "Mogi das Cruzes", road: "Estr. das Varinhas", tint: "#1d5fa8", cls: "rua", line: [{ x: 292, z: -90 }, { x: 136, z: -78 }] },
       { id: "cubatao", name: "Cubatão", road: "Rod. Cônego Rangoni", tint: "#b3261e", cls: "rodovia", line: [{ x: -292, z: 92 }, { x: -136, z: 78 }] },
       { id: "bertioga", name: "Bertioga", road: "Rio-Santos", tint: "#00838f", cls: "avenida", line: [{ x: 292, z: 90 }, { x: 136, z: 76 }] },
     ],
@@ -77,13 +77,13 @@ const santista: Level = {
     id: "baixada-santista",
     title: "Baixada Santista",
     brief: "O canal do porto corta a Baixada no meio, e só uma travessia é permitida: ponte ou túnel. Ligue São Paulo, Santos, Guarujá e Bertioga por ela.",
-    budget: 6000,
+    budget: 7200,
     peak: 180,
     places: [
-      { id: "saopaulo", name: "São Paulo", road: "Via Anchieta", tint: "#b3261e", cls: "rodovia", line: [{ x: -90, z: -236 }, { x: -90, z: -92 }] },
+      { id: "saopaulo", name: "São Paulo", road: "Via Anchieta", tint: "#b3261e", cls: "rodovia-unica", back: "rodovia-unica", line: [{ x: -90, z: -236 }, { x: -90, z: -92 }] },
       { id: "santos", name: "Santos", road: "Av. Portuária", tint: "#1f7a4d", cls: "avenida", line: [{ x: -292, z: 62 }, { x: -136, z: 54 }] },
       { id: "guaruja", name: "Guarujá", road: "Rod. Cônego Rangoni", tint: "#c77700", cls: "avenida", line: [{ x: 292, z: 64 }, { x: 136, z: 56 }] },
-      { id: "bertioga", name: "Bertioga", road: "Rio-Santos", tint: "#00838f", cls: "rodovia", line: [{ x: 292, z: -72 }, { x: 136, z: -62 }] },
+      { id: "bertioga", name: "Bertioga", road: "Estr. da Praia", tint: "#00838f", cls: "rua", line: [{ x: 292, z: -72 }, { x: 136, z: -62 }] },
     ],
     river: {
       name: "Canal do Porto", width: 40,
@@ -114,7 +114,7 @@ const santista: Level = {
         brief: "O canal do porto corta a Baixada no meio, e só duas travessias são permitidas: pontes ou túneis. São cinco cidades, mais a Imigrantes e a Mogi-Bertioga chegando de fora.",
         budget: 20000,
         places: [
-          { id: "praiagrande", name: "Praia Grande", road: "Rod. Pe. Manoel da Nóbrega", tint: "#8a4fa3", cls: "avenida", line: [{ x: -452, z: -102 }, { x: -296, z: -96 }] },
+          { id: "praiagrande", name: "Praia Grande", road: "Av. do Trabalhador", tint: "#8a4fa3", cls: "rua", line: [{ x: -452, z: -102 }, { x: -296, z: -96 }] },
           { id: "mogi", name: "Mogi-Bertioga", road: "Rodovia", tint: "#39656b", cls: "rodovia", gate: true, line: [{ x: 210, z: -351 }, { x: 210, z: -207 }] },
           { id: "imigrantes", name: "Imigrantes", road: "Rodovia", tint: "#7d3c4f", cls: "rodovia", gate: true, line: [{ x: -60, z: -351 }, { x: -60, z: -207 }] },
         ],
@@ -146,7 +146,7 @@ const brasilia: Level = {
       { id: "taguatinga", name: "Taguatinga", road: "Estrada Parque", tint: "#b3261e", cls: "rodovia", line: [{ x: -292, z: -40 }, { x: -136, z: -34 }] },
       { id: "sobradinho", name: "Sobradinho", road: "BR-020", tint: "#1d5fa8", cls: "avenida", line: [{ x: -40, z: -236 }, { x: -40, z: -92 }] },
       { id: "gama", name: "Gama", road: "BR-060", tint: "#1f7a4d", cls: "rodovia", line: [{ x: -40, z: 236 }, { x: -40, z: 92 }] },
-      { id: "lagosul", name: "Lago Sul", road: "Ponte JK", tint: "#8a4fa3", cls: "avenida", line: [{ x: 292, z: 30 }, { x: 136, z: 28 }] },
+      { id: "lagosul", name: "Lago Sul", road: "Estr. Dom Bosco", tint: "#8a4fa3", cls: "rua", line: [{ x: 292, z: 30 }, { x: 136, z: 28 }] },
     ],
     river: {
       name: "Lago Paranoá", width: 44,
@@ -168,7 +168,7 @@ const brasilia: Level = {
       medio: {
         brief: "Na capital não há semáforo: só preferência, pare, rotatória e trevo. Agora a BR-040 traz mais gente de fora.",
         budget: 10000,
-        places: [{ id: "br040", name: "BR-040", road: "Rodovia", tint: "#4b5d67", cls: "rodovia", gate: true, line: [{ x: -362, z: 74 }, { x: -206, z: 68 }] }],
+        places: [{ id: "br040", name: "BR-040", road: "Rodovia", tint: "#4b5d67", cls: "rodovia-unica~1-0", back: "rodovia-unica~1-0", gate: true, line: [{ x: -362, z: 74 }, { x: -206, z: 68 }] }],
         demand: [...both("br040", "sobradinho", 4), ...both("br040", "lagosul", 4), ...both("br040", "gama", 3)],
         blocks: [{ x: 160, z: -80, r: 20, look: "casas" }],
         streets: [],
@@ -177,8 +177,8 @@ const brasilia: Level = {
         brief: "Na capital não há semáforo. São cinco cidades, com Planaltina, mais a BR-040 e a BR-050 chegando de fora.",
         budget: 18000,
         places: [
-          { id: "planaltina", name: "Planaltina", road: "BR-010", tint: "#c77700", cls: "avenida", line: [{ x: 452, z: -110 }, { x: 296, z: -104 }] },
-          { id: "br040", name: "BR-040", road: "Rodovia", tint: "#4b5d67", cls: "rodovia", gate: true, line: [{ x: -452, z: 110 }, { x: -296, z: 104 }] },
+          { id: "planaltina", name: "Planaltina", road: "Estr. do Pipiripau", tint: "#c77700", cls: "rua", line: [{ x: 452, z: -110 }, { x: 296, z: -104 }] },
+          { id: "br040", name: "BR-040", road: "Rodovia", tint: "#4b5d67", cls: "rodovia-unica~1-0", back: "rodovia-unica~1-0", gate: true, line: [{ x: -452, z: 110 }, { x: -296, z: 104 }] },
           { id: "br050", name: "BR-050", road: "Rodovia", tint: "#6b4f3a", cls: "rodovia", gate: true, line: [{ x: 230, z: 351 }, { x: 230, z: 207 }] },
         ],
         demand: [...both("planaltina", "taguatinga", 3), ...both("planaltina", "gama", 3), ...both("br040", "sobradinho", 3), ...both("br040", "lagosul", 3), ...both("br050", "lagosul", 3), ...both("br050", "sobradinho", 3)],
@@ -208,11 +208,11 @@ const pantanal: Level = {
       { id: "cuiaba", name: "Cuiabá", road: "BR-163", tint: "#b3261e", cls: "rodovia", line: [{ x: -20, z: -236 }, { x: -20, z: -92 }] },
       { id: "corumba", name: "Corumbá", road: "BR-262", tint: "#1f7a4d", cls: "rodovia", line: [{ x: -292, z: 52 }, { x: -136, z: 48 }] },
       { id: "campogrande", name: "Campo Grande", road: "Av. Afonso Pena", tint: "#1d5fa8", cls: "avenida", line: [{ x: -30, z: 236 }, { x: -30, z: 92 }] },
-      { id: "pocone", name: "Poconé", road: "Transpantaneira", tint: "#c77700", cls: "avenida", line: [{ x: 292, z: 10 }, { x: 136, z: 10 }] },
+      { id: "pocone", name: "Poconé", road: "Transpantaneira", tint: "#c77700", cls: "rua", line: [{ x: 292, z: 10 }, { x: 136, z: 10 }] },
     ],
     // Sem rio, a linha fica longe de tudo.
     river: { name: "", width: 0, line: [{ x: -1e5, z: 1e5 }, { x: 1e5, z: 1e5 }] },
-    demand: [...both("cuiaba", "campogrande", 8), ...both("corumba", "pocone", 7), ...both("cuiaba", "corumba", 5), ...both("campogrande", "pocone", 5), ...both("cuiaba", "pocone", 4), ...both("corumba", "campogrande", 4)],
+    demand: [...both("cuiaba", "campogrande", 8), ...both("corumba", "pocone", 5), ...both("cuiaba", "corumba", 5), ...both("campogrande", "pocone", 4), ...both("cuiaba", "pocone", 4), ...both("corumba", "campogrande", 4)],
     days: [
       { id: "vazante", name: "Vazante", load: 0.8, wait: 16 },
       { id: "safra", name: "Safra de soja", load: 1.25, wait: 22 },
@@ -260,8 +260,8 @@ const paranagua: Level = {
     budget: 6500,
     peak: 180,
     places: [
-      { id: "curitiba", name: "Curitiba", road: "BR-277", tint: "#b3261e", cls: "rodovia", line: [{ x: -292, z: -20 }, { x: -136, z: -18 }] },
-      { id: "morretes", name: "Morretes", road: "Estrada da Graciosa", tint: "#1f7a4d", cls: "avenida", line: [{ x: -20, z: -236 }, { x: -20, z: -92 }] },
+      { id: "curitiba", name: "Curitiba", road: "BR-277", tint: "#b3261e", cls: "rodovia-unica", back: "rodovia-unica", line: [{ x: -292, z: -20 }, { x: -136, z: -18 }] },
+      { id: "morretes", name: "Morretes", road: "Estrada da Graciosa", tint: "#1f7a4d", cls: "rua", line: [{ x: -20, z: -236 }, { x: -20, z: -92 }] },
       { id: "pontal", name: "Pontal do Paraná", road: "PR-407", tint: "#00838f", cls: "avenida", line: [{ x: 292, z: -50 }, { x: 136, z: -44 }] },
       { id: "porto", name: "Porto", road: "Av. Portuária", tint: "#c77700", cls: "rodovia", line: [{ x: 292, z: 70 }, { x: 136, z: 62 }] },
     ],
@@ -270,9 +270,9 @@ const paranagua: Level = {
     demand: [...both("curitiba", "porto", 9), ...both("morretes", "porto", 5), ...both("curitiba", "pontal", 5), ...both("morretes", "pontal", 4), ...both("curitiba", "morretes", 4)],
     mix: { curitiba: { truck: 0.4, bus: 0.05 }, porto: { truck: 0.5, bus: 0.02 }, morretes: { truck: 0.2, bus: 0.08 } },
     days: [
-      { id: "entressafra", name: "Entressafra", load: 0.8, wait: 16 },
-      { id: "soja", name: "Safra de soja", load: 1.25, wait: 24 },
-      { id: "recorde", name: "Recorde de embarques", load: 1.55, wait: 28 },
+      { id: "entressafra", name: "Entressafra", load: 0.8, wait: 22 },
+      { id: "soja", name: "Safra de soja", load: 1.25, wait: 28 },
+      { id: "recorde", name: "Recorde de embarques", load: 1.55, wait: 32 },
     ],
     blocks: [{ x: 96, z: 80, r: 19, look: "porto" }, { x: -96, z: -74, r: 20, look: "casas" }, { x: -70, z: 68, r: 19, look: "campo" }],
     streets: [
@@ -283,7 +283,7 @@ const paranagua: Level = {
       medio: {
         brief: "É safra: do porto e da serra só vêm carretas. Agora a BR-376 traz mais caminhões de fora.",
         budget: 11000,
-        places: [{ id: "br376", name: "BR-376", road: "Rodovia", tint: "#4b5d67", cls: "rodovia", gate: true, line: [{ x: -362, z: 88 }, { x: -206, z: 82 }] }],
+        places: [{ id: "br376", name: "BR-376", road: "Rodovia", tint: "#4b5d67", cls: "rodovia-unica~1-0", back: "rodovia-unica~1-0", gate: true, line: [{ x: -362, z: 88 }, { x: -206, z: 82 }] }],
         demand: [...both("br376", "porto", 5), ...both("br376", "pontal", 3)],
         blocks: [{ x: 60, z: -112, r: 20, look: "casas" }],
         streets: [],
@@ -292,8 +292,8 @@ const paranagua: Level = {
         brief: "É safra. São cinco cidades, com Guaratuba, mais a BR-376 e a BR-116 chegando de fora, cheias de carretas.",
         budget: 22000,
         places: [
-          { id: "guaratuba", name: "Guaratuba", road: "PR-412", tint: "#8a4fa3", cls: "avenida", line: [{ x: -130, z: 351 }, { x: -130, z: 207 }] },
-          { id: "br376", name: "BR-376", road: "Rodovia", tint: "#4b5d67", cls: "rodovia", gate: true, line: [{ x: -452, z: 110 }, { x: -296, z: 104 }] },
+          { id: "guaratuba", name: "Guaratuba", road: "Estr. de Guaratuba", tint: "#8a4fa3", cls: "rua", line: [{ x: -130, z: 351 }, { x: -130, z: 207 }] },
+          { id: "br376", name: "BR-376", road: "Rodovia", tint: "#4b5d67", cls: "rodovia-unica~1-0", back: "rodovia-unica~1-0", gate: true, line: [{ x: -452, z: 110 }, { x: -296, z: 104 }] },
           { id: "br116", name: "BR-116", road: "Rodovia", tint: "#6b4f3a", cls: "rodovia", gate: true, line: [{ x: -200, z: -351 }, { x: -200, z: -207 }] },
         ],
         demand: [...both("guaratuba", "curitiba", 4), ...both("guaratuba", "pontal", 3), ...both("br376", "porto", 4), ...both("br376", "pontal", 2), ...both("br116", "porto", 4), ...both("br116", "morretes", 2)],
@@ -318,20 +318,20 @@ const manaus: Level = {
     places: [
       { id: "manaus", name: "Manaus", road: "Av. Torquato Tapajós", tint: "#b3261e", cls: "rodovia", line: [{ x: -50, z: -236 }, { x: -50, z: -92 }] },
       { id: "itacoatiara", name: "Itacoatiara", road: "AM-010", tint: "#1d5fa8", cls: "avenida", line: [{ x: 292, z: -70 }, { x: 136, z: -64 }] },
-      { id: "iranduba", name: "Iranduba", road: "AM-070", tint: "#1f7a4d", cls: "avenida", line: [{ x: 20, z: 236 }, { x: 20, z: 92 }] },
+      { id: "iranduba", name: "Iranduba", road: "Estr. do Iranduba", tint: "#1f7a4d", cls: "rua", line: [{ x: 20, z: 236 }, { x: 20, z: 92 }] },
       { id: "manacapuru", name: "Manacapuru", road: "AM-070", tint: "#c77700", cls: "avenida", line: [{ x: -292, z: 74 }, { x: -136, z: 70 }] },
     ],
     river: {
       name: "Rio Negro", width: 56,
       line: [{ x: -360, z: 8 }, { x: -200, z: -6 }, { x: -60, z: 2 }, { x: 60, z: -8 }, { x: 200, z: 4 }, { x: 360, z: -4 }],
     },
-    demand: [...both("manaus", "iranduba", 8), ...both("manaus", "manacapuru", 5), ...both("manaus", "itacoatiara", 6), ...both("itacoatiara", "iranduba", 4), ...both("iranduba", "manacapuru", 4)],
+    demand: [...both("manaus", "iranduba", 6), ...both("manaus", "manacapuru", 5), ...both("manaus", "itacoatiara", 6), ...both("itacoatiara", "iranduba", 3), ...both("iranduba", "manacapuru", 3)],
     days: [
       { id: "praia", name: "Sábado de praia", load: 0.8, wait: 16 },
       { id: "zonafranca", name: "Dia de Zona Franca", load: 1.25, wait: 22 },
       { id: "festival", name: "Festival de Parintins", load: 1.6, wait: 24 },
     ],
-    blocks: [{ x: -108, z: -70, r: 20, look: "casas" }, { x: 90, z: 74, r: 19, look: "campo" }, { x: 50, z: -100, r: 19, look: "casas" }],
+    blocks: [{ x: -108, z: -70, r: 20, look: "casas" }, { x: -90, z: 96, r: 17, look: "campo" }, { x: 50, z: -100, r: 19, look: "casas" }],
     streets: [
       ...grid([-250, -210, -170, -130], -192, -120, [-192, -156, -120], -250, -130),
       ...grid([80, 120, 160, 200], -192, -120, [-192, -156, -120], 80, 200),
@@ -341,18 +341,18 @@ const manaus: Level = {
       medio: {
         brief: "O Rio Negro é largo e cada travessia sai caro. Agora a BR-319 traz mais gente de fora pelo sul.",
         budget: 12000,
-        places: [{ id: "br319", name: "BR-319", road: "Rodovia", tint: "#4b5d67", cls: "rodovia", gate: true, line: [{ x: 120, z: 281 }, { x: 120, z: 137 }] }],
+        places: [{ id: "br319", name: "BR-319", road: "Rodovia", tint: "#4b5d67", cls: "rodovia-unica~1-0", back: "rodovia-unica~1-0", gate: true, line: [{ x: 120, z: 281 }, { x: 120, z: 137 }] }],
         demand: [...both("br319", "manaus", 5), ...both("br319", "itacoatiara", 3)],
-        blocks: [{ x: -110, z: 145, r: 20, look: "casas" }],
+        blocks: [{ x: 210, z: 70, r: 20, look: "casas" }],
         streets: [],
       },
       dificil: {
         brief: "O Rio Negro é largo e cada travessia sai caro. São cinco cidades, com Presidente Figueiredo, mais a BR-174 e a BR-319 chegando de fora.",
         budget: 22000,
         places: [
-          { id: "figueiredo", name: "Presidente Figueiredo", road: "AM-240", tint: "#8a4fa3", cls: "avenida", line: [{ x: 150, z: -351 }, { x: 150, z: -207 }] },
+          { id: "figueiredo", name: "Presidente Figueiredo", road: "Estr. da Cachoeira", tint: "#8a4fa3", cls: "rua", line: [{ x: 150, z: -351 }, { x: 150, z: -207 }] },
           { id: "br174", name: "BR-174", road: "Rodovia", tint: "#6b4f3a", cls: "rodovia", gate: true, line: [{ x: -220, z: -351 }, { x: -220, z: -207 }] },
-          { id: "br319", name: "BR-319", road: "Rodovia", tint: "#4b5d67", cls: "rodovia", gate: true, line: [{ x: 150, z: 351 }, { x: 150, z: 207 }] },
+          { id: "br319", name: "BR-319", road: "Rodovia", tint: "#4b5d67", cls: "rodovia-unica~1-0", back: "rodovia-unica~1-0", gate: true, line: [{ x: 150, z: 351 }, { x: 150, z: 207 }] },
         ],
         demand: [...both("figueiredo", "manaus", 2), ...both("figueiredo", "iranduba", 3), ...both("br174", "manaus", 2), ...both("br174", "manacapuru", 2), ...both("br319", "manaus", 2), ...both("br319", "itacoatiara", 3)],
         blocks: [{ x: -230, z: -130, r: 20, look: "casas" }, { x: 230, z: 130, r: 20, look: "casas" }, { x: -80, z: 160, r: 21, look: "campo" }],

@@ -1,11 +1,12 @@
 // Confere as regras do jogo sem abrir a tela. Rode com: npm run check
 import { LEVELS, type Cls, type Height } from "../src/highway/levels";
+import { oldMap } from "./old-map";
 import { Jam } from "../src/highway/jam";
 import { shapeOf } from "../src/highway/junction";
 import { MAX_GRADE, Net, rampOf, RISE, spanOf, TIMES, type Mode } from "../src/highway/net";
 import { Traffic, type Car } from "../src/highway/traffic";
 
-const level = LEVELS[0];
+const level = oldMap;
 let failed = 0;
 const check = (name: string, ok: boolean, extra: unknown = "") => {
   console.log(ok ? "ok   " : "FALHA", name, extra);

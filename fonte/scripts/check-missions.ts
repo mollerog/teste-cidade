@@ -4,6 +4,7 @@ import { PLAY, type Cls, type Height } from "../src/highway/levels";
 import { MISSIONS } from "../src/highway/missions";
 import { Net } from "../src/highway/net";
 import { Traffic } from "../src/highway/traffic";
+import { withPairs } from "./pairs";
 
 declare const process: { exit(code: number): void };
 let failed = 0;
@@ -32,9 +33,9 @@ const LAYOUTS: Record<string, { k: number; steps: Step[] }> = {
   "facil paranagua": { k: 5, steps: port(A) },
   "facil manaus": { k: 6, steps: negro },
   "medio paranagua": { k: 5, steps: [...scale(...M, port(A)), [-206, 82, -120, 40, A], [-120, 40, -110, -25, A]] },
-  "medio manaus": { k: 6, steps: [...scale(...M, negro), [120, 137, 29, 77, A]] },
-  "dificil paranagua": { k: 5, steps: [...scale(...D, port(A)), [-200, -207, -120, -150, A], [-120, -150, -110, -36, A], [-296, 104, -200, -36, A], [-130, 207, -90, 100, A], [-90, 100, -110, -36, A]] },
-  "dificil manaus": { k: 6, steps: [[-100, -184, -40, -110, A3], [272, -128, 60, -110, A], [60, -110, -40, -110, A3], [-40, -110, 40, 110, A3], [40, 110, 40, 184, A3], [-272, 140, 40, 110, A], [-220, -207, -100, -184, A], [150, -207, 150, -118, A], [150, 207, 40, 184, A]] },
+  "medio manaus": { k: 6, steps: [...scale(...M, negro), [120, 137, 110, 70, A], [110, 70, 29, 77, A]] },
+  "dificil paranagua": { k: 5, steps: [...scale(...D, port(A)), [-200, -207, -120, -150, A], [-120, -150, -110, -36, A], [-296, 104, -220, 96, A], [-220, 96, -200, -36, A], [-130, 207, -90, 100, A], [-90, 100, -110, -36, A]] },
+  "dificil manaus": { k: 6, steps: [[-100, -184, -40, -110, A3], [272, -128, 60, -110, A], [60, -110, -40, -110, A3], [-40, -110, 40, 110, A3], [40, 110, 40, 184, A3], [-272, 140, 40, 110, A], [-220, -207, -100, -184, A], [150, -207, 150, -118, A], [150, 207, 140, 130, A], [140, 130, 40, 110, A]] },
   "medio brasilia": { k: 3, steps: [[-57.5, -128, -57.5, -47, A], [-195.5, -47, -57.5, -47, A], [-57.5, -47, -57.5, 55, A3], [-57.5, 55, -57.5, 128, A], [-206, 68, -57.5, 55, A], [-57.5, 55, 195.5, 39, A]] },
   "medio pantanal": { k: 4, steps: [[-195.5, 67, -150, 66, A], [-206, -74, -150, 66, A], [-150, 66, -49, 66, A], [-49, 66, -43, 128, A], [-49, 66, 6, 8, A], [-29, -128, 6, 8, A], [6, 8, 195.5, 14, A]] },
   "dificil brasilia": { k: 3, steps: [[-80, -184, -80, -68, A], [-272, -68, -80, -68, A], [-80, -68, -80, 80, A3], [-80, 80, -80, 184, A], [-296, 104, -80, 80, A], [-80, 80, 220, 56, A], [296, -104, 220, 56, A], [230, 207, 220, 56, A], [220, 56, 272, 56, A]] },
@@ -44,12 +45,16 @@ const LAYOUTS: Record<string, { k: number; steps: Step[] }> = {
 for (const [name, { k, steps }] of Object.entries(LAYOUTS)) {
   if (!name.startsWith(`${PLAY} `)) continue;
   const { id, level } = MISSIONS[k];
-  const net = new Net(level);
-  for (const [x, z, X, Z, cls, height, shape] of steps) {
-    const a = net.snap({ x, z });
-    const plan = net.plan(a, net.snap({ x: X, z: Z }, a), cls as Cls, (height ?? 0) as Height, shape ?? "reta");
-    if (!plan.ok || !net.build(plan)) check(`${id}: constrói ${x},${z} a ${X},${Z}`, false, plan.why);
-  }
+  const { net, failed: stuck } = withPairs(level, (net, at) => {
+    const failed: string[] = [];
+    for (const [x, z, X, Z, cls, height, shape] of steps) {
+      const a = net.snap(at({ x, z }));
+      const plan = net.plan(a, net.snap(at({ x: X, z: Z }), a), cls as Cls, (height ?? 0) as Height, shape ?? "reta");
+      if (!plan.ok || !net.build(plan)) failed.push(`${x},${z} a ${X},${Z}: ${plan.why}`);
+    }
+    return failed;
+  });
+  check(`${id}: constrói a obra`, !stuck.length, stuck.join(" "));
   for (const n of net.nodes.values()) if (net.isJunction(n)) { n.green = [14, 10]; net.preset(n, level.noSignals ? "preferencia" : "semaforo"); }
   const game = new Traffic(net, level);
   game.day = level.days[0];

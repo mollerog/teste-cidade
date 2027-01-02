@@ -2,7 +2,7 @@ import { add, bezier, cross, crossings, dist, dot, lerp, minRadius, neg, Path, r
 import { clash, routePath } from "./junction";
 import { branchOff, OPEN, type Side, type Strip } from "./tools/branch";
 import { Relief } from "./relief";
-import { BUILD, WORLD, type Base, type Cls, type Height, type Level } from "./levels";
+import { BUILD, waysOf, WORLD, type Base, type Cls, type Height, type Level, type Place } from "./levels";
 
 export const LANE = 3.3;
 type Spec = {
@@ -274,11 +274,7 @@ export class Net {
     if (scenery) this.seedStreets();
     else {
       this.blocks = level.blocks;
-      for (const p of level.places) {
-        const root = this.addNode(p.line[0], { place: p.id, fixed: true });
-        const tip = this.addNode(p.line[p.line.length - 1], { fixed: true });
-        this.addEdge(root.id, tip.id, p.line, p.cls, 0, { fixed: true });
-      }
+      for (const p of level.places) this.addPlace(p);
     }
     this.layout();
   }
@@ -319,26 +315,52 @@ export class Net {
     }
     for (const p of this.level.places) {
       if ([...this.nodes.values()].some((n) => n.place === p.id)) continue;
-      const root = this.addNode(p.line[0], { place: p.id, fixed: true });
-      const tip = this.addNode(p.line[p.line.length - 1], { fixed: true });
-      this.addEdge(root.id, tip.id, p.line, p.cls, 0, { fixed: true });
+      this.addPlace(p);
     }
     this.layout();
+  }
+
+  /** A via de um lugar, ou as duas pistas dele. A ponta de fora, onde os carros nascem ou somem, leva o nome do lugar. */
+  private addPlace(p: Place) {
+    waysOf(p).forEach(({ line, cls }, i) => {
+      const end = (v: V, outside: boolean) => this.addNode(v, outside ? { place: p.id, fixed: true } : { fixed: true });
+      // A pista de volta é desenhada de dentro para fora.
+      const a = end(line[0], !i);
+      const b = end(line[line.length - 1], !!i);
+      this.addEdge(a.id, b.id, line, cls, 0, { fixed: true });
+    });
+  }
+
+  /** A obra salva ainda começa das vias que os lugares entregam hoje? Se a missão mudou, ela não serve mais. */
+  fits(state: State) {
+    const nodes = new Map(state.nodes.map((n) => [n.id, n]));
+    return this.level.places.every((p) => {
+      const ways = waysOf(p);
+      const roots = state.nodes.filter((n) => n.place === p.id);
+      return roots.length === ways.length && ways.every(({ line, cls }, i) => {
+        const at = line[i ? line.length - 1 : 0];
+        const root = roots.find((n) => nodes.has(n.id) && dist(n, at) < 1);
+        return !!root && state.edges.some((e) => (i ? e.b : e.a) === root.id && baseOf(e.cls) === baseOf(cls));
+      });
+    });
   }
 
   private seedStreets() {
     if (this.level.free) return;
     const lines: { a: V; b: V; cls: Cls }[] = [
       ...this.level.streets.map((s) => ({ a: s.from, b: s.to, cls: s.cls ?? ("rua" as Cls) })),
-      ...this.level.places.map((p) => {
-        const end = p.line[p.line.length - 1];
-        const back = unit(end, p.line[0]);
+      ...this.level.places.flatMap(waysOf).map(({ line, cls }) => {
+        // A pista de volta vem desenhada ao contrário; no cenário, o sentido dela se mantém.
+        const out = Math.hypot(line[0].x, line[0].z) < Math.hypot(line[line.length - 1].x, line[line.length - 1].z);
+        const [root, end] = out ? [line[line.length - 1], line[0]] : [line[0], line[line.length - 1]];
+        const back = unit(end, root);
         // Da divisa da obra até a beira da maquete.
         let d = 0;
         while (Math.abs(end.x + back.x * d) < BUILD.x && Math.abs(end.z + back.z * d) < BUILD.z) d += 0.25;
         let far = d;
         while (Math.abs(end.x + back.x * far) < WORLD.x && Math.abs(end.z + back.z * far) < WORLD.z) far += 0.25;
-        return { a: add(end, back, d), b: add(end, back, far), cls: p.cls };
+        const [near, edge] = [add(end, back, d), add(end, back, far)];
+        return oneWay(cls) && !out ? { a: edge, b: near, cls } : { a: near, b: edge, cls };
       }),
     ];
     const at = new Map<string, number>();
