@@ -1,4 +1,4 @@
-import { both, BUILD, grid, HARDNESS, LEVELS, PUSH, sized, WORLD, type Level } from "./levels";
+import { both, BUILD, grid, HARDNESS, LEVELS, PUSH, sized, TUTORIAL, WORLD, type Level } from "./levels";
 
 /** Missão escolhida no menu, pelo nome dela sem a dificuldade; o endereço (#facil/serra-do-mar) vale mais. */
 export const MISSION_KEY = "highway:missao";
@@ -381,6 +381,8 @@ export const MISSIONS: { id: string; challenge: string; level: Level }[] = [
 
 /** Número da missão escolhida; sem escolha, ou com uma que não existe mais, vale a primeira. */
 export function missionIndex() {
+  // O tutorial é sempre na primeira.
+  if (TUTORIAL) return 0;
   const at = (id: string | null | undefined) => MISSIONS.findIndex((m) => m.id === id);
   let i = typeof location === "undefined" ? -1 : at(location.hash.split("/")[1]);
   try {

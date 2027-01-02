@@ -2,7 +2,8 @@
 import "./mode";
 import { BUILD, LEVELS, PLAY, WORLD, type Cls } from "../src/highway/levels";
 import { Path, type V } from "../src/highway/geo";
-import { Net } from "../src/highway/net";
+import { Net, type State } from "../src/highway/net";
+import solution from "../src/highway/tutorial-obra.json";
 import { Traffic } from "../src/highway/traffic";
 import { withPairs } from "./pairs";
 
@@ -72,5 +73,12 @@ for (const day of level.days) {
   const text = `${game.phase} ${game.clock.toFixed(0)} s, ${game.served} passaram, espera ${game.meanWait.toFixed(1)} s, obra ${net.spent} de ${level.budget}`;
   if (day === level.days[0]) check("dá para segurar o domingo dentro do orçamento", game.phase === "venceu" && net.spent <= level.budget, text);
   else console.log("     ", `${PLAY}: ${day.name}`, text);
+}
+// A obra pronta do tutorial (tutorial-obra.json) precisa continuar servindo no mapa fácil.
+if (PLAY === "facil") {
+  const ready = new Net(level);
+  const fits = ready.fits(solution as unknown as State);
+  if (fits) ready.load(solution as unknown as State);
+  check("a obra pronta do tutorial liga as cidades dentro do orçamento", fits && !new Traffic(ready, level).missing() && ready.spent <= level.budget, ready.spent);
 }
 if (failed) process.exit(1);

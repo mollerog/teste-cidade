@@ -6,13 +6,17 @@ Abra o `index.html` da raiz com dois cliques. É um arquivo só e não precisa d
 
 ## Modos
 
-- **Campanha**: cinco missões, cada uma em três tamanhos de mapa, com a obra salva à parte. Fácil é o mapa normal; Médio tem o dobro da área e ganha uma rodovia de fora; Difícil tem 4 vezes a área, com 5 cidades e 2 rodovias de fora.
+- **Campanha**: sete missões, cada uma em três tamanhos de mapa, com a obra salva à parte. Fácil é o mapa normal; Médio tem o dobro da área e ganha uma rodovia de fora; Difícil tem 4 vezes a área, com 5 cidades e 2 rodovias de fora.
   1. **Grande São Paulo**: atravesse o Tietê.
   2. **Serra do Mar**: a serra só se atravessa por túnel; na garganta cabe uma via.
   3. **Baixada Santista**: o canal do porto aceita uma travessia só (duas no Difícil).
   4. **Brasília**: não há semáforo.
   5. **Pantanal**: a área alagada só se atravessa por viaduto.
 - **Sandbox**: mapa livre, do tamanho do difícil.
+
+## Tutorial
+
+**Como jogar**, na tela de início (ou o botão **Tutorial** durante a partida), abre um passo a passo jogando de verdade numa cópia de treino da Grande São Paulo, sem mexer na obra nem nas estrelas do jogador. Os textos ficam em `fonte/src/highway/tutorial.ts`: **ao mudar uma função, um botão ou uma regra do jogo, atualize o passo correspondente.** A obra pronta do botão "Montar para mim" é `tutorial-obra.json`.
 
 ## Como jogar
 

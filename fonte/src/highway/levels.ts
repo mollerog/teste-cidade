@@ -98,7 +98,17 @@ const chosenMode = (): Play => {
     return "";
   }
 };
-export const PLAY = chosenMode();
+/** No tutorial joga-se uma cópia de treino do mapa fácil, sem salvar nada. */
+export const TUTORIAL = (() => {
+  if (typeof location === "undefined") return false;
+  if (location.hash) return location.hash === "#tutorial";
+  try {
+    return sessionStorage.getItem(MODE_KEY) === "tutorial";
+  } catch {
+    return false;
+  }
+})();
+export const PLAY: Play = TUTORIAL ? "facil" : chosenMode();
 const FREE = PLAY === "sandbox";
 export const HARDNESS: Difficulty = PLAY === "" || PLAY === "sandbox" ? "facil" : PLAY;
 
