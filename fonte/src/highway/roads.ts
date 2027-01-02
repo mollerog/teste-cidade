@@ -166,7 +166,9 @@ function goreOf(net: Net, spur: Spur) {
   const wide = dot(other.dir, f) > 0 ? other.right : other.left;
   const out = leaving ? kid.right : -kid.left;
   const corner = across(rim(kid.spur!.outer, out)).x;
-  return { e, inn, rim, line, edge, nose, split, tip, at, across, wide, out, corner, turn: corner - 4, join: Math.min(kid.out.length, kid.spur!.outer + 4) };
+  // Quanto mais virada a saída, mais aberto o canto, para o carro não subir na calçada.
+  const leg = Math.max(4, 6 * Math.tan(Math.min(2, net.bendOf(spur)) / 2));
+  return { e, inn, rim, line, edge, nose, split, tip, at, across, wide, out, corner, turn: corner - leg, join: Math.min(kid.out.length, kid.spur!.outer + leg) };
 }
 
 /** Saída ou entrada lateral: a via principal segue inteira e a nova se solta dela, com um bico pintado entre as duas. */
@@ -185,7 +187,8 @@ function spurred(m: Mesher, net: Net, n: Node, { kid, along, other, f, leaving }
   };
   for (const [grow, y, color] of [[WALK, Y.walk, verge(cls)], [0.28, Y.kerb, C.kerb], [0, Y.road, tone(cls)]] as const) {
     const curve = bend(grow);
-    const core = at(corner, wide - 0.5);
+    // Um palmo para dentro das duas vias, para não sobrar fresta entre o canto e o asfalto.
+    const core = add(at(corner, wide - 0.6), right(kid.out.dir(kid.spur!.outer)), -Math.sign(out) * 0.6);
     for (let i = 1; i < curve.length; i++) m.poly([core, curve[i - 1], curve[i]], y, color);
   }
   // Faixa extra que vira a saída: o asfalto dela segue inteiro até a via nova.
@@ -195,11 +198,21 @@ function spurred(m: Mesher, net: Net, n: Node, { kid, along, other, f, leaving }
   const foot = (s: number, over = 0) => at(x(rim(s, inn)), near - over);
   // Um palmo por cima de cada asfalto, para a guia de baixo não aparecer na emenda.
   const lap = (s: number) => rim(s, inn + Math.sign(out - inn) * 0.12);
-  for (let i = 1; i <= steps; i++) {
+  // Saída que volta para trás: não há bico, e as duas calçadas se encontram numa quina.
+  const past = net.bendOf({ kid, along, other, f, leaving }) > Math.PI / 2 + 0.03;
+  if (past) for (const [grow, y, color] of [[WALK, Y.walk, verge(cls)], [0.28, Y.kerb, C.kerb]] as const) {
+    const side = inn - Math.sign(out - inn) * grow;
+    let s = 0;
+    while (s < nose + 8 && across(rim(s, side)).y < near + grow) s += 0.1;
+    const d = rim(s, side);
+    m.poly([rim(split, inn), rim(nose + 0.3, inn), rim(nose + 0.3, side), d, at(x(d), near)], y, color);
+  }
+  if (past) m.poly([at(x(rim(split, inn)), near - 0.5), rim(split, inn), rim(split + 0.5, inn), rim(split + 0.5, out), at(x(rim(0, out)), near - 0.5)], Y.road, tone(cls));
+  for (let i = 1; i <= steps && !past; i++) {
     const [u, v] = [split + ((nose - split) * (i - 1)) / steps, split + ((nose - split) * i) / steps];
     m.poly([foot(u, 0.12), lap(u), lap(v), foot(v, 0.12)], Y.road, tone(cls));
   }
-  m.poly([foot(nose), rim(nose, inn), rim(nose + 0.3, inn), at(x(foot(nose)) + 0.3, near)], Y.kerb, C.kerb);
+  if (!past) m.poly([foot(nose), rim(nose, inn), rim(nose + 0.3, inn), at(x(foot(nose)) + 0.3, near)], Y.kerb, C.kerb);
   // As duas linhas cheias que fecham o bico; a da via principal segue um pouco além da calçada.
   const row = (from: number, to: number, spot: (k: number) => V) => { const n = Math.max(1, Math.ceil(Math.abs(to - from))); return Array.from({ length: n + 1 }, (_, i) => spot(from + ((to - from) * i) / n)); };
   const thin = isFast(cls) ? 0.08 : 0.1;
@@ -211,7 +224,7 @@ function spurred(m: Mesher, net: Net, n: Node, { kid, along, other, f, leaving }
   const long = along.out.length;
   const room = next ? (dot(next.f, f) < 0 ? Infinity : long - 6) : net.armsOf(ahead.id).length === 2 ? Infinity : long - 12;
   // Via quase em ângulo reto não deixa bico: a esquina fica limpa, sem uma seta espremida.
-  const sharp = x1 - x0 < 3.5;
+  const sharp = x1 - x0 < 2.5;
   if (!sharp) stroke(row(tip, nose, line));
   if (!sharp) stroke(row(x0, Math.max(x1, Math.min(x1 + 8, room)), (k) => at(k, edge(k))));
   // Com faixa própria para a via nova, a divisa dela já vem cheia antes do bico.
@@ -566,6 +579,22 @@ export function taper(m: Mesher, path: Path, from: number, to: number, open: boo
   }
 }
 
+/** Canteiro ou mureta que o cruzamento novo vai abrir: a prévia cobre o pedaço com listras. */
+function opened(m: Mesher, net: Net, n: Node, arms: Arm[]) {
+  const shape = shapeOf(net, n);
+  const main = arms.filter((a) => SPEC[a.edge.cls].median);
+  if (main.length !== 2 || shape.through.length) return;
+  const axis = axisOf(main[0], main[1]);
+  const w = Math.max(...main.map((a) => SPEC[a.edge.cls].median)) + 0.1;
+  const y = 1.25;
+  m.ribbon(axis.pts, -w, w, y, C.road);
+  for (const k of [-w, w]) m.ribbon(axis.pts, k - 0.08, k + 0.08, y + 0.03, C.white);
+  for (let s = 1; s + 2.6 < axis.length; s += 2.6) {
+    const [a, b] = [axis.at(s), axis.at(s + 2)];
+    m.ribbon([add(a, right(axis.dir(s)), -w), add(b, right(axis.dir(s + 2)), w)], -0.16, 0.16, y + 0.03, C.white);
+  }
+}
+
 /** A obra como ela vai ficar: constrói de verdade, desenha só o que é novo ou mudou e desfaz. */
 export function finalGeometry(net: Net, plan: Plan) {
   const keep = net.save();
@@ -603,6 +632,7 @@ export function finalGeometry(net: Net, plan: Plan) {
     }
     junction(m, n, arms);
     if (arms.length > 2) crossMarks(m, net, n, arms);
+    opened(m, net, n, arms);
   }
   net.load(keep);
   // De onde a via sai e até onde ela vai.
