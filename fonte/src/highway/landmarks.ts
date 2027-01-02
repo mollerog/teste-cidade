@@ -304,10 +304,10 @@ function sugarloaf(m: Mesher, x: number, z: number) {
 /** Cristo Redentor. */
 function christ(m: Mesher, x: number, y: number, z: number) {
   m.place(x, z);
-  m.box(0, y, 0, 4.4, 3.2, 4.4, "#b9b1a2");
-  m.rod(0, y + 3.2, 0, 1.5, 0.9, 7, "#f4f2ea", 8);
-  m.box(0, y + 8.4, 0, 11, 1, 1, "#f4f2ea");
-  m.rod(0, y + 10.2, 0, 0.8, 0.8, 1.6, "#f4f2ea", 8);
+  m.box(0, y, 0, 7.5, 5.5, 7.5, "#b9b1a2");
+  m.rod(0, y + 5.5, 0, 2.6, 1.6, 12, "#f4f2ea", 8);
+  m.box(0, y + 14.4, 0, 19, 1.8, 1.8, "#f4f2ea");
+  m.rod(0, y + 17.5, 0, 1.4, 1.4, 2.8, "#f4f2ea", 8);
   m.place();
 }
 
