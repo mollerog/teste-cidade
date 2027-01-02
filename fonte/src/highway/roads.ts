@@ -11,6 +11,11 @@ const C = {
 const WALK = 0.8;
 /** Altura de cada camada sobre o chão. */
 export const Y = { walk: 0.14, kerb: 0.17, road: 0.2, mark: 0.235 };
+/** Asfalto da saída lateral: um fio abaixo do da via principal, que assim cobre o encontro sem recortes. */
+const UNDER = Y.road - 0.012;
+/** Metros depois do bico em que o tom do asfalto passa de uma via para a outra. */
+const BLEND = 10;
+const mix = (a: string, b: string, t: number) => `#${[1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t).toString(16).padStart(2, "0")).join("")}`;
 const tone = (c: Cls) => (isFast(c) ? C.fast : C.road);
 const verge = (c: Cls) => (isFast(c) ? C.shoulder : C.walk);
 
@@ -185,14 +190,16 @@ function spurred(m: Mesher, net: Net, n: Node, { kid, along, other, f, leaving }
     const [p, q] = [at(turn, wide + grow), rim(join, out + Math.sign(out) * grow)];
     return Array.from({ length: 9 }, (_, i) => { const u = i / 8; return { x: (1 - u) ** 2 * p.x + 2 * u * (1 - u) * c.x + u * u * q.x, z: (1 - u) ** 2 * p.z + 2 * u * (1 - u) * c.z + u * u * q.z }; });
   };
-  for (const [grow, y, color] of [[WALK, Y.walk, verge(cls)], [0.28, Y.kerb, C.kerb], [0, Y.road, tone(cls)]] as const) {
+  // A boca da saída tem o tom da via principal; o da via nova só aparece depois do bico.
+  const floor = tone(along.edge.cls);
+  for (const [grow, y, color] of [[WALK, Y.walk, verge(cls)], [0.28, Y.kerb, C.kerb], [0, UNDER, floor]] as const) {
     const curve = bend(grow);
     // Um palmo para dentro das duas vias, para não sobrar fresta entre o canto e o asfalto.
     const core = add(at(corner, wide - 0.6), right(kid.out.dir(kid.spur!.outer)), -Math.sign(out) * 0.6);
     for (let i = 1; i < curve.length; i++) m.poly([core, curve[i - 1], curve[i]], y, color);
   }
   // Faixa extra que vira a saída: o asfalto dela segue inteiro até a via nova.
-  if (wide > near + 1) m.poly([at(-3, wide - LANE), at(-3, wide), rim(kid.spur!.outer + 2, out), rim(kid.spur!.outer + 2, inn)], Y.road, tone(cls));
+  if (wide > near + 1) m.poly([at(-3, wide - LANE), at(-3, wide), rim(kid.spur!.outer + 2, out), rim(kid.spur!.outer + 2, inn)], UNDER, floor);
   // Bico entre as duas, até a folga da calçada.
   const steps = Math.max(1, Math.ceil(nose - split));
   const foot = (s: number, over = 0) => at(x(rim(s, inn)), near - over);
@@ -207,10 +214,10 @@ function spurred(m: Mesher, net: Net, n: Node, { kid, along, other, f, leaving }
     const d = rim(s, side);
     m.poly([rim(split, inn), rim(nose + 0.3, inn), rim(nose + 0.3, side), d, at(x(d), near)], y, color);
   }
-  if (past) m.poly([at(x(rim(split, inn)), near - 0.5), rim(split, inn), rim(split + 0.5, inn), rim(split + 0.5, out), at(x(rim(0, out)), near - 0.5)], Y.road, tone(cls));
+  if (past) m.poly([at(x(rim(split, inn)), near - 0.5), rim(split, inn), rim(split + 0.5, inn), rim(split + 0.5, out), at(x(rim(0, out)), near - 0.5)], UNDER, floor);
   for (let i = 1; i <= steps && !past; i++) {
     const [u, v] = [split + ((nose - split) * (i - 1)) / steps, split + ((nose - split) * i) / steps];
-    m.poly([foot(u, 0.12), lap(u), lap(v), foot(v, 0.12)], Y.road, tone(cls));
+    m.poly([foot(u, 0.12), lap(u), lap(v), foot(v, 0.12)], UNDER, floor);
   }
   if (!past) m.poly([foot(nose), rim(nose, inn), rim(nose + 0.3, inn), at(x(foot(nose)) + 0.3, near)], Y.kerb, C.kerb);
   // As duas linhas cheias que fecham o bico; a da via principal segue um pouco além da calçada.
@@ -230,9 +237,11 @@ function spurred(m: Mesher, net: Net, n: Node, { kid, along, other, f, leaving }
   // Com faixa própria para a via nova, a divisa dela já vem cheia antes do bico.
   if (wide - near > kid.left + kid.right - 1) stroke(row(Math.max(x0 - 16, -other.out.length + 2), x0, (k) => at(k, near)));
   // Na rodovia, a linha de fora acompanha o canto em vez de atravessar a boca da saída.
-  if (isFast(cls) && isFast(along.edge.cls)) {
+  if (isFast(along.edge.cls)) {
     if (turn > 0) stroke(row(0, turn, (k) => at(k, wide - INSET)));
-    stroke(bend(-INSET));
+    if (isFast(cls)) stroke(bend(-INSET));
+    // A via nova não tem linha de borda: a da rodovia segue pontilhada pela boca da saída.
+    else for (let k = turn; k < x0 - 0.9; k += 2.4) stroke(row(k, Math.min(x0, k + 1.2), (v) => at(v, edge(v))));
   }
   // Setas do bico, do nariz para a ponta, enquanto couberem entre as linhas.
   for (let s = nose - 0.7; !sharp && s > tip; s -= 2.4) {
@@ -445,7 +454,21 @@ function road(m: Mesher, net: Net, e: Edge) {
         if (v > u) d.band(u, v, k ? mid : -left - grow, k ? side + grow : mid, y, color);
       }
     }
-    d.band(p ? 0 : a, q ? path.length : b, -left, side, Y.road, tone(e.cls));
+    if (!p && !q) d.band(a, b, -left, side, Y.road, tone(e.cls));
+    else {
+      // Junto da saída o tom é o da via principal e vai passando, aos poucos, para o da via nova.
+      const [from, to] = [p ? 0 : a, q ? path.length : b];
+      const ends = [[p, e.a, true], [q, e.b, false]] as const;
+      const shade = ends.map(([s, id]) => (s ? tone(net.spurAt(net.nodes.get(id)!)!.along.edge.cls) : tone(e.cls)));
+      const near = (v: number, k: 0 | 1) => { const s = ends[k][0]; return s ? Math.max(0, Math.min(1, 1 - ((k ? path.length - v : v) - s.inner) / BLEND)) : 0; };
+      const cuts = new Set([from, to]);
+      ends.forEach(([s], k) => { if (s) for (let i = 0; i <= 8; i++) cuts.add(Math.max(from, Math.min(to, k ? path.length - s.inner - (BLEND * i) / 8 : s.inner + (BLEND * i) / 8))); });
+      const list = [...cuts].sort((x, y) => x - y);
+      for (let i = 1; i < list.length; i++) {
+        const v = (list[i - 1] + list[i]) / 2;
+        d.band(list[i - 1], list[i], -left, side, UNDER, mix(mix(tone(e.cls), shade[0], near(v, 0)), shade[1], near(v, 1)));
+      }
+    }
     const [m0, m1] = [a + (s0 === a && net.armsOf(e.a).length > 2 ? (gapOf(net.armsOf(e.a).find((x) => x.edge === e && x.atA)!) && gapOf(net.armsOf(e.a).find((x) => x.edge === e && x.atA)!) + 0.5) : 0), b - (s1 === b && net.armsOf(e.b).length > 2 ? (gapOf(net.armsOf(e.b).find((x) => x.edge === e && !x.atA)!) && gapOf(net.armsOf(e.b).find((x) => x.edge === e && !x.atA)!) + 0.5) : 0)];
     if (m1 - m0 < 2) continue;
     // Linha de borda: falha onde outra via sai ou entra; nesta, começa depois do canto.
@@ -456,7 +479,7 @@ function road(m: Mesher, net: Net, e: Edge) {
       if (!spur) continue;
       const g = goreOf(net, spur);
       const arm = [spur.kid, spur.along, spur.other].find((x) => x.edge === e && x.atA === atA)!;
-      if (!isFast(spur.kid.edge.cls) || !isFast(spur.along.edge.cls)) continue;
+      if (!isFast(spur.along.edge.cls)) continue;
       const from = arm === spur.kid ? g.join : arm === spur.along ? g.across(g.line(g.tip)).x : Math.max(0, -g.turn);
       const k = arm === spur.kid || dot(arm.dir, spur.f) > 0 === atA ? 1 : 0;
       rims[k][atA ? 0 : 1] = atA ? from : path.length - from;
