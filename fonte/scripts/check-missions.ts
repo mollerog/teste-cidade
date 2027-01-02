@@ -19,7 +19,7 @@ const M = [230 / 160, 160 / 115] as const, D = [2, 2] as const;
 const s2 = (c: Cls): Step[] => [[-136, -76, -22, -62, c], [-22, -62, 136, -78, c], [-136, 78, -22, 62, c], [-22, 62, 136, 76, c], [-22, -62, -22, 62, c], [90, -71, 90, 71, A, -1]];
 const bay = (c: Cls, b: Cls): Step[] => [[-90, -92, -60, 30, c], [-136, 54, -60, 30, c], [-60, 30, 70, 30, b], [70, 30, 136, 56, c], [70, 30, 120, -46, c], [120, -46, 136, -62, c]];
 const LAYOUTS: Record<string, { k: number; steps: Step[] }> = {
-  "facil serra-do-mar": { k: 1, steps: s2(A) },
+  "facil serra-do-mar": { k: 1, steps: [...s2(A).slice(0, -1), [60, -70.2, 120, 74.6, A, -1]] },
   "facil baixada-santista": { k: 2, steps: bay(A, A3) },
   "medio serra-do-mar": { k: 1, steps: [...scale(...M, s2(A)), [86, -137, 62, -93, A]] },
   "medio baixada-santista": { k: 2, steps: [...scale(...M, bay(A, A3)), [-206, -60, -110, -44, A]] },
