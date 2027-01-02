@@ -18,7 +18,7 @@ const GATES = ["Fernão Dias", "Régis Bittencourt", "Ayrton Senna", "Imigrantes
 const GATE_TINTS = ["#4b5d67", "#6b4f3a", "#39656b", "#7d3c4f", "#55603a", "#4a4a78"];
 /** Raio do bairro e comprimento da avenida que sai dele. */
 export const TOWN = 44;
-const EXIT = 130;
+const EXIT = { city: 73, gate: 43 };
 const STEP = Math.PI / 12;
 const MAX_TREES = 1500;
 
@@ -29,11 +29,23 @@ try {
   // Sem armazenamento: mapa vazio.
 }
 
+// Mapas salvos quando a moldura era maior: a rodovia passa a nascer na beira de agora.
+for (const g of scenery.gates) {
+  for (const k of ["x", "z"] as const) {
+    const over = Math.abs(g.p[k]) - WORLD[k];
+    if (over <= 0) continue;
+    const go = { x: Math.cos(g.a), z: Math.sin(g.a) };
+    const t = over / Math.abs(go[k]);
+    g.p = { x: g.p.x + go.x * t, z: g.p.z + go.z * t };
+    g.p[k] = Math.sign(g.p[k]) * WORLD[k];
+  }
+}
+
 /** A avenida sai da cidade em direção ao meio do mapa. */
-function exit(p: V, a?: number): V[] {
-  if (a !== undefined) return [p, { x: p.x + Math.cos(a) * EXIT, z: p.z + Math.sin(a) * EXIT }];
+function exit(p: V, a?: number, l = Math.abs(p.x) === WORLD.x || Math.abs(p.z) === WORLD.z ? EXIT.gate : EXIT.city): V[] {
+  if (a !== undefined) return [p, { x: p.x + Math.cos(a) * l, z: p.z + Math.sin(a) * l }];
   const d = Math.hypot(p.x, p.z) < 20 ? { x: 1, z: 0 } : unit(p, { x: 0, z: 0 });
-  return [p, { x: p.x + d.x * EXIT, z: p.z + d.z * EXIT }];
+  return [p, { x: p.x + d.x * l, z: p.z + d.z * l }];
 }
 
 /** Rumo reto para dentro do mapa, a partir de um ponto na beira. */
@@ -127,7 +139,7 @@ export class SceneryHand implements Hand {
     const key = `${a.toFixed(3)},${name},${!!this.picked}`;
     if (key !== this.shown) {
       this.shown = key;
-      const line = exit({ x: 0, z: 0 }, a);
+      const line = exit({ x: 0, z: 0 }, a, this.gate ? EXIT.gate : EXIT.city);
       const { gate } = this;
       const m = new Mesher();
       if (!gate && !this.picked) district(m, line, name);
@@ -239,13 +251,13 @@ export class SceneryHand implements Hand {
     const path = new Path(line);
     if (name < 0) return gate ? "O mapa aceita até 6 rodovias de fora." : "O mapa aceita até 8 cidades.";
     if (!gate && (Math.abs(p.x) > BUILD.x - TOWN || Math.abs(p.z) > BUILD.z - TOWN)) return "Perto demais da beira do mapa.";
-    if (Math.abs(tip.x) > BUILD.x - 15 || Math.abs(tip.z) > BUILD.z - 15) return "A via sairia do mapa. Gire para outro lado.";
+    if (Math.abs(tip.x) > BUILD.x - 8 || Math.abs(tip.z) > BUILD.z - 8) return "A via sairia do mapa. Gire para outro lado.";
     if ((!gate && this.net.inWater(p, TOWN + 4)) || this.net.inWater(tip, 16)) return gate ? "A ponta cairia na água." : "A cidade ou a saída dela cairia na água.";
     if (scenery.cities.some((c) => !(own && !gate && c.name === name) && path.nearest(c.p).d < TOWN + 16)) return "Perto demais de outra cidade.";
     for (const e of this.net.edges.values()) {
       const road = this.net.path(e);
       if (before && before.nearest(road.at(road.length / 2)).d < 1) continue;
-      for (let s = 0; s <= EXIT; s += 5) if (road.nearest(path.at(s)).d < 24) return "Bateria numa via que já existe.";
+      for (let s = 0; s <= path.length; s += 5) if (road.nearest(path.at(s)).d < 24) return "Bateria numa via que já existe.";
       if (!gate && road.nearest(p).d < TOWN + 12) return "Há uma via passando aqui.";
     }
     return "";

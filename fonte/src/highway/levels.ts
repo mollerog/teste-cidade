@@ -60,7 +60,7 @@ const FREE = PLAY === "sandbox";
 
 /** Metade da área onde se pode construir e metade do cenário, em metros. */
 export const BUILD = FREE ? { x: 320, z: 230 } : { x: 160, z: 115 };
-export const WORLD = FREE ? { x: 360, z: 270 } : { x: 340, z: 260 };
+export const WORLD = FREE ? { x: 335, z: 245 } : { x: 340, z: 260 };
 
 const grid = (xs: number[], z0: number, z1: number, zs: number[], x0: number, x1: number): Street[] => [
   ...xs.map((x) => ({ from: { x, z: z0 }, to: { x, z: z1 } })),

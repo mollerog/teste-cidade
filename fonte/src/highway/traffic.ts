@@ -14,6 +14,8 @@ export type Kind = "carro" | "moto" | "onibus" | "caminhao";
 export const SPILL_LIMIT = 8;
 /** Da origem dos carros até a placa da cidade, em metros. */
 export const SIGN = 86;
+/** Onde fica a placa; em saída curta ela recua, para não cair no cruzamento. */
+export const signAt = (line: V[]) => Math.min(SIGN, new Path(line).length * 0.7);
 const SIZE: Record<Kind, number> = { carro: 4.3, moto: 2.1, onibus: 10, caminhao: 9 };
 
 /** Uma faixa de uma via, num sentido. */
