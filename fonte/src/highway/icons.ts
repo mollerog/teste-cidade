@@ -27,25 +27,40 @@ export function roadIcon(cls: Cls) {
   return svg(64, 40, s);
 }
 
+const SKY = "#cfeaf0", SOIL = "#c29468", DEEP = "#a87a52", GRASS = "#84a952", DECK = "#2b3536", PILLAR = "#a8a294";
+
 /** Corte do terreno com a via na altura escolhida. */
 export function heightIcon(h: Height) {
-  const ground = 22;
-  let s = `<path d="M0 ${ground}h34v22H0z" fill="#b98a5e"/><path d="M0 ${ground}h34v3H0z" fill="#7f9a4c"/>`;
+  const ground = 24;
   const y = ground - h * 6;
-  if (h > 0) s += `<path d="M9 ${y}v${h * 6}M25 ${y}v${h * 6}" stroke="#8d8678" stroke-width="3"/>`;
-  if (h < 0) s += `<path d="M9 ${y + 2}v-4a8 6 0 0 1 16 0v4z" fill="#2a2320"/>`;
-  s += `<rect x="${h < 0 ? 10 : 4}" y="${y - (h < 0 ? 0 : 2)}" width="${h < 0 ? 14 : 26}" height="3.5" rx="1" fill="#23302f"/>`;
+  let s = `<path d="M0 7a7 7 0 0 1 7-7h20a7 7 0 0 1 7 7v17H0z" fill="${SKY}"/><path d="M0 ${ground}h34v13a7 7 0 0 1-7 7H7a7 7 0 0 1-7-7z" fill="${SOIL}"/><path d="M0 36h34v1a7 7 0 0 1-7 7H7a7 7 0 0 1-7-7z" fill="${DEEP}"/><path d="M0 ${ground}h34v3H0z" fill="${GRASS}"/>`;
+  if (h > 0) s += [8, 23].map((x) => `<rect x="${x}" y="${y}" width="3" height="${h * 6 + 1}" rx="1" fill="${PILLAR}"/>`).join("");
+  if (h < 0) s += `<path d="M8 ${y + 3}v-4a9 7 0 0 1 18 0v4z" fill="#33271f" stroke="#e9dcc6" stroke-width="1.4"/>`;
+  const [x, w] = h < 0 ? [10, 14] : [3, 28];
+  const top = h < 0 ? y : y - 2.5;
+  s += `<rect x="${x}" y="${top}" width="${w}" height="4" rx="2" fill="${DECK}"/><path d="M${x + 3} ${top + 2}h${w - 6}" stroke="#ffd45c" stroke-width="1" stroke-dasharray="3 2.5"/>`;
   return svg(34, 44, s);
 }
 
 /** Perfil da menor via do nível, na mesma escala de comprimento em todos eles. */
 export function profileIcon(h: Height, ramp: number, span: number, rise: number) {
-  const ground = h < 0 ? 12 : 34;
+  const height = 92;
+  const ground = h < 0 ? 30 : 66;
   const [x0, x1] = [150 - span / 2, 150 + span / 2];
-  const y = ground - rise * h * 1.6;
+  const y = ground - rise * h * 2.4;
   const slope = (a: number, b: number, from: number, to: number) => `C${a + (b - a) * 0.5} ${from} ${a + (b - a) * 0.5} ${to} ${b} ${to}`;
   const road = `M${x0} ${ground}${slope(x0, x0 + ramp, ground, y)}H${x1 - ramp}${slope(x1 - ramp, x1, y, ground)}`;
-  return svg(300, 46, `<path d="M0 ${ground}h300v${46 - ground}H0z" fill="#b98a5e"/><path d="M0 ${ground}h300v3H0z" fill="#7f9a4c"/><path d="${road}" fill="none" stroke="#23302f" stroke-width="4"/>${[x0 + ramp, x1 - ramp].map((x) => `<circle cx="${x}" cy="${y}" r="3.5" fill="#e85d1a"/>`).join("")}`);
+  let s = `<path d="M0 0h300v${ground}H0z" fill="${SKY}"/><path d="M0 ${ground}h300v${height - ground}H0z" fill="${SOIL}"/><path d="M0 ${height - 12}h300v12H0z" fill="${DEEP}"/><path d="M0 ${ground}h300v4H0z" fill="${GRASS}"/>`;
+  if (h > 0) for (const x of [x0 + ramp * 0.75, 150, x1 - ramp * 0.75]) {
+    const top = x === 150 ? y : y + (ground - y) * 0.2;
+    s += `<rect x="${x - 2.5}" y="${top}" width="5" height="${ground - top}" rx="1.5" fill="${PILLAR}"/>`;
+  }
+  if (h < 0) s += `<path d="${road}" fill="none" stroke="#4a372a" stroke-width="13" stroke-linecap="round"/>`;
+  s += `<path d="${road}" fill="none" stroke="${DECK}" stroke-width="6" stroke-linecap="round"/><path d="${road}" fill="none" stroke="#ffd45c" stroke-width="1.2" stroke-dasharray="5 5"/>`;
+  // Cota da altura, no meio do trecho.
+  s += `<path d="M150 ${ground}V${y}M146 ${ground}h8" stroke="#e85d1a" stroke-width="1.6" stroke-dasharray="3 2"/>`;
+  s += [x0 + ramp, x1 - ramp].map((x) => `<circle cx="${x}" cy="${y}" r="3.5" fill="#e85d1a" stroke="#fff" stroke-width="1.5"/>`).join("");
+  return svg(300, height, s);
 }
 
 const line = (d: string, extra = "") => svg(26, 26, `<g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${d}</g>${extra}`);
