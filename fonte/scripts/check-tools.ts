@@ -1,9 +1,9 @@
 // Confere as ferramentas de editar a obra sem abrir a tela. Rode com: npm run check:tools
 import { LEVELS, type Cls, type Height } from "../src/highway/levels";
-import { Net, SPEC, type Snap } from "../src/highway/net";
+import { laneAt, Net, SPEC, type Snap } from "../src/highway/net";
 import { copyEdges, flipClip, paste, turnClip } from "../src/highway/tools/clip";
 import { allowReturns, choices, cutRoutes, jammed, keepLanes, movements, reserve, resetRoutes, returns, setMovement, signOf, turnSign } from "../src/highway/tools/links";
-import { attempt, changeLanes, demolish, runOf, stretchOf } from "../src/highway/tools/stretch";
+import { attempt, changeLanes, demolish, demolishLane, laneUnder, runOf, stretchOf } from "../src/highway/tools/stretch";
 import { shapeOf } from "../src/highway/junction";
 import { Traffic } from "../src/highway/traffic";
 
@@ -14,8 +14,9 @@ const check = (name: string, ok: boolean, extra: unknown = "") => {
   failed += +!ok;
 };
 type Step = [number, number, number, number, Cls, Height?];
-function build(steps: Step[]) {
+function build(steps: Step[], bare = false) {
   const net = new Net(level);
+  if (bare) net.blocks = [];
   for (const [x, z, X, Z, cls, h] of steps) {
     const a = net.snap({ x, z });
     const p = net.plan(a, net.snap({ x: X, z: Z }, a), cls, h ?? 0);
@@ -108,6 +109,89 @@ const pick = (net: Net, x: number, z: number, X: number, Z: number, min: number)
   attempt(lane, () => changeLanes(lane, pick(lane, -80, -45, -40, -40, 30), false, 1));
   copy.load(lane.save());
   check("salvar e abrir mantém as faixas", mine(copy).some((e) => e.cls === "rua~1-2" || e.cls === "rua~2-1") && copy.spent === lane.spent);
+}
+
+// ---- Demolir uma faixa só ----
+{
+  // A via anda para leste (+x), então a direita de quem anda é o sul (+z).
+  const bite = (net: Net, x0: number, x1: number, z: number, off: number) => {
+    const e = at(net, (x0 + x1) / 2, z + off);
+    const r = runOf(net, e.id)!;
+    const s = stretchOf(net, r, r.path.nearest({ x: x0, z }).s, r.path.nearest({ x: x1, z }).s, 30);
+    return attempt(net, () => demolishLane(net, s, laneUnder(net, r, e, { x: (x0 + x1) / 2, z: z + off })));
+  };
+  /** Onde passa o meio de cada faixa da via em `x`, medido no chão. */
+  const spots = (net: Net, x: number, z: number) => {
+    const e = at(net, x, z);
+    const path = net.path(e);
+    const d = path.dir(path.nearest({ x, z }).s).x;
+    const [go, back] = SPEC[e.cls].lanes;
+    return [...Array.from({ length: go }, (_, l) => d * laneAt(e.cls, l)), ...Array.from({ length: back }, (_, l) => -d * laneAt(e.cls, l))].map((v) => +v.toFixed(2)).sort((a, b) => a - b).join();
+  };
+  const road = (cls: Cls) => build([[-120, -60, 120, -60, cls]], true);
+  for (const [cls, off, left] of [
+    ["avenida-unica", -2, "1.65"], ["avenida-unica", 2, "-1.65"], ["avenida-tripla", -3, "0,3.3"], ["avenida-tripla", 3, "-3.3,0"],
+    ["rua", -2, "1.65"], ["rua", 2, "-1.65"], ["avenida", -5, "-1.65,1.65,4.95"], ["avenida", 5, "-4.95,-1.65,1.65"],
+  ] as const) {
+    const net = road(cls);
+    const before = net.spent;
+    const { why, cost } = bite(net, -20, 20, -60, off);
+    check(`${cls}: sai só a faixa ${off < 0 ? "de cima" : "de baixo"} e as outras não se mexem`, !why && spots(net, 0, -60) === left && cost < 0 && -cost < before / 3, [why, spots(net, 0, -60), cost]);
+    const copy = new Net(level);
+    copy.load(net.save());
+    check("  salvar e abrir mantém o lugar das faixas", spots(copy, 0, -60) === left && copy.spent === net.spent);
+  }
+  // Repetir no mesmo lugar não leva a faixa vizinha.
+  const net = road("avenida-tripla");
+  bite(net, -20, 20, -60, -3);
+  const mid = mine(net).length;
+  const r = runOf(net, at(net, 60, -60).id)!;
+  const whole = { run: r, s0: 0, s1: r.path.length };
+  const all = attempt(net, () => demolishLane(net, whole, laneUnder(net, r, at(net, 60, -60), { x: 60, z: -63 })));
+  check("arrastar por cima de onde a faixa já saiu não tira outra", mid === 3 && !all.why && mine(net).length === 1 && spots(net, 0, -60) === "0,3.3", [all.why, mid, mine(net).length, spots(net, 0, -60)]);
+  // Na emenda, quem está na faixa que fica segue reto nela.
+  const one = road("avenida-tripla");
+  bite(one, -20, 20, -60, -3);
+  const pairs = [...one.nodes.values()].filter((n) => one.armsOf(n.id).length === 2).sort((a, b) => a.x - b.x).slice(-2).map((n) => one.routesAt(n).map((x) => `${x.lane}${x.outLane}`).join());
+  check("as faixas continuam alinhadas nas emendas", pairs.join(" ") === "00,10,21 00,01,12", pairs);
+  // Última faixa: igual a demolir o trecho.
+  const last = road("rua-unica");
+  const gone = bite(last, -20, 20, -60, 1);
+  check("numa via de uma faixa, o trecho sai inteiro", !gone.why && !last.edgeAt({ x: 0, z: -60 }) && mine(last).length === 2, gone.why);
+  // Ida e volta pela avenida que perdeu uma faixa de cada lado.
+  const open = build(T);
+  for (const off of [-5, 5]) {
+    const p = { x: 60, z: 0 };
+    p.z = open.path(at(open, 60, -46)).at(open.path(at(open, 60, -46)).nearest({ x: 60, z: -46 }).s).z;
+    const e = at(open, 60, p.z);
+    const q = runOf(open, e.id)!;
+    const s = q.path.nearest(p).s;
+    const { why } = attempt(open, () => demolishLane(open, stretchOf(open, q, s - 20, s + 20, 30), laneUnder(open, q, e, { x: p.x, z: p.z + off })));
+    check("tira uma faixa da avenida em uso", !why, why);
+  }
+  const t = run(open);
+  check("trânsito passa no trecho estreito sem bater", t.crash === 0 && t.t.served > 20, [t.crash, t.t.served]);
+  // Ajustes do cruzamento acompanham a contagem quando sai a faixa da esquerda.
+  const knotty = build([[-120, -60, 120, -60, "avenida-tripla"], [0, -100, 0, -20, "rua"]], true);
+  const n = knot(knotty);
+  const west = knotty.armsOf(n.id).find((a) => a.dir.x < -0.9)!;
+  const east = knotty.armsOf(n.id).find((a) => a.dir.x > 0.9)!;
+  const key = (a: typeof west, l: number) => `${a.edge.id}${a.atA ? "a" : "b"}${l}`;
+  knotty.setRoutes(n, key(west, 2), [key(east, 2)]);
+  const cut = bite(knotty, -60, -10, -60, -3);
+  const now = knotty.nodes.get(n.id)!;
+  const arm = knotty.armsOf(n.id).find((a) => a.dir.x < -0.9)!;
+  check("a rota escolhida segue com a mesma faixa", !cut.why && SPEC[arm.edge.cls].lanes[0] === 2 && now.custom?.routes[key(arm, 1)]?.join() === key(east, 2), [cut.why, now.custom]);
+  // Saída que nasce na faixa de fora: a faixa não sai debaixo dela.
+  const exit = build([[-120, -60, 120, -60, "avenida-unica"]], true);
+  const from = exit.sided(exit.snap({ x: 0, z: -58 }), { x: 0, z: -57 }, "rua-unica");
+  const off = exit.plan(from, exit.snap({ x: 60, z: -25 }, from), "rua-unica", 0);
+  const built = exit.build(off);
+  const held = JSON.stringify(exit.save());
+  const under = bite(exit, -60, -5, -60, 3);
+  check("não tira a faixa de onde nasce uma saída", built && /saída/.test(under.why) && same(exit, held), [off.why, under.why]);
+  const away = bite(exit, -60, -5, -60, -3);
+  check("a outra faixa, longe da saída, pode sair", !away.why, away.why);
 }
 
 // ---- Conexões ----

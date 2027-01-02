@@ -2,7 +2,7 @@ import { add, arc, bezier, cross, dist, dot, neg, Path, right, type V } from "./
 import { BUILD, type Cls } from "./levels";
 import { axisOf, shapeOf } from "./junction";
 import { Mesher } from "./mesher";
-import { cutOf, gapOf, halfOf, sidesOf, isFast, LANE, laneKey, lanesIn, lanesOut, laneAt, Net, oneWay, PORTAL, SPEC, spurFrame, type Arm, type Edge, type Node, type Plan, type Spur } from "./net";
+import { cutOf, gapOf, halfOf, sidesOf, isFast, LANE, laneKey, lanesIn, lanesOut, laneAt, Net, oneWay, PORTAL, SPEC, spurFrame, type Arm, type Edge, type Node, type Plan, type Spur, laneShift } from "./net";
 
 const C = {
   walk: "#c9bda6", shoulder: "#b9ae97", kerb: "#e6dcc8", road: "#474a50", fast: "#3f4349", white: "#f2eee2", yellow: "#f0b62e",
@@ -127,15 +127,18 @@ function guides(m: Mesher, path: Path, a: Arm, b: Arm) {
   // De um lado os carros vão de `a` para `b`; do outro, voltam.
   for (const [k, here, there] of [[1, lanesIn(a), lanesOut(b)], [-1, lanesOut(a), lanesIn(b)]] as const) {
     if (!here || !there) continue;
-    for (let l = 1; l < Math.min(here, there) + +(here !== there); l++) {
-      const [p, q] = [a, b].map((x) => k * (laneAt(x.edge.cls, l) - LANE / 2));
+    // Faixas contadas a partir da mais à esquerda das duas vias.
+    const shift = laneShift(a.edge.cls, b.edge.cls);
+    const [h, t] = [Math.max(0, shift), Math.max(0, -shift)];
+    for (let l = Math.max(h, t) + +!shift; l < Math.min(h + here, t + there) + +(h + here !== t + there); l++) {
+      const [p, q] = [[a, h], [b, t]].map(([x, from]) => k * (laneAt((x as Arm).edge.cls, l - (from as number)) - LANE / 2));
       const line = along(p, q);
       for (let s = 0.5; s + 1 < line.length; s += 7.5) m.ribbon(line.cut(s, Math.min(line.length, s + 3)), -0.075, 0.075, Y.mark, C.white);
     }
   }
   if (oneWay(a.edge.cls) && oneWay(b.edge.cls) && a.atA !== b.atA) {
     const [p, q] = a.atA ? [a.left, b.right] : [-a.right, -b.left];
-    m.ribbon(along(p - Math.sign(p) * 0.25, q - Math.sign(q) * 0.25).pts, -0.08, 0.08, Y.mark, C.yellow);
+    m.ribbon(along(p - (a.atA ? 0.25 : -0.25), q - (a.atA ? 0.25 : -0.25)).pts, -0.08, 0.08, Y.mark, C.yellow);
   }
 }
 
@@ -419,11 +422,12 @@ function road(m: Mesher, net: Net, e: Edge) {
     // Na saída lateral o asfalto começa dentro da via, e cada calçada só onde ele já está fora dela.
     const [p, q] = [s0 === a ? net.armsOf(e.a) : [], s1 === b ? net.armsOf(e.b) : []].map((l, i) => l.find((x) => x.edge === e && x.atA === !i)?.spur);
     const rim = (k: 0 | 1) => [p ? p[k ? "outer" : "inner"] : a, q ? path.length - q[k ? "outer" : "inner"] : b] as const;
+    const mid = (side - left) / 2;
     for (const [grow, y, color] of [[WALK, Y.walk, verge(e.cls)], [0.28, Y.kerb, C.kerb]] as const) {
       if (!p && !q) d.band(a, b, -left - grow, side + grow, y, color);
       else for (const k of [0, 1] as const) {
         const [u, v] = rim(k);
-        if (v > u) d.band(u, v, k ? 0 : -left - grow, k ? side + grow : 0, y, color);
+        if (v > u) d.band(u, v, k ? mid : -left - grow, k ? side + grow : mid, y, color);
       }
     }
     d.band(p ? 0 : a, q ? path.length : b, -left, side, Y.road, tone(e.cls));

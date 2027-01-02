@@ -13,6 +13,7 @@ Abra o `index.html` da raiz com dois cliques. É um arquivo só e não precisa d
    - **Altura**: chão, três níveis de elevado e três de túnel, com o custo de cada um. PageUp e PageDown mudam o nível.
 
    Cruzar outra via no chão abre um cruzamento sozinho.
+   Com **Demolir**, um clique tira um pedaço da via. Segure Shift, ou escolha **Só uma faixa**, para tirar só a faixa debaixo do mouse.
 3. Clique num cruzamento para editar:
    - **Rotas**: para quais faixas cada faixa pode ir. Se ninguém mais atravessa, o cruzamento some e a via passa direto.
    - **Preferência**: qual faixa passa direto, cede a vez ou para sempre.
