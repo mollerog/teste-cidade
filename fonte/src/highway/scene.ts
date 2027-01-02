@@ -1,14 +1,16 @@
 import {
   ACESFilmicToneMapping, CanvasTexture, type Texture, CircleGeometry, Color, DirectionalLight, DoubleSide, Group, HemisphereLight,
   InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, MOUSE, PCFShadowMap, PerspectiveCamera, Plane,
-  PlaneGeometry, Quaternion, Raycaster, RepeatWrapping, RingGeometry, Scene, SRGBColorSpace, TOUCH, Vector2, Vector3,
+  PlaneGeometry, Quaternion, Raycaster, RepeatWrapping, Scene, SRGBColorSpace, TOUCH, Vector2, Vector3,
   WebGLRenderer, type Material,
 } from "three";
 import { MapControls } from "three/examples/jsm/controls/MapControls.js";
 import { Path, rng, type V } from "./geo";
+import { addClouds, EDGE } from "./clouds";
 import { BUILD, WORLD, type Cls, type Height, type Place } from "./levels";
+import { HeatMap } from "./heat";
 import { Mesher } from "./mesher";
-import { cutOf, flips, gapOf, halfOf, laneKey, lanesIn, LANE, laneAt, Net, oneWay, SPEC, type Arm, type Node, type Plan, type Route, type Snap, type Turn } from "./net";
+import { cutOf, flips, gapOf, halfOf, laneKey, lanesIn, lanesOut, LANE, laneAt, Net, oneWay, SPEC, type Arm, type Node, type Plan, type Route, type Snap, type Turn } from "./net";
 import { movements, type Movement } from "./tools/links";
 import { routePath, shapeOf } from "./junction";
 import { finalGeometry, ghostGeometry, poleSpot, roadGeometry, routeGeometry, tripGeometry, Y } from "./roads";
@@ -55,7 +57,7 @@ function grassTexture() {
   const t = new CanvasTexture(c);
   t.colorSpace = SRGBColorSpace;
   t.wrapS = t.wrapT = RepeatWrapping;
-  t.repeat.set(7, 5.4);
+  t.repeat.set(7 * Math.max(1, WORLD.x / 340), 5.4 * Math.max(1, WORLD.z / 260));
   t.anisotropy = 8;
   return t;
 }
@@ -169,11 +171,13 @@ const REACH = { x: Math.max(230, BUILD.x), z: Math.max(170, BUILD.z) };
 const STEP = Math.PI / 12;
 
 export type Draw = "reta" | "curva" | "arco" | "rotatoria";
-export type Tool = { kind: "via"; cls: Cls; level: Height; draw: Draw } | { kind: "trocar"; cls: Cls } | { kind: "demolir"; whole: boolean } | { kind: "faixa"; by: 1 | -1 } | { kind: "copiar" } | { kind: "cena"; brush: Brush } | { kind: "nada" };
+export type Tool = { kind: "via"; cls: Cls; level: Height; draw: Draw } | { kind: "trocar"; cls: Cls } | { kind: "demolir"; whole: boolean; /** Uma faixa de cada vez, como com o Shift apertado. */ single?: boolean } | { kind: "faixa"; by: 1 | -1 } | { kind: "copiar" } | { kind: "cena"; brush: Brush } | { kind: "nada" };
 /** Ferramenta que trata o próprio mouse no mapa. */
 export interface Hand {
   /** O que o clique faria agora. */
   readonly tip: string;
+  /** O que o clique faria com o Shift apertado. */
+  readonly more?: string;
   /** Há um passo a desfazer com o botão direito. */
   readonly busy: boolean;
   /** Arrastar é da ferramenta, não da câmera. */
@@ -199,6 +203,8 @@ export class View {
   /** Ferramenta emprestada pelo Construir quando o mouse está na beira de uma via: ela ganha uma faixa. */
   widener: (Hand & { beside(p: V): boolean }) | null = null;
   private shift = false;
+  /** Último movimento do mouse no mapa, para o Shift valer sem precisar mexer nele. */
+  private moved: PointerEvent | null = null;
   /** Ajudas de encaixe. */
   aids = { ligar: true, guias: true, angulo: false, grade: false, emendar: true };
   /** Em que o ponto sob o mouse encaixou, em palavras; vazio quando está solto. */
@@ -246,18 +252,20 @@ export class View {
     livre: { esquerda: turnTexture("esquerda", true), reto: turnTexture("reto", true), direita: turnTexture("direita", true) },
     seta: { esquerda: turnTexture("esquerda", false), reto: turnTexture("reto", false), direita: turnTexture("direita", false) },
   };
+  /** O chão de nuvens além do mapa. */
+  readonly clouds: Mesh;
   private tmp = new Matrix4();
   private quat = new Quaternion();
   private routes = new Mesh(undefined, new MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.95, side: DoubleSide, toneMapped: false }));
   private trail = new Mesh(undefined, new MeshBasicMaterial({ vertexColors: true, side: DoubleSide, toneMapped: false, depthTest: false }));
   private rail = new Mesh(undefined, new MeshBasicMaterial({ vertexColors: true, side: DoubleSide, toneMapped: false, depthTest: false }));
+  /** Cores da lentidão por cima das faixas. */
+  readonly heat = new HeatMap();
   private keys = new Set<string>();
   private fly: { target: Vector3; at: Vector3 } | null = null;
   private home0: { target: Vector3; at: Vector3 } | null = null;
   private then = 0;
   private painted = "";
-  private ringGeo = new RingGeometry(4, 5.3, 36).rotateX(-Math.PI / 2);
-  private discGeo = new CircleGeometry(4, 36).rotateX(-Math.PI / 2);
 
   /** Enfeite da obra: veículos passando devagar, fora das contas do jogo. */
   readonly ambient: Ambient;
@@ -271,20 +279,22 @@ export class View {
     this.renderer.shadowMap.type = PCFShadowMap;
     this.renderer.toneMapping = ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.92;
-    this.scene.background = new Color("#bfe0e4");
+    this.clouds = addClouds(this.scene);
 
     this.scene.add(new HemisphereLight("#dff1ff", "#a98d5c", 1.7));
-    this.sun.position.set(-237, 300, -150);
+    // A sombra cobre a maquete inteira, também nos mapas maiores.
+    const big = Math.max(1, WORLD.x / 340, WORLD.z / 260);
+    this.sun.position.set(-237 * big, 300 * big, -150 * big);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.setScalar(touch ? 2048 : 4096);
     const sc = this.sun.shadow.camera;
-    sc.left = -370; sc.right = 370; sc.top = 300; sc.bottom = -300; sc.near = 20; sc.far = 800;
+    sc.left = -370 * big; sc.right = 370 * big; sc.top = 300 * big; sc.bottom = -300 * big; sc.near = 20; sc.far = 800 * big;
     this.sun.shadow.normalBias = 0.5;
     this.sun.shadow.bias = -0.0004;
     this.scene.add(this.sun);
 
     const lawn = new Mesh(
-      new PlaneGeometry(WORLD.x * 2, WORLD.z * 2).rotateX(-Math.PI / 2),
+      new PlaneGeometry(EDGE.x * 2, EDGE.z * 2).rotateX(-Math.PI / 2),
       new MeshStandardMaterial({ map: grassTexture(), roughness: 1 }),
     );
     lawn.receiveShadow = true;
@@ -320,7 +330,9 @@ export class View {
     this.roads.receiveShadow = this.roads.castShadow = true;
     this.ghost.visible = this.spot.visible = false;
     this.ghost.renderOrder = 2;
-    this.spot.add(this.disc("#1fa37a"));
+    const dot = new Mesher();
+    dot.poly([{ x: 1.4, z: 0 }, { x: 0, z: 1.4 }, { x: -1.4, z: 0 }, { x: 0, z: -1.4 }], 0.1, "#1fa37a");
+    this.spot.add(this.marker(dot));
     this.routes.visible = false;
     const mesh = new Mesher();
     for (let x = -BUILD.x; x <= BUILD.x; x += GRID) mesh.ribbon([{ x, z: -BUILD.z }, { x, z: BUILD.z }], -0.1, 0.1, 0.12, "#fffaf0");
@@ -329,7 +341,7 @@ export class View {
     this.grid.visible = false;
     this.scene.add(this.grid);
     this.routes.frustumCulled = false;
-    this.scene.add(this.roads, this.ghost, this.spot, this.control, this.routes, this.trail, this.rail, this.over3, this.model);
+    this.scene.add(this.roads, this.ghost, this.spot, this.control, this.routes, this.trail, this.rail, this.over3, this.model, this.heat.mesh);
     this.model.visible = this.model.frustumCulled = false;
     this.rail.visible = this.rail.frustumCulled = false;
     this.rail.renderOrder = 2;
@@ -355,10 +367,19 @@ export class View {
       // Com dois dedos é câmera, não obra.
       if (!e.isPrimary) this.down = null;
       if (e.isPrimary && e.button === 0) this.lend(this.at(e), e);
-      if (this.down && this.handy) this.hand!.down?.(e, this.at(e));
+      if (this.down && this.handy) {
+        this.hand!.down?.(e, this.at(e));
+        // Vale já no primeiro movimento: com Shift, arrastar giraria a câmera no meio da obra.
+        this.controls.enablePan = this.controls.enableRotate = !this.hand!.grabs;
+      }
       else if (!e.isPrimary && this.hand?.grabs) this.hand.cancel();
     });
-    canvas.addEventListener("pointermove", (e) => this.move(e));
+    canvas.addEventListener("pointermove", (e) => this.move((this.moved = e)));
+    for (const type of ["keydown", "keyup"] as const) addEventListener(type, (k) => {
+      const e = this.moved;
+      if (k.key !== "Shift" || k.repeat || !e || e.pointerType === "touch" || !this.handy) return;
+      this.move(new PointerEvent("pointermove", { clientX: e.clientX, clientY: e.clientY, pointerType: e.pointerType, buttons: e.buttons, shiftKey: type === "keydown" }));
+    });
     canvas.addEventListener("pointerup", (e) => {
       if (!this.down || !e.isPrimary) return;
       const still = Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) < 8;
@@ -372,6 +393,7 @@ export class View {
       if (this.hand?.grabs) this.hand.cancel();
     });
     canvas.addEventListener("pointerleave", () => {
+      this.moved = null;
       this.over = null;
       // Sem centro marcado, a prévia da rotatória só existe debaixo do mouse.
       if (!this.from && this.plan?.ring) this.cancel();
@@ -435,14 +457,30 @@ export class View {
     this.model.material.color.set(ok ? "#ffffff" : "#ff6a5a");
   }
 
-  private disc(color: string) {
-    const g = new Group();
-    const ring = new Mesh(this.ringGeo, new MeshBasicMaterial({ color, transparent: true, opacity: 0.95, depthTest: false }));
-    const disc = new Mesh(this.discGeo, new MeshBasicMaterial({ color: "#fff3d6", transparent: true, opacity: 0.55, depthTest: false }));
-    ring.renderOrder = disc.renderOrder = 3;
-    g.add(ring, disc);
-    g.position.y = 0.6;
-    return g;
+  /** Seta pequena num ponto redondo: o mesmo desenho em todas as conexões. */
+  private arrow(m: Mesher, o: V, d: V, color: string) {
+    const r = { x: -d.z, z: d.x };
+    m.poly(Array.from({ length: 20 }, (_, i) => ({ x: o.x + Math.cos((i / 10) * Math.PI) * 1.45, z: o.z + Math.sin((i / 10) * Math.PI) * 1.45 })), 0.66, color);
+    const at = (f: number, w: number) => ({ x: o.x + (d.x * f + r.x * w) * 0.8, z: o.z + (d.z * f + r.z * w) * 0.8 });
+    for (const w of [-1, 1]) m.ribbon([at(-0.5, w), at(0.6, 0)], -0.24, 0.24, 0.7, "#ffffff");
+  }
+
+  private marker(m: Mesher) {
+    const mesh = new Mesh(m.build(), new MeshBasicMaterial({ vertexColors: true, side: DoubleSide, depthTest: false }));
+    mesh.renderOrder = 3;
+    return mesh;
+  }
+
+  /** Uma seta por faixa na ponta solta, no sentido de quem anda nela. */
+  private tips(n: Node, color: string) {
+    const arm = this.net.armsOf(n.id)[0];
+    const m = new Mesher();
+    for (const [count, d] of [[lanesIn(arm), { x: -arm.dir.x, z: -arm.dir.z }], [lanesOut(arm), arm.dir]] as const)
+      for (let l = 0; l < count; l++) {
+        const lat = laneAt(arm.edge.cls, l);
+        this.arrow(m, { x: -d.z * lat, z: d.x * lat }, d, color);
+      }
+    return this.marker(m);
   }
 
   /** Pórtico com a placa, no ponto em que a fila faz perder. */
@@ -655,6 +693,13 @@ export class View {
     const r = this.canvas.getBoundingClientRect();
     this.ray.setFromCamera(new Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2), this.camera);
     const p = this.ray.ray.intersectPlane(this.ground, new Vector3());
+    // Apontando para a serra, vale o ponto da encosta que se vê, e não o que está atrás dela.
+    const { origin: o, direction: d } = this.ray.ray;
+    if (!this.net.relief.flat && d.y < 0) for (let y = 48; y > 0; y -= 0.5) {
+      const t = (y - o.y) / d.y;
+      const q = { x: o.x + d.x * t, z: o.z + d.z * t };
+      if (this.net.relief.at(q) >= y) return q;
+    }
     return p && { x: p.x, z: p.z };
   }
 
@@ -687,6 +732,7 @@ export class View {
       return;
     }
     this.controls.enablePan = !(this.down?.touch && this.from) && !this.hand?.grabs;
+    this.controls.enableRotate = !this.hand?.grabs;
     if (this.hand) {
       this.spot.visible = false;
       this.over = this.hand.move(p, e) ? "via" : null;
@@ -727,8 +773,8 @@ export class View {
     const plan = this.stale;
     this.stale = null;
     if (!plan || !this.ghost.visible || plan !== this.plan) return;
-    // Por enquanto só na saída e na entrada por faixa; Gabriel quer ver antes de levar para o jogo todo.
-    const whole = plan.ok && !plan.ring && !plan.wider && [plan.from, plan.to].some((s) => s.kind !== "free" && s.side);
+    // Só na via de mão única que sai de outra ou chega nela; nos outros casos, a prévia simples.
+    const whole = plan.ok && !plan.ring && !plan.wider && [plan.from, plan.to].some((s) => s.kind !== "free" && (s.side || (s.kind === "edge" && oneWay(plan.cls) && !this.net.edges.get(s.id)?.ring)));
     this.ghost.geometry.dispose();
     this.ghost.geometry = whole ? finalGeometry(this.net, plan) : ghostGeometry(this.net, plan);
     (this.ghost.material as MeshBasicMaterial).opacity = whole ? 0.88 : 0.72;
@@ -748,7 +794,12 @@ export class View {
     const draw = this.tool.kind === "via" ? this.tool.draw : "reta";
     const origin = draw === "arco" && this.bend ? this.bend : from?.p;
     let s = this.net.snap(p, from, this.aids.ligar);
-    if (s.kind === "node" && !this.shift && this.tool.kind === "via" && this.net.spurAt(this.net.nodes.get(s.id)!)) {
+    // Com Shift a via nova não gruda na que já existe: fica solta, logo ao lado dela.
+    if (this.shift && this.tool.kind === "via" && !(s.kind === "node" && !this.net.spurAt(this.net.nodes.get(s.id)!)) && !(s.kind === "edge" && this.net.edges.get(s.id)!.ring)) {
+      const q = this.net.aside(p, this.tool.cls);
+      if (q !== p || s.kind !== "free") return this.hold({ kind: "free", p: q }, "sem encaixar na via");
+    }
+    if (s.kind === "node" && this.tool.kind === "via" && this.net.spurAt(this.net.nodes.get(s.id)!)) {
       const on = this.net.sided(s, p, this.tool.cls, !this.from || flips(this.from));
       if (on.kind === "edge") s = { kind: "edge", id: on.id, s: on.s, p: on.p };
     }
@@ -765,12 +816,13 @@ export class View {
     if (s.kind === "edge") {
       const cls = this.tool.kind === "via" ? this.tool.cls : null;
       if (cls && oneWay(cls) && !this.net.edges.get(s.id)!.ring) {
-        const on = this.shift ? s : this.net.sided(s, p, cls, !this.from || flips(this.from));
+        const on = this.net.sided(s, p, cls, !this.from || flips(this.from));
         this.choices(on, cls);
         if (on.kind === "edge" && on.side) {
           const n = SPEC[this.net.edges.get(on.id)!.cls].lanes[on.side.k > 0 ? 0 : 1];
-          const which = n < 2 ? "" : on.side.lane === n - 1 ? "na faixa de fora, " : on.side.lane ? "na faixa do meio, " : "na faixa de dentro, ";
-          return this.hold(on, `${which}só deste sentido${matchMedia("(pointer: coarse)").matches ? "" : " (Shift: centro)"}`);
+          const wide = this.from && !flips(this.from) ? 1 : SPEC[cls].lanes[0];
+          const which = n < 2 ? "" : wide > 1 && on.side.lane && on.side.lane + wide === n ? `nas ${wide} faixas de fora, ` : on.side.lane === n - 1 ? "na faixa de fora, " : on.side.lane ? "na faixa do meio, " : "na faixa de dentro, ";
+          return this.hold(on, `${which}só deste sentido${matchMedia("(pointer: coarse)").matches ? "" : " (Shift: não encaixar)"}`);
         }
         return this.hold(on, "no centro, com cruzamento completo");
       }
@@ -818,8 +870,9 @@ export class View {
     const round = (lat: number, rad: number, y: number, color: string) => m.poly(Array.from({ length: 20 }, (_, i) => at(lat, Math.cos((i / 10) * Math.PI) * rad, Math.sin((i / 10) * Math.PI) * rad)), y, color);
     const { lanes } = SPEC[e.cls];
     for (const k of [1, -1] as const) {
-      const n = lanes[k > 0 ? 0 : 1];
-      for (let l = Math.max(0, n - (this.from && !flips(this.from) ? 1 : SPEC[cls].lanes[0])); l < n; l++) {
+      if (!lanes[k > 0 ? 0 : 1]) continue;
+      const [first, last] = this.net.exits(e.cls, k, cls, !this.from || flips(this.from));
+      for (let l = first; l <= last; l++) {
         const lat = k * laneAt(e.cls, l);
         const on = s.side?.k === k && s.side.lane === l;
         round(lat, on ? 2 : 1.45, 0.66, on ? "#1fa37a" : "#14201f");
@@ -958,20 +1011,26 @@ export class View {
         const inside = Math.abs(t.x) < BUILD.x + 12 && Math.abs(t.z) < BUILD.z + 12;
         if (inside && lines.some(({ e, path, pad }) => {
           const hit = path.nearest(t);
-          return hit.d < pad && !this.net.hidden(path, e.level, hit.s);
+          const hidden = this.net.hidden(path, e.level, hit.s);
+          // Na serra, a mata abre uma picada onde passa o túnel, para a marca dele aparecer.
+          return hit.d < (hidden ? 4 : pad) && (!hidden || this.net.relief.at(t) > 0);
         })) continue;
         this.quat.setFromAxisAngle(up, t.turn);
-        mesh.setMatrixAt(n++, this.tmp.compose(new Vector3(t.x, 0, t.z), this.quat, new Vector3(t.size, t.size, t.size)));
+        mesh.setMatrixAt(n++, this.tmp.compose(new Vector3(t.x, this.net.relief.at(t), t.z), this.quat, new Vector3(t.size, t.size, t.size)));
       }
       mesh.count = n;
       mesh.instanceMatrix.needsUpdate = true;
     }
-    for (const h of this.handles) this.scene.remove(h.g);
+    for (const h of this.handles) {
+      this.scene.remove(h.g);
+      h.g.traverse((o) => { if (o instanceof Mesh) { o.geometry.dispose(); (o.material as Material).dispose(); } });
+    }
     this.handles = [];
     for (const n of this.net.nodes.values()) {
       if (n.place || this.net.degree(n.id) !== 1) continue;
-      const g = this.disc(n.fixed ? "#ff8a1f" : "#ffffff");
-      g.position.set(n.x, 0.6, n.z);
+      const g = new Group();
+      g.add(this.tips(n, n.fixed ? "#ff8a1f" : "#14201f"));
+      g.position.set(n.x, 0, n.z);
       this.handles.push({ node: n.id, g });
       this.scene.add(g);
     }
@@ -983,7 +1042,7 @@ export class View {
     const shared = new Set<Material>([this.paint]);
     this.control.traverse((o) => {
       if (!(o instanceof Mesh)) return;
-      if (o.geometry !== this.ringGeo && o.geometry !== this.discGeo) o.geometry.dispose();
+      o.geometry.dispose();
       if (!shared.has(o.material as Material)) (o.material as Material).dispose();
     });
     this.control.clear();
@@ -1121,15 +1180,15 @@ export class View {
     this.trace();
     const g = this.game;
     const building = g.phase === "obra";
-    const pulse = 1 + Math.sin(now / 260) * 0.09;
     for (const h of this.handles) {
       h.g.visible = building && this.tool.kind === "via" && !(h.node === this.gated && this.rail.visible);
-      h.g.scale.setScalar(this.from?.kind === "node" && this.from.id === h.node ? 1.25 : pulse);
+      h.g.visible &&= !(this.from?.kind === "node" && this.from.id === h.node);
     }
     this.showGrid();
     this.model.visible = this.hasModel && building && this.selected === null && (this.over !== null || this.modelHeld);
     this.over3.visible &&= building && this.selected === null;
     this.controls.enablePan = !(this.down?.touch && this.from) && !(this.handy && this.hand!.grabs);
+    this.controls.enableRotate = !(this.handy && this.hand!.grabs);
     if (!building) this.spot.visible = this.ghost.visible = false;
     // Na obra, com a aba Semáforo aberta, as luzes mostram a fase que está sendo editada.
     const shown = building && this.selected !== null && this.sheet.tab === "sinal" ? this.net.nodes.get(this.selected) : undefined;

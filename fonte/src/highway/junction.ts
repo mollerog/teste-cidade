@@ -12,6 +12,11 @@ export function routePath(net: Net, n: Node, r: Route) {
   const db = r.to.out.dir(cutOf(r.to, false));
   // Numa emenda ou cotovelo, a faixa acompanha o arco do asfalto.
   if (!net.isJunction(n) && r.from !== r.to) return new Path(arc(a, da, b, db));
+  // Saída e entrada por faixa: um arco só, com a curva igual do começo ao fim.
+  if (r.turn === "direita" && (n.open || net.spurAt(n))) {
+    const line = arc(a, da, b, db);
+    return new Path(back > 0 ? [...lead.slice(0, -1), ...line] : line);
+  }
   const k = r.from === r.to ? Math.max(6, dist(a, b) * 0.67) : dist(a, b) * (r.turn === "reto" ? 0.35 : 0.5);
   const curve = bezier(a, { x: a.x + da.x * k, z: a.z + da.z * k }, { x: b.x - db.x * k, z: b.z - db.z * k }, b, 18);
   return new Path(back > 0 ? [...lead.slice(0, -1), ...curve] : curve);
@@ -39,6 +44,8 @@ const RANK = { segue: 0, cede: 1, para: 2 } as const;
  * só se juntam: sem placa, quem entra espera quem já vinha.
  */
 export function givesWay(net: Net, n: Node, a: Flow, b: Flow, soft: boolean) {
+  // Da mesma via, quem vira cortando a faixa do lado espera quem segue reto por ela.
+  if (a.arm === b.arm && (a.turn === "reto") !== (b.turn === "reto")) return b.turn === "reto";
   const facing = dot(a.head, b.head) < -0.6;
   const left = a.turn === "esquerda" && facing && b.turn !== "esquerda";
   const fromRight = !facing && cross(a.head, b.head) < -0.5;
@@ -101,7 +108,7 @@ export function axisOf(a: Arm, b: Arm) {
 export function laneNames(net: Net, n: Node) {
   const arms = [...net.armsOf(n.id)].sort((a, b) => ((a.angle + Math.PI / 2 + 6.5) % 6.2832) - ((b.angle + Math.PI / 2 + 6.5) % 6.2832));
   const names = new Map<string, string>();
-  arms.forEach((a, i) => [0, 1, 2].forEach((l) => names.set(`${armKey(a)}${l}`, `${"ABCD"[i]}${l + 1}`)));
+  arms.forEach((a, i) => [0, 1, 2, 3].forEach((l) => names.set(`${armKey(a)}${l}`, `${"ABCD"[i]}${l + 1}`)));
   return names;
 }
 

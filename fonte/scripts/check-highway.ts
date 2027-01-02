@@ -1,8 +1,9 @@
 // Confere as regras do jogo sem abrir a tela. Rode com: npm run check
 import { LEVELS, type Cls, type Height } from "../src/highway/levels";
+import { Jam } from "../src/highway/jam";
 import { shapeOf } from "../src/highway/junction";
 import { Net, rampOf, RISE, spanOf, TIMES, type Mode } from "../src/highway/net";
-import { Traffic } from "../src/highway/traffic";
+import { Traffic, type Car } from "../src/highway/traffic";
 
 const level = LEVELS[0];
 let failed = 0;
@@ -60,6 +61,82 @@ const b = run(good, 0);
 check("três ligações seguram o domingo", a.t.phase === "venceu", a.text);
 check("mesma obra, mesmo resultado", a.t.served === b.t.served && a.t.delay === b.t.delay);
 check("nenhuma batida", a.crash + run(mid, 2).crash + run(good, 2).crash === 0);
+
+// ---- Troca de faixa no meio da via ----
+{
+  /** Solta o trânsito e, quando `pick` acha um carro, faz dele o que `each` mandar até ele chegar. */
+  const follow = (net: Net, place: (t: Traffic) => Car | undefined, secs: number, each: (c: Car, t: Traffic) => void = () => {}) => {
+    const t = new Traffic(net, { ...level, free: true });
+    t.start();
+    let car: Car | undefined;
+    for (let i = 0; i < 30 * 40 && !car; i++) { t.step(1 / 30); car = place(t); }
+    if (!car) throw new Error("nenhum carro serviu");
+    for (let i = 0; i < 30 * secs; i++) { each(car, t); t.step(1 / 30); }
+    return { t, car };
+  };
+  const wrong = follow(mid, (t) => {
+    for (const c of t.cars) {
+      const other = c.seg.row.find((s) => s !== c.seg);
+      if (!other || c.conn || c.go || !c.next || c.s < c.len + 2 || c.s > c.seg.path.length - 30) continue;
+      // Só serve se a outra faixa não leva aonde ele vai e tem lugar.
+      if (other.outs.some((o) => o.to.edge === c.next!.to.edge) || other.cars.some((o) => Math.abs(o.s - c.s) < 20)) continue;
+      c.seg.cars.splice(c.seg.cars.indexOf(c), 1);
+      const i = other.cars.findIndex((o) => o.s < c.s);
+      other.cars.splice(i < 0 ? other.cars.length : i, 0, c);
+      c.seg = other;
+      c.next = null;
+      return c;
+    }
+  }, 150);
+  check("quem está na faixa errada troca e não perde a saída", wrong.car.s < 0 && wrong.t.shifts > 0, [wrong.car.s, wrong.t.shifts]);
+  // Um carro quebrado no meio da faixa: quem vem atrás passa pela outra.
+  const passed = new Set<Car>();
+  const behind = new Set<Car>();
+  follow(mid, (t) => t.cars.find((x) => x.seg.from === "osasco" && !x.conn && x.s > 60 && x.seg.row.length > 1), 60, (c) => {
+    c.v = 0;
+    c.go = false;
+    for (const q of c.seg.row) for (const o of q.cars) if (o !== c) {
+      if (q === c.seg && o.s < c.s) behind.add(o);
+      if (q !== c.seg && o.s > c.s + 5 && behind.has(o)) passed.add(o);
+    }
+  });
+  check("faixa parada no meio da via: os de trás passam pela outra", passed.size > 2, `${passed.size} de ${behind.size}`);
+  let worst = 0;
+  for (const net of [mid, good]) for (const d of [1, 2]) {
+    const t = new Traffic(net, level);
+    t.day = level.days[d];
+    t.start();
+    while (t.phase === "pico") { t.step(1 / 30); for (const c of t.cars) if (!c.next && !c.seg.to && !c.conn) worst = Math.max(worst, c.still); }
+  }
+  check("ninguém fica preso na faixa errada", worst < 45, `${worst.toFixed(0)} s`);
+}
+
+// ---- De quem é a culpa da fila ----
+function judge(net: Net, day: number, at = level) {
+  const t = new Traffic(net, at);
+  const jam = new Jam(net, t);
+  t.day = level.days[day];
+  t.start();
+  jam.begin();
+  while (t.phase === "pico") {
+    t.step(1 / 30);
+    jam.watch(1 / 30);
+  }
+  return { t, jam, worst: jam.worst(t.lostAt) };
+}
+const only = judge(lazy, 1);
+// O resto é das emendas em que a avenida da cidade estreita para a rua.
+check("com um cruzamento só, a culpa é dele", only.worst[0].node === junctions(lazy)[0].id && only.worst[0].share > 0.8, only.worst);
+check("a fila pinta a via e a saída livre não", only.jam.strips.some((x) => Math.max(...x.heat) > 0.9) && only.jam.strips.some((x) => Math.max(...x.heat) < 0.3));
+check("medir não muda o resultado", only.t.served === run(lazy, 1).t.served && only.t.delay === run(lazy, 1).t.delay);
+// Só com viagens de Osasco para Guarulhos ninguém se cruza no T. Depois dele há um semáforo que quase não abre: a fila dele volta por dentro do T.
+const choke = build([...T("avenida"), [55, -46, 55, -14, "rua"]]);
+const [behind, cause] = junctions(choke).sort((p, q) => p.x - q.x);
+const inner = choke.lanesIn(cause).filter((l) => l.arm.dir.x < -0.5).map((l) => l.key);
+choke.preset(cause, "semaforo");
+choke.editPhases(cause, () => [{ green: 45, open: choke.lanesIn(cause).map((l) => l.key).filter((k) => !inner.includes(k)) }, { green: 4, open: inner }]);
+const far = judge(choke, 2, { ...level, demand: [["osasco", "guarulhos", 30]] });
+check("fila que atravessa o cruzamento de trás culpa quem a causou", far.t.lostAt === "osasco" && far.worst[0].node === cause.id && far.worst[0].share > 0.8, [far.t.lostAt, far.worst, cause.id, behind.id]);
 
 // ---- Cortar a travessia de um T ----
 const cut = build(T("avenida"));

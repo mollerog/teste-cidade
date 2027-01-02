@@ -83,7 +83,7 @@ export class Ambient {
     const kind: Kind = roll < 0.13 ? "moto" : roll > 0.95 ? "onibus" : roll > 0.9 ? "caminhao" : "carro";
     this.cars.push({
       id: this.nextId++, kind, len: LEN[kind], tint: this.rnd(), home: "", dest: "", seg, conn: null, next: this.turn(seg),
-      prev: null, prevSeg: null, s: 0, v: 0, go: true, atLine: 0, travel: 0,
+      prev: null, prevSeg: null, s: 0, v: 0, go: true, atLine: 0, travel: 0, shift: null, want: null, think: 0, still: 0,
       grow: 0, pace: 0.75 + this.rnd() * 0.25, run: 0, held: 0,
     });
   }

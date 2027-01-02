@@ -1,10 +1,10 @@
 import { add, cross, dot, Path, right, unit, type V } from "../geo";
 import { Mesher } from "../mesher";
-import { LANE, MAX_LANES, Net, oneWay, sidesOf, SPEC, type Edge } from "../net";
+import { LANE, maxLanes, Net, oneWay, sidesOf, SPEC, type Edge } from "../net";
 import { taper } from "../roads";
 import type { Hand, View } from "../scene";
 import { copyEdges, flipClip, paste, settle, turnClip, type Clip } from "./clip";
-import { attempt, BITE, changeLanes, demolish, runOf, stretchOf, WIDEN, type Run, type Stretch } from "./stretch";
+import { attempt, BITE, changeLanes, demolish, demolishLane, hasLane, laneUnder, runOf, stretchOf, WIDEN, type Lane, type Run, type Stretch } from "./stretch";
 
 const GO = "#1fa37a";
 const STOP = "#e0392b";
@@ -34,13 +34,13 @@ function paint(m: Mesher, net: Net, edge: Edge | undefined, path: Path, s0: numb
 /** Ferramentas que agem num trecho de via: um clique pega o pedaço sob o mouse; arrastar pega mais. */
 export class StretchHand implements Hand {
   tip = "";
-  private start: { run: Run; s: number; along: boolean } | null = null;
+  private start: { run: Run; s: number; along: boolean; lane: Lane } | null = null;
   /** No Construir, um clique marca o começo e o outro termina a faixa. */
   private held = false;
   private seen = "";
-  private last: { at: Stretch; along: boolean; why: string; cost: number } | null = null;
+  private last: { at: Stretch; along: boolean; lane: Lane | null; why: string; cost: number } | null = null;
 
-  constructor(readonly view: View, readonly net: Net, readonly hooks: Hooks, readonly job: "demolir" | 1 | -1, readonly whole = false) {}
+  constructor(readonly view: View, readonly net: Net, readonly hooks: Hooks, readonly job: "demolir" | 1 | -1, readonly whole = false, readonly single = false) {}
 
   get busy() {
     return !!this.start;
@@ -49,11 +49,16 @@ export class StretchHand implements Hand {
     return !!this.start && !this.held;
   }
 
-  private change(at: Stretch, along: boolean) {
-    return () => (this.job === "demolir" ? demolish(this.net, at) : changeLanes(this.net, at, along, this.job));
+  /** O que o Shift faria agora, quando ainda não está apertado. */
+  get more() {
+    return this.last && this.job === "demolir" && !this.single && !this.last.lane && [...this.last.at.run.ids].some((id) => { const e = this.net.edges.get(id); return e && !e.ring && SPEC[e.cls].lanes[0] + SPEC[e.cls].lanes[1] > 1; }) ? "Só uma faixa" : "";
   }
 
-  private aim(p: V, e: PointerEvent) {
+  private change(at: Stretch, along: boolean, lane: Lane | null) {
+    return () => (this.job === "demolir" ? (lane ? demolishLane(this.net, at, lane) : demolish(this.net, at)) : changeLanes(this.net, at, along, this.job));
+  }
+
+  private aim(p: V, e?: PointerEvent) {
     const { net, job } = this;
     const edge = this.start ? null : net.edgeAt(p, false, job === 1 ? 16 : 7);
     const run = this.start?.run ?? (edge && runOf(net, edge.id));
@@ -62,9 +67,11 @@ export class StretchHand implements Hand {
     const t = run.path.dir(s);
     const c = run.path.at(s);
     const along = this.start?.along ?? (run.oneWay ? dot(t, this.flow(run, s)) > 0 : cross(t, { x: p.x - c.x, z: p.z - c.z }) > 0);
-    const all = run.solid || this.whole || (job === "demolir" && e.shiftKey);
-    const at = all ? { run, s0: 0, s1: run.path.length } : stretchOf(net, run, this.start?.s ?? s, s, job === "demolir" ? BITE : WIDEN);
-    return { at, along, s, all };
+    const under = this.start?.lane ?? laneUnder(net, run, edge!, p);
+    const lane = job === "demolir" && (this.single || e?.shiftKey) ? under : null;
+    const all = run.solid || this.whole;
+    const at = all ? { run, s0: 0, s1: run.path.length } : stretchOf(net, run, this.start?.s ?? s, s, job === "demolir" && !lane ? BITE : WIDEN);
+    return { at, along, s, all, lane, under };
   }
 
   /** Sentido dos carros numa mão única, que pode ser contrário ao da corrida. */
@@ -83,7 +90,7 @@ export class StretchHand implements Hand {
     return same ? [l, r] : [r, l];
   }
 
-  /** O ponto está logo ao lado do asfalto de uma via que pode ganhar faixa ali? */
+  /** O ponto está logo ao lado do asfalto de uma via que pode ganhar faixa ali? Se sim, já mostra a faixa. */
   beside(p: V) {
     const e = this.net.edgeAt(p, false, 16);
     if (!e || e.ring || e.level !== 0) return false;
@@ -95,20 +102,26 @@ export class StretchHand implements Hand {
     const gap = Math.abs(lat) - sidesOf(e.cls)[lat > 0 ? 1 : 0];
     // Nas pontas quem manda é o encaixe da via, e no cruzamento não há beira livre.
     const ends = ([[e.a, true], [e.b, false]] as const).map(([id, atA]) => (this.net.degree(id) < 3 ? -4.5 : this.net.trim(e, atA, false)));
-    return gap > -0.2 && gap < LANE + 0.6 && s > ends[0] + 5 && s < path.length - ends[1] - 5 && SPEC[e.cls].lanes[oneWay(e.cls) || lat > 0 ? 0 : 1] < MAX_LANES;
+    const near = gap > -0.2 && gap < LANE + 0.6 && s > ends[0] + 5 && s < path.length - ends[1] - 5 && SPEC[e.cls].lanes[oneWay(e.cls) || lat > 0 ? 0 : 1] < maxLanes(e.cls);
+    if (!near) return false;
+    // Só oferece a faixa que dá para construir; senão o mouse continua encaixando a via.
+    const aim = this.aim(p);
+    if (aim && !this.show(aim).why) return true;
+    this.clean();
+    return false;
   }
 
   private show(aim: NonNullable<ReturnType<StretchHand["aim"]>>) {
-    const { at, along } = aim;
-    const key = [...at.run.ids, at.s0.toFixed(0), at.s1.toFixed(0), along].join();
+    const { at, along, lane } = aim;
+    const key = [...at.run.ids, at.s0.toFixed(0), at.s1.toFixed(0), along, lane?.side, lane?.rim].join();
     if (key === this.seen && this.last) return this.last;
     this.seen = key;
-    const { why, cost } = attempt(this.net, this.change(at, along), false);
+    const { why, cost } = attempt(this.net, this.change(at, along, lane), false);
     const meters = Math.round(at.s1 - at.s0);
     const price = this.hooks.money(Math.abs(Math.round(cost)));
-    const name = this.job === "demolir" ? "Demolir" : this.job > 0 ? "Adicionar faixa em" : "Tirar uma faixa de";
+    const name = lane ? "Demolir uma faixa em" : this.job === "demolir" ? "Demolir" : this.job > 0 ? "Adicionar faixa em" : "Tirar uma faixa de";
     this.tip = why || `${name} ${meters} m, ${cost > 0 ? `custa ${price}` : `volta ${price}`}`;
-    this.last = { at, along, why, cost };
+    this.last = { at, along, lane, why, cost };
     const m = new Mesher();
     const { path } = at.run;
     const edges = [...at.run.ids].map((id) => this.net.edges.get(id)!);
@@ -120,11 +133,15 @@ export class StretchHand implements Hand {
       const [s0, s1] = [Math.max(a, at.s0), Math.min(b, at.s1)];
       if (s1 <= s0) continue;
       const [left, side] = this.sides(e, at.run, (s0 + s1) / 2);
-      if (this.job === "demolir") paint(m, this.net, e, path, s0, s1, -left, side, STOP);
+      if (lane) {
+        if (!hasLane(this.net, at.run, e, lane)) continue;
+        const k = lane.side;
+        paint(m, this.net, e, path, s0, s1, Math.min(k * lane.rim, k * (lane.rim - LANE)), Math.max(k * lane.rim, k * (lane.rim - LANE)), STOP);
+      } else if (this.job === "demolir") paint(m, this.net, e, path, s0, s1, -left, side, STOP);
       else {
         // Na mão única a faixa entra e sai pela direita de quem anda.
         const out = along ? side : -left;
-        const k = Math.sign(out);
+        const k = along ? 1 : -1;
         // O trecho inteiro aparece de leve, porque de longe uma faixa só é fina demais.
         paint(m, this.net, e, path, s0, s1, -left, side, PICK);
         if (this.job < 0) paint(m, this.net, e, path, s0, s1, Math.min(out, out - k * LANE), Math.max(out, out - k * LANE), STOP);
@@ -155,7 +172,7 @@ export class StretchHand implements Hand {
     if (this.held) return;
     const aim = p && this.aim(p, e);
     if (!aim) return;
-    this.start = { run: aim.at.run, s: aim.s, along: aim.along };
+    this.start = { run: aim.at.run, s: aim.s, along: aim.along, lane: aim.under };
     this.show(aim);
   }
 
@@ -173,13 +190,13 @@ export class StretchHand implements Hand {
   }
 
   private commit() {
-    const { at, along } = this.last!;
+    const { at, along, lane } = this.last!;
     const before = this.net.save();
-    const { why, cost } = attempt(this.net, this.change(at, along));
+    const { why, cost } = attempt(this.net, this.change(at, along, lane));
     this.cancel();
     if (why) return this.hooks.note(why);
     const price = this.hooks.money(Math.abs(Math.round(cost)));
-    this.hooks.done(before, this.job === "demolir" ? `Trecho demolido. Voltaram ${price} para a obra.` : this.job > 0 ? `Faixa nova por ${price}. Clique na bolinha da emenda para escolher quem entra nela.` : `Faixa retirada. Voltaram ${price} para a obra.`);
+    this.hooks.done(before, lane ? `Faixa demolida. Voltaram ${price} para a obra.` : this.job === "demolir" ? `Trecho demolido. Voltaram ${price} para a obra.` : this.job > 0 ? `Faixa nova por ${price}. Clique na bolinha da emenda para escolher quem entra nela.` : `Faixa retirada. Voltaram ${price} para a obra.`);
   }
 
   private clean() {

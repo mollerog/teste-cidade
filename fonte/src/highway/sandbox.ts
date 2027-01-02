@@ -2,18 +2,22 @@ import { Mesher } from "./mesher";
 import { district } from "./town";
 import { dist, Path, rng, unit, type V } from "./geo";
 import { BUILD, LEVELS, WORLD, type Level, type Place } from "./levels";
+import { KEYS } from "./maps";
 import { halfOf, type Net } from "./net";
 import type { Hand, View } from "./scene";
 import type { Tree, TreeKind } from "./town";
 
+/** Trânsito que sai de um lugar: viagens por minuto num dia de carga 1, e a parte de caminhões e de ônibus, de 0 a 1. */
+export type Flow = { flow: number; truck: number; bus: number };
+export const NORMAL: Flow = { flow: 24, truck: 0.05, bus: 0.05 };
+
 /** O que o jogador pôs no mapa livre, fora as vias. */
-type Scenery = { cities: { name: number; p: V; /** Rumo da avenida, em radianos. */ a?: number }[]; gates: { name: number; p: V; a: number }[]; river: V[]; trees: Tree[] };
+type Scenery = { cities: { name: number; p: V; /** Rumo da avenida, em radianos. */ a?: number; flow?: Flow }[]; gates: { name: number; p: V; a: number; flow?: Flow }[]; river: V[]; trees: Tree[] };
 export type Brush = "cidade" | "rodovia" | "rio" | "arvores" | "apagar";
 
-const KEY = "highway:sandbox:cena";
 const NAMES = ["São Paulo", "Guarulhos", "Osasco", "Campinas", "Santos", "Sorocaba", "Jundiaí", "São José dos Campos"];
 const ROADS = ["Av. Tiradentes", "Via Dutra", "Rod. Castello Branco", "Via Anhanguera", "Via Anchieta", "Rod. Raposo Tavares", "Via Bandeirantes", "Rod. dos Tamoios"];
-const TINTS = ["#b3261e", "#1d5fa8", "#1f7a4d", "#8a4fa3", "#c77700", "#00838f", "#7a5230", "#c2377a"];
+export const TINTS = ["#b3261e", "#1d5fa8", "#1f7a4d", "#8a4fa3", "#c77700", "#00838f", "#7a5230", "#c2377a"];
 const GATES = ["Fernão Dias", "Régis Bittencourt", "Ayrton Senna", "Imigrantes", "Rodoanel", "Rio-Santos"];
 const GATE_TINTS = ["#4b5d67", "#6b4f3a", "#39656b", "#7d3c4f", "#55603a", "#4a4a78"];
 /** Raio do bairro e comprimento da avenida que sai dele. */
@@ -24,7 +28,7 @@ const MAX_TREES = 1500;
 
 let scenery: Scenery = { cities: [], gates: [], river: [], trees: [] };
 try {
-  scenery = { ...scenery, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") };
+  scenery = { ...scenery, ...JSON.parse(localStorage.getItem(KEYS.scene) ?? "{}") };
 } catch {
   // Sem armazenamento: mapa vazio.
 }
@@ -57,6 +61,38 @@ function toEdge(p: V): V {
   return dx < dz ? { x: Math.sign(p.x || 1) * WORLD.x, z: p.z } : { x: p.x, z: Math.sign(p.z || 1) * WORLD.z };
 }
 
+const placed = (id: string) => (id[0] === "g" ? scenery.gates : scenery.cities).find((c) => c.name === Number(id.slice(1)));
+export const trafficOf = (id: string): Flow => ({ ...NORMAL, ...placed(id)?.flow });
+
+/** Viagens entre todos os lugares: cada um manda mais para onde há mais trânsito. Sempre na mesma ordem, mesmo com zero. */
+export function spread(flows: [string, number][]): Level["demand"] {
+  return flows.flatMap(([a, mine]) => {
+    const others = flows.filter(([b]) => b !== a);
+    const sum = others.reduce((s, [, f]) => s + f, 0);
+    return others.map(([b, f]): [string, string, number] => [a, b, sum ? (mine * f) / sum : 0]);
+  });
+}
+const demandOf = (places: Place[]) => spread(places.map((p) => [p.id, trafficOf(p.id).flow]));
+const mixOf = (places: Place[]) => Object.fromEntries(places.map((p) => [p.id, trafficOf(p.id)]));
+
+/** Muda o trânsito de um lugar sem recarregar o mapa, nem parar quem já está andando. */
+export function setTraffic(level: Level, id: string, change: Partial<Flow>) {
+  const at = placed(id);
+  if (!at) return;
+  at.flow = { ...trafficOf(id), ...change };
+  level.mix = mixOf(level.places);
+  demandOf(level.places).forEach(([, , rate], i) => (level.demand[i][2] = rate));
+}
+
+export function saveScenery() {
+  try {
+    localStorage.setItem(KEYS.scene, JSON.stringify(scenery));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function sandboxLevel(): Level {
   const { cities, river, trees } = scenery;
   const places: Place[] = cities.map(({ name, p, a }) => ({ id: `c${name}`, name: NAMES[name], road: ROADS[name], tint: TINTS[name], cls: "avenida", line: exit(p, a) }));
@@ -69,7 +105,7 @@ export function sandboxLevel(): Level {
     river: river.length > 1
       ? { name: "Rio", width: 30, line: [toEdge(river[0]), ...river, toEdge(river[river.length - 1])] }
       : { name: "", width: 0, line: [{ x: -1e5, z: 1e5 }, { x: 1e5, z: 1e5 }] },
-    demand: places.flatMap((a) => places.filter((b) => b !== a).map((b): [string, string, number] => [a.id, b.id, 24 / (places.length - 1)])),
+    demand: demandOf(places), mix: mixOf(places),
     days: LEVELS[0].days,
     blocks: cities.map(({ p }) => ({ ...p, r: TOWN, look: "casas" })),
     streets: [], seed: 11,
@@ -197,11 +233,7 @@ export class SceneryHand implements Hand {
   }
 
   private store(reload = true) {
-    try {
-      localStorage.setItem(KEY, JSON.stringify(scenery));
-    } catch {
-      return this.note("O navegador não deixou salvar o mapa.");
-    }
+    if (!saveScenery()) return this.note("O navegador não deixou salvar o mapa.");
     if (reload) this.reload();
   }
 
