@@ -5,12 +5,13 @@ import { ICON, sceneIcon, heightIcon, profileIcon, roadIcon, SIGNS, TURN_ICON } 
 import { LEVELS, MODE_KEY, PLAY, saveKey, type Cls, type Day, type Height } from "./levels";
 import { Jam, type Culprit } from "./jam";
 import { buildInterchange } from "./interchange";
+import { readLast, writeLast } from "./last";
 import { openMenu } from "./menu";
 import { closeClouds, openClouds } from "./passage";
 import { atGrade, laneNames, shapeOf } from "./junction";
 import { lanesIn, lanesOut, laneKey, rampOf, RISE, spanOf, TIMES, MAX_PHASES, Net, oneWay, SPEC, type Arm, type Mode, type Node, type Rule, type State } from "./net";
 import { MISSIONS, missionIndex } from "./missions";
-import { KEYS } from "./maps";
+import { KEYS, OPEN_MAP } from "./maps";
 import { sandboxPanels } from "./panels";
 import { sandboxLevel, SceneryHand, type Brush } from "./sandbox";
 import { ARM_TINT, View, type Draw, type Tab } from "./scene";
@@ -1234,6 +1235,10 @@ $("folha").addEventListener("keydown", (e) => {
 
 // ---- Tela ----
 let held = "";
+// O que "Continuar partida" vai reabrir; o dia é regravado quando muda.
+const mission = PLAY === "sandbox" ? undefined : MISSIONS[missionIndex()].id;
+const map = PLAY === "sandbox" ? OPEN_MAP : undefined;
+let kept = "";
 /** Liga no mapa a ferramenta escolhida no menu. */
 function grip() {
   const { tool } = view;
@@ -1253,6 +1258,7 @@ function draw() {
   const p = game.phase;
   const building = p === "obra";
   grip();
+  if (PLAY && game.day.id !== kept) writeLast({ mode: PLAY, mission, map, day: (kept = game.day.id) });
   const n = chosen();
   const left = Math.max(0, Math.ceil(level.peak - game.clock));
   $("relogio").textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
@@ -1459,6 +1465,9 @@ function loop(now: number) {
   }
   requestAnimationFrame(loop);
 }
+// Voltando à mesma partida, o dia de pico escolhido continua o mesmo.
+const previous = readLast();
+if (PLAY && previous && previous.mode === PLAY && previous.mission === mission && previous.map === map) game.day = level.days.find((d) => d.id === previous.day) ?? game.day;
 chips();
 routes();
 draw();
@@ -1484,6 +1493,7 @@ $("menu").onclick = () => closeClouds(() => {
 });
 new ResizeObserver(() => view.cover($("mesa").offsetHeight + 12)).observe($("mesa"));
 // Na tela de início o 3D nem se desenha: atrás dela fica a foto. Cada modo tem um mapa, então a página recarrega.
+delete document.documentElement.dataset.recarga;
 if (PLAY) {
   requestAnimationFrame(loop);
   openClouds();

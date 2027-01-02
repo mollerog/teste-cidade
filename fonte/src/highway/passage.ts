@@ -1,7 +1,7 @@
-// A passagem entre a tela de início e o mapa, na ida e na volta: as nuvens fecham, a
-// página recarrega e elas abrem já com a tela de destino desenhada. O estado fica no atributo
-// data-nuvens da página; o script no <head> do index.html já a abre coberta.
-const KEY = "highway:nuvens";
+// As nuvens são a tela de carregamento: toda página começa coberta (script no <head> do
+// index.html) e elas abrem já com a tela de destino desenhada. Entre a tela de início e o
+// mapa, na ida e na volta, elas fecham antes de a página recarregar. O estado fica no
+// atributo data-nuvens da página.
 const page = document.documentElement;
 
 /** Fecha as nuvens e chama `then` com a tela toda coberta. */
@@ -9,14 +9,7 @@ export function closeClouds(then: () => void) {
   if (page.dataset.nuvens) return;
   page.dataset.nuvens = "fechando";
   const banks = [...document.querySelectorAll("#nuvens img")].flatMap((el) => el.getAnimations());
-  void Promise.allSettled(banks.map((a) => a.finished)).then(() => {
-    try {
-      sessionStorage.setItem(KEY, "1");
-    } catch {
-      // Sem armazenamento, o menu volta coberto por nada: só não abre as nuvens depois.
-    }
-    then();
-  });
+  void Promise.allSettled(banks.map((a) => a.finished)).then(then);
 }
 
 /** Abre as nuvens, se a página começou coberta, depois que o destino apareceu. */
