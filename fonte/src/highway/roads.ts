@@ -2,7 +2,7 @@ import { add, arc, cross, dist, neg, Path, right, type V } from "./geo";
 import { BUILD, type Cls } from "./levels";
 import { armDivide, axisOf, shapeOf } from "./junction";
 import { Mesher } from "./mesher";
-import { divideAt, halfOf, isFast, LANE, laneKey, lanesIn, laneAt, Net, oneWay, PORTAL, SPEC, STOP_GAP, type Arm, type Edge, type Node, type Plan } from "./net";
+import { divideAt, gapOf, halfOf, isFast, LANE, laneKey, lanesIn, laneAt, Net, oneWay, PORTAL, SPEC, type Arm, type Edge, type Node, type Plan } from "./net";
 
 const C = {
   walk: "#c9bda6", shoulder: "#b9ae97", kerb: "#e6dcc8", road: "#474a50", fast: "#3f4349", white: "#f2eee2", yellow: "#f0b62e",
@@ -164,11 +164,11 @@ function crossMarks(m: Mesher, net: Net, n: Node, arms: Arm[]) {
     // A faixa de pedestre só existe onde alguém precisa parar.
     const stops = keys.map((k) => !shape || n.mode === "semaforo" || shape.busy.has(k));
     if (a.out.length < b + 9) continue;
-    if (stops.some(Boolean)) for (let l = -w + 0.35; l < w - 0.4; l += 1.05) {
+    if (stops.some(Boolean) && !a.edge.ring) for (let l = -w + 0.35; l < w - 0.4; l += 1.05) {
       if (Math.abs(l + 0.27 - armDivide(a)) > SPEC[cls].median) patch(m, a.out, b + 0.9, b + 3.7, l, l + 0.55, C.white);
     }
     if (!shape) continue;
-    const line = b + STOP_GAP + net.stopOf(n.id, a).back;
+    const line = b + gapOf(a.edge) + net.stopOf(n.id, a).back;
     keys.forEach((key, lane) => {
       const mid = laneAt(cls, lane, a.atA);
       const turns = new Set(shape.routes.filter((k) => k.key === key).map((k) => k.turn as string));
@@ -208,8 +208,8 @@ function axes(m: Mesher, through: [Arm, Arm][]) {
     for (const arm of [a, b]) {
       const c = new Deck(m, arm.out, () => 0, 2);
       const o = armDivide(arm);
-      if (SPEC[arm.edge.cls].median) divider(c, arm.setback, Math.min(arm.out.length, arm.setback + STOP_GAP + 0.5), arm.edge.cls, o);
-      else for (const k of [o - 0.2, o + 0.2]) c.band(arm.setback, Math.min(arm.out.length, arm.setback + STOP_GAP + 0.5), k - 0.08, k + 0.08, Y.mark, C.yellow);
+      if (SPEC[arm.edge.cls].median) divider(c, arm.setback, Math.min(arm.out.length, arm.setback + gapOf(arm.edge) + 0.5), arm.edge.cls, o);
+      else for (const k of [o - 0.2, o + 0.2]) c.band(arm.setback, Math.min(arm.out.length, arm.setback + gapOf(arm.edge) + 0.5), k - 0.08, k + 0.08, Y.mark, C.yellow);
     }
   }
 }
@@ -294,7 +294,7 @@ function road(m: Mesher, net: Net, e: Edge) {
     d.band(a, b, -half - WALK, half + WALK, Y.walk, verge(e.cls));
     d.band(a, b, -half - 0.28, half + 0.28, Y.kerb, C.kerb);
     d.band(a, b, -half, half, Y.road, tone(e.cls));
-    const [m0, m1] = [a + (s0 === a && net.armsOf(e.a).length > 2 ? STOP_GAP + 0.5 : 0), b - (s1 === b && net.armsOf(e.b).length > 2 ? STOP_GAP + 0.5 : 0)];
+    const [m0, m1] = [a + (s0 === a && net.armsOf(e.a).length > 2 ? gapOf(e) + 0.5 : 0), b - (s1 === b && net.armsOf(e.b).length > 2 ? gapOf(e) + 0.5 : 0)];
     if (m1 - m0 < 2) continue;
     lanes(d, e.cls, a, b, m0, m1);
   }
@@ -393,7 +393,7 @@ export function ghostGeometry(net: Net, plan: Plan) {
   const m = new Mesher();
   const path = new Path(plan.pts);
   const half = halfOf(plan.cls);
-  const d = new Deck(m, path, (s) => Math.max(0, net.heightAt(path, plan.level, s)), 2.5);
+  const d = new Deck(m, path, (s) => Math.max(0, net.heightAt(path, plan.level, s)), plan.ring ? 1 : 2.5);
   const c0 = plan.ok ? "#1fa37a" : "#e0392b";
   const spans: [number, number][] = plan.level < 0 && path.length > PORTAL * 2 + 2 ? [[0, PORTAL], [path.length - PORTAL, path.length]] : [[0, path.length]];
   for (const [a, b] of spans) {
@@ -414,6 +414,6 @@ export function ghostGeometry(net: Net, plan: Plan) {
 /** Poste do braço: na linha de parada, à direita de quem chega ou do outro lado. */
 export function poleSpot(net: Net, n: Node, a: Arm) {
   const stop = net.stopOf(n.id, a);
-  const d = Math.min(a.setback + STOP_GAP + stop.back, a.out.length);
+  const d = Math.min(a.setback + gapOf(a.edge) + stop.back, a.out.length);
   return { p: a.out.at(d), t: a.out.dir(d), d, left: stop.left };
 }

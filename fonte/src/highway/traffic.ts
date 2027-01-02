@@ -1,7 +1,7 @@
 import { neg, offset, Path, rng, type V } from "./geo";
 import type { Day, Level } from "./levels";
 import { atGrade, clash, givesWay, routePath } from "./junction";
-import { isFast, laneAt, minCurve, Net, SPEC, STOP_GAP, type Arm, type Node, type Turn } from "./net";
+import { gapOf, isFast, laneAt, minCurve, Net, SPEC, type Arm, type Node, type Turn } from "./net";
 
 export type Phase = "obra" | "pico" | "pausa" | "venceu" | "perdeu";
 /** Velocidade de quem passa num cruzamento direto de rodovia, em m/s. */
@@ -26,8 +26,8 @@ export type Seg = {
   rise: (s: number) => number;
   hidden: (s: number) => boolean;
   vmax: number;
-  /** Trecho de rotatória. */
-  ring: boolean;
+  /** Número da rotatória de que este trecho faz parte; 0 fora dela. */
+  ring: number;
   /** Segundos que cada um deixa até o carro da frente. */
   headway: number;
   node: Node;
@@ -196,7 +196,7 @@ export class Traffic {
             id: this.segs.length, edge: e.id, lane, path,
             rise: (s) => net.heightAt(full, e.level, cut0 + s * k),
             hidden: (s) => net.hidden(full, e.level, cut0 + s * k),
-            vmax: Math.min(SPEC[e.cls].speed, curve), ring: !!e.ring, headway: isFast(e.cls) ? 0.8 : 1.15, node: to, from: from.place ?? null, to: to.place ?? null, outs: [], cars: [],
+            vmax: Math.min(SPEC[e.cls].speed, curve), ring: e.ring ?? 0, headway: isFast(e.cls) ? 0.8 : 1.15, node: to, from: from.place ?? null, to: to.place ?? null, outs: [], cars: [],
           };
           this.segs.push(seg);
           bySeat.set(seat(e.id, leavesA, lane), seg);
@@ -217,7 +217,7 @@ export class Traffic {
           const edge = m.from.edge;
           const conn: Conn = {
             id: this.conns.length, node: n, from, to, arm: m.from, lane: m.lane, key: m.key, turn: m.turn, head: neg(m.from.dir), path,
-            rise: (s) => (s < back ? net.heightAt(m.from.out, edge.level, m.from.setback + STOP_GAP + back - s) : 0),
+            rise: (s) => (s < back ? net.heightAt(m.from.out, edge.level, m.from.setback + gapOf(edge) + back - s) : 0),
             vmax: joint ? from.vmax : open ? Math.min(slow, from.vmax, m.turn === "reto" ? 13 : 9) : Math.min(slow, from.vmax), free: false, zip: !open && m.turn === "reto", rivals: [], split: new Map(), users: [],
           };
           this.conns.push(conn);
@@ -304,6 +304,8 @@ export class Traffic {
     for (const k of this.conns) if (k.to === c.to) for (const o of k.users) if (o.seg !== c.to) room -= o.len + 2;
     // Num trecho curto e vazio o ônibus não cabe inteiro, mas precisa poder passar.
     if (room < car.len + 2 && (tail || room < c.to.path.length)) return false;
+    // Rotatória cheia trava em círculo: quem chega só entra se sobrar vaga em outro trecho dela.
+    if (c.to.ring && !c.from.ring && !this.segs.some((s) => s.ring === c.to.ring && s !== c.to && this.airy(s))) return false;
     const own = c.zip || mode === "livre" ? "segue" : this.net.ruleFor(c.node, c.arm, c.lane, c.turn);
     const lit = own === "luz";
     if (c.free && !lit) return true;
@@ -344,6 +346,13 @@ export class Traffic {
       }
     }
     return true;
+  }
+
+  /** Cabe mais um carro no trecho, contando quem já está a caminho dele. */
+  private airy(s: Seg) {
+    let used = s.cars.reduce((sum, c) => sum + c.len + 2, 0);
+    for (const k of this.conns) if (k.to === s) for (const u of k.users) if (u.seg !== s) used += u.len + 2;
+    return !used || used + SIZE.carro + 2 < s.path.length;
   }
 
   private spawn(dt: number) {
