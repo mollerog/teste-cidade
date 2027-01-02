@@ -78,7 +78,7 @@ const pick = (net: Net, x: number, z: number, X: number, Z: number, min: number)
   const wet = build(T);
   const s = pick(wet, -30, 10, -30, 20, 12);
   check("não deixa ponta na água", ![s.s0, s.s1].some((x) => wet.inWater(s.run.path.at(x), 12.5)));
-  const high = build([[-136, -50, 0, -34, "avenida"], [-60, -100, -60, 90, "rua", 1]]);
+  const high = build([[-136, -50, 0, -34, "avenida"], [-60, -110, -60, 90, "rua", 1]]);
   check("elevado sai inteiro", pick(high, -60, 50, -60, 60, 12).s0 === 0);
 }
 

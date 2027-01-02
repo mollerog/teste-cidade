@@ -2,7 +2,7 @@
 import { LEVELS, type Cls, type Height } from "../src/highway/levels";
 import { Jam } from "../src/highway/jam";
 import { shapeOf } from "../src/highway/junction";
-import { Net, rampOf, RISE, spanOf, TIMES, type Mode } from "../src/highway/net";
+import { MAX_GRADE, Net, rampOf, RISE, spanOf, TIMES, type Mode } from "../src/highway/net";
 import { Traffic, type Car } from "../src/highway/traffic";
 
 const level = LEVELS[0];
@@ -179,14 +179,23 @@ check("trocar de novo inverte a mão", ramp.swap(one.id, "rua-unica") === "" && 
 check("troca muda tipo e custo", ramp.swap(one.id, "avenida-tripla") === "" && ramp.edges.get(one.id)!.cost > one.cost);
 const over = new Net(level);
 over.build(plan(over, [-136, -50, 0, -34, "avenida"]));
-const price = ([1, 2, 3] as Height[]).map((h) => plan(over, h === 3 ? [-145, -100, 140, 60, "rua", h] : [-60, -100, -60, 90, "rua", h]));
+const price = ([1, 2, 3] as Height[]).map((h) => plan(over, h === 1 ? [-60, -110, -60, 90, "rua", h] : h === 2 ? [-145, -100, 140, 60, "rua", h] : [-150, -105, 152, 80, "rua", h]));
 check("elevado passa por cima sem abrir cruzamento", price.every((p) => p.ok) && over.build(price[0]) && junctions(over).length === 0, price.map((p) => p.why || p.cost));
 const dug = new Net(level);
 const deep = (h: Height) => plan(dug, [45, -100, -75, 90, "rua", h]);
 check("dois túneis na mesma profundidade não se cruzam", dug.build(plan(dug, [-75, -100, 45, 90, "rua", -1])) && !deep(-1).ok && deep(-2).ok, [deep(-1).why, deep(-2).why]);
-check("altura, rampa e custo de cada nível", JSON.stringify(([-3, -2, -1, 1, 2, 3] as Height[]).map((h) => [h * RISE, rampOf(h), TIMES[h]])) === "[[-15,130,7],[-10,90,5],[-5,50,3],[5,50,2],[10,90,3],[15,130,4]]");
+check("altura, rampa e custo de cada nível", JSON.stringify(([-3, -2, -1, 1, 2, 3] as Height[]).map((h) => [h * RISE, rampOf(h), TIMES[h]])) === "[[-15,130,7],[-10,90,5],[-5,50,3],[5,66,2],[10,116,3],[15,166,4]]");
+const steepest = ([1, 2, 3] as Height[]).map((h) => {
+  const path = over.path({ id: -h, a: 0, b: 0, pts: [{ x: -150, z: 0 }, { x: -150 + spanOf(h), z: 0 }], cls: "rua", level: h, cost: 0 });
+  let most = 0;
+  // Fora da água, que tem a própria lombada.
+  const dry = (s: number) => over.river.nearest(path.at(s)).d > level.river.width / 2 + 12;
+  for (let s = 0; s < path.length - 0.5; s += 0.5) if (dry(s) && dry(s + 0.5)) most = Math.max(most, Math.abs(over.heightAt(path, h, s + 0.5) - over.heightAt(path, h, s)) / 0.5);
+  return most;
+});
+check("nenhuma ponte passa da inclinação máxima", steepest.every((g) => g <= MAX_GRADE + 0.002), steepest.map((g) => g.toFixed(3)));
 const flat = new Net(level);
-check("via menor que as duas rampas é recusada", plan(flat, [-60, -100, -60, spanOf(1) - 102, "rua", 1]).why.startsWith("Elevado curto") && plan(flat, [-60, -100, -60, spanOf(1) - 102, "rua", -1]).why.startsWith("Túnel curto"));
+check("via menor que as duas rampas é recusada", plan(flat, [-60, -100, -60, spanOf(1) - 102, "rua", 1]).why.startsWith("Elevado curto") && plan(flat, [-60, -100, -60, spanOf(-1) - 102, "rua", -1]).why.startsWith("Túnel curto"));
 flat.build(plan(flat, [-136, -50, 0, -34, "avenida"]));
 const edge = (h: Height) => plan(flat, [-60, -85, -60, 60, "rua", h]).why;
 check("no meio da rampa não passa por cima nem por baixo", edge(1).includes("rampa") && edge(-1).includes("rampa"), [edge(1), edge(-1)]);
