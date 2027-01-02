@@ -1,11 +1,12 @@
+import { Color, Vector3, type BufferGeometry } from "three";
 import { add, dist, Path, right, rng, type V } from "./geo";
 import { beach, downtown, port, ridges, sea, themed } from "./landmarks";
 import { BUILD, grow, PUSH, WORLD, type Level } from "./levels";
 import { Mesher, type P3 } from "./mesher";
 import { bezierLine, halfOf, type Net } from "./net";
 
-const WALLS = ["#f3e6cf", "#e9b58f", "#a9c9cf", "#f0cf7c", "#d98f7a", "#cfdcb9", "#f6f1e7", "#c7b3d1"];
-const TILES = ["#b9573a", "#a84b33", "#c4683f", "#9c4a38"];
+const WALLS = ["#d9cdb6", "#cc9f80", "#93adb2", "#d3b572", "#bd8070", "#b3bd9f", "#ddd8cc", "#ab9bb3"];
+const TILES = ["#9d5039", "#8c4432", "#a85d3d", "#7f4436"];
 const RED_EARTH = "#a9623f";
 
 type Spot = { x: number; z: number; r: number };
@@ -328,15 +329,15 @@ function ground(m: Mesher, level: Level) {
   const w = level.river.width / 2;
   if (level.sea !== undefined) beach(m, level.sea);
   if (level.river.width) {
-    m.ribbon(line, -w - 3.4, w + 3.4, 0.05, "#a7ad6a");
-    m.ribbon(line, -w - 1.5, w + 1.5, 0.065, "#c9b48c");
-    m.ribbon(line, -w, w, 0.08, "#4f9a9a");
-    m.ribbon(line, -w * 0.68, w * 0.68, 0.095, "#3b8690");
+    m.ribbon(line, -w - 3.4, w + 3.4, 0.05, "#72774a");
+    m.ribbon(line, -w - 1.5, w + 1.5, 0.065, "#9d8b69");
+    m.ribbon(line, -w, w, 0.08, "#47695f");
+    m.ribbon(line, -w * 0.68, w * 0.68, 0.095, "#34544f");
     const r = rng(9);
     for (let s = a + 10; s < b - 14; s += 9 + r() * 9) {
       const lat = (r() - 0.5) * w * 1.3;
       const bit = path.cut(s, s + 4 + r() * 6);
-      m.ribbon(bit, lat - 0.16, lat + 0.16, 0.11, "#8cc4c0");
+      m.ribbon(bit, lat - 0.16, lat + 0.16, 0.11, "#6f918a");
     }
   }
 
@@ -356,7 +357,7 @@ function ground(m: Mesher, level: Level) {
     m.place();
   }
 
-  for (const [y0, y1, tone] of [[-3, -0.02, "#7f9a4c"], [-10, -3, RED_EARTH], [-15, -10, "#7f4630"]] as const) {
+  for (const [y0, y1, tone] of [[-3, -0.02, "#66753f"], [-10, -3, RED_EARTH], [-15, -10, "#7f4630"]] as const) {
     m.quad([-bx, y0, bz], [bx, y0, bz], [bx, y1, bz], [-bx, y1, bz], tone);
     m.quad([bx, y0, -bz], [-bx, y0, -bz], [-bx, y1, -bz], [bx, y1, -bz], tone);
     m.quad([bx, y0, bz], [bx, y0, -bz], [bx, y1, -bz], [bx, y1, bz], tone);
@@ -368,11 +369,11 @@ function ground(m: Mesher, level: Level) {
     const p = s < 0 ? line[0] : line[line.length - 1];
     if (Math.abs(p.x) < bx - 1) {
       // Rio que corre de norte a sul; no sul, o mar já fecha a beira.
-      if (p.z < 0) m.quad([p.x + w, -2.4, -bz - 0.06], [p.x - w, -2.4, -bz - 0.06], [p.x - w, 0.08, -bz - 0.06], [p.x + w, 0.08, -bz - 0.06], "#3b8690");
+      if (p.z < 0) m.quad([p.x + w, -2.4, -bz - 0.06], [p.x - w, -2.4, -bz - 0.06], [p.x - w, 0.08, -bz - 0.06], [p.x + w, 0.08, -bz - 0.06], "#34544f");
       continue;
     }
     const q: P3[] = [[s * (bx + 0.06), -2.4, p.z - w * s * -1], [s * (bx + 0.06), -2.4, p.z - w * s], [s * (bx + 0.06), 0.08, p.z - w * s], [s * (bx + 0.06), 0.08, p.z + w * s]];
-    m.quad(q[0], q[1], q[2], q[3], "#3b8690");
+    m.quad(q[0], q[1], q[2], q[3], "#34544f");
   }
   if (level.theme !== "serra") hills(m, level);
 }
@@ -396,7 +397,7 @@ function hills(m: Mesher, level: Level) {
     return y;
   };
   const step = 7;
-  const tones = ["#5f7f45", "#6b8a49", "#577740", "#74904f"];
+  const tones = ["#4a6231", "#4e6633", "#465e2e", "#526935"];
   for (let x = -WORLD.x; x < end; x += step) for (let z = -WORLD.z; z < -165 - PUSH.z; z += step) {
     const x1 = Math.min(end, x + step);
     const z1 = z + step;
@@ -404,7 +405,7 @@ function hills(m: Mesher, level: Level) {
     if (a[1] + b[1] + c[1] + d[1] < 0.05) continue;
     const tone = tones[Math.floor(r() * 4)];
     m.tri(a, b, c, tone);
-    m.tri(a, c, d, tones[Math.floor(r() * 4)]);
+    m.tri(a, c, d, tone);
   }
 }
 
@@ -413,36 +414,71 @@ const onHill = (x: number, z: number) => x < 105 + PUSH.x && z < -182 - PUSH.z;
 
 export type TreeKind = "mangueira" | "ipe" | "palmeira" | "mata";
 
+/** Copa cheia: uma bola amassada de sombreado liso e folhas soltas que quebram o contorno. */
+function crown(m: Mesher, x: number, y: number, z: number, rad: number, low: string, high: string, r: () => number, leaves: number) {
+  m.blob(x, y, z, rad * 0.9, 0.85, low, high, r);
+  const lo = new Color(low);
+  const hi = new Color(high);
+  for (let i = 0; i < leaves; i++) {
+    const up = r() * 1.7 - 0.7;
+    const a = r() * Math.PI * 2;
+    const flat = Math.sqrt(1 - up * up);
+    const k = rad * (0.88 + r() * 0.3);
+    const [cx, cy, cz] = [x + Math.cos(a) * flat * k, y + up * k * 0.85, z + Math.sin(a) * flat * k];
+    const s = rad * (0.2 + r() * 0.16);
+    const tone = `#${lo.clone().lerp(hi, Math.min(1, Math.max(0, up * 0.6 + 0.45 + r() * 0.25))).getHexString()}`;
+    const turn = r() * Math.PI * 2;
+    const p = (j: number, lift: number): P3 => [cx + Math.cos(turn + j * 2.1) * s, cy + lift, cz + Math.sin(turn + j * 2.1) * s];
+    const tri = [p(0, s * 0.35), p(1, -s * 0.2), p(2, 0)];
+    m.tri(tri[0], tri[2], tri[1], tone);
+  }
+}
+
 export function treeGeometry(kind: TreeKind) {
   const m = new Mesher();
   const r = rng(kind.length * 77);
   if (kind === "palmeira") {
-    m.rod(0, 0, 0, 0.32, 0.2, 7, "#9a8468", 6);
-    for (let i = 0; i < 9; i++) {
-      m.place(0, 0, (i / 9) * Math.PI * 2);
+    m.rod(0, 0, 0, 0.32, 0.2, 7, "#7d6c56", 6);
+    for (let i = 0; i < 11; i++) {
+      m.place(0, 0, (i / 11) * Math.PI * 2);
       for (const side of [-0.55, 0.55]) {
-        m.tri([0, 7, 0], [1.9, 7.6, side], [1.9, 7.9, 0], "#5d9440");
-        m.tri([1.9, 7.9, 0], [1.9, 7.6, side], [3.7, 6.1, 0], "#4b8236");
-        m.tri([0, 7, 0], [1.9, 7.9, 0], [1.9, 7.6, side], "#5d9440");
-        m.tri([1.9, 7.9, 0], [3.7, 6.1, 0], [1.9, 7.6, side], "#4b8236");
+        m.tri([0, 7, 0], [1.9, 7.6, side], [1.9, 7.9, 0], "#4d7233");
+        m.tri([1.9, 7.9, 0], [1.9, 7.6, side], [3.7, 6.1, 0], "#3d602a");
+        m.tri([0, 7, 0], [1.9, 7.9, 0], [1.9, 7.6, side], "#4d7233");
+        m.tri([1.9, 7.9, 0], [3.7, 6.1, 0], [1.9, 7.6, side], "#3d602a");
       }
     }
     return m.build();
   }
   if (kind === "mata") {
-    m.rod(0, 0, 0, 0.35, 0.25, 2.4, "#6f5138", 4);
-    m.blob(0, 4.2, 0, 2.7, 0.9, "#3c6b2c", "#8dbb4c", r);
-    return m.build();
+    m.rod(0, 0, 0, 0.35, 0.25, 2.4, "#55402e", 4);
+    crown(m, 0, 4, 0, 2.5, "#243c1a", "#587a33", r, 30);
+    crown(m, 1.1, 3.2, -0.8, 1.6, "#243c1a", "#4d6e2d", r, 10);
+    return smooth(m.build(), 4.2);
   }
   const ipe = kind === "ipe";
-  const [lo, hi] = ipe ? ["#d99a12", "#ffdc4a"] : ["#3c6b2c", "#8dbb4c"];
-  m.rod(0, 0, 0, 0.4, 0.26, ipe ? 3.6 : 2.6, "#6f5138", 6);
+  const [lo, hi] = ipe ? ["#a8780f", "#e3b93a"] : ["#2a4620", "#6a8c3a"];
+  m.rod(0, 0, 0, 0.4, 0.26, ipe ? 3.6 : 2.6, "#55402e", 6);
   const y = ipe ? 5 : 4.2;
-  m.blob(0, y, 0, 2.4, 0.82, lo, hi, r);
-  m.blob(1.5, y - 0.5, 0.7, 1.6, 0.8, lo, hi, r);
-  m.blob(-1.2, y - 0.3, 1, 1.7, 0.8, lo, hi, r);
-  m.blob(-0.3, y - 0.2, -1.5, 1.6, 0.8, lo, hi, r);
-  return m.build();
+  crown(m, 0, y, 0, 2.3, lo, hi, r, 34);
+  crown(m, 1.5, y - 0.5, 0.7, 1.6, lo, hi, r, 14);
+  crown(m, -1.2, y - 0.3, 1, 1.7, lo, hi, r, 14);
+  crown(m, -0.3, y - 0.2, -1.5, 1.6, lo, hi, r, 14);
+  return smooth(m.build(), y);
+}
+
+/** Troca as facetas por normais que saem do miolo da copa: a luz passa macia, sem blocos. */
+function smooth(g: BufferGeometry, y: number) {
+  const pos = g.getAttribute("position");
+  const normal = g.getAttribute("normal");
+  const v = new Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i);
+    v.y -= y - 0.6;
+    v.normalize();
+    normal.setXYZ(i, v.x, v.y, v.z);
+  }
+  return g;
 }
 
 export type Tree = { x: number; z: number; size: number; turn: number; kind: TreeKind };
@@ -500,6 +536,17 @@ export function vehicleGeometry(kind: BodyKind) {
       m.box(-x, y, s * w, 0.08, 0.2, 0.38, "#d1281e");
     }
   };
+  /** Carroceria com as quinas de cima e as pontas chanfradas, para o carro não parecer um bloco. */
+  const hull = (y0: number, y1: number, x: number, z: number, cut: number) => {
+    const mid = y1 - cut;
+    m.box(0, y0, 0, x * 2, mid - y0, z * 2, paint);
+    const [a, b]: [P3[], P3[]] = [
+      [[-x, mid, z], [x, mid, z], [x, mid, -z], [-x, mid, -z]],
+      [[-x + cut * 1.6, y1, z - cut], [x - cut * 1.6, y1, z - cut], [x - cut * 1.6, y1, -z + cut], [-x + cut * 1.6, y1, -z + cut]],
+    ];
+    for (let i = 0; i < 4; i++) m.quad(a[i], a[(i + 1) % 4], b[(i + 1) % 4], b[i], paint);
+    m.quad(b[0], b[1], b[2], b[3], paint);
+  };
   if (kind === "onibus") {
     m.box(0, 0.4, 0, 9.9, 2.6, 2.5, paint);
     m.box(0, 0.4, 0, 9.94, 0.5, 2.54, "#2c6f8f");
@@ -526,7 +573,7 @@ export function vehicleGeometry(kind: BodyKind) {
     m.box(-0.75, 0.72, 0, 0.5, 0.5, 0.5, "#c33a2a");
   } else {
     const w = 0.9;
-    m.box(0, 0.3, 0, 4.2, 0.55, w * 2, paint);
+    hull(0.3, 0.88, 2.1, w, 0.18);
     if (kind === "hatch") cabin(-2, 1.05, 0.85, 0.66, w - 0.06, 0.35, 0.75);
     if (kind === "sedan") cabin(-1.45, 1.05, 0.85, 0.6, w - 0.06, 0.6, 0.75);
     if (kind === "picape") {

@@ -5,10 +5,10 @@ import { Mesher } from "./mesher";
 import { cutOf, gapOf, halfOf, sidesOf, isFast, LANE, laneKey, lanesIn, lanesOut, laneAt, Net, oneWay, PORTAL, SPEC, spurFrame, type Arm, type Edge, type Node, type Plan, type Spur, laneShift } from "./net";
 
 const C = {
-  walk: "#c9bda6", shoulder: "#b9ae97", kerb: "#e6dcc8", road: "#474a50", fast: "#3f4349", white: "#f2eee2", yellow: "#f0b62e",
+  walk: "#a7a194", shoulder: "#938d7d", kerb: "#c4bdae", road: "#44464a", fast: "#3b3e42", white: "#e4e1d6", yellow: "#d9a52c",
   concrete: "#cfc8ba", shade: "#a39c8e", dark: "#16191b",
 };
-const WALK = 2.3;
+const WALK = 0.8;
 /** Altura de cada camada sobre o chão. */
 export const Y = { walk: 0.14, kerb: 0.17, road: 0.2, mark: 0.235 };
 const tone = (c: Cls) => (isFast(c) ? C.fast : C.road);
