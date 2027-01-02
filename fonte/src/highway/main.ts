@@ -1,8 +1,7 @@
 import "./style.css";
-import { Path } from "./geo";
 import { studio } from "./thumbs";
 import { ICON, sceneIcon, heightIcon, profileIcon, roadIcon, SIGNS, TURN_ICON } from "./icons";
-import { LEVELS, MODE_KEY, PLAY, saveKey, type Cls, type Day, type Height } from "./levels";
+import { BUILD, LEVELS, MODE_KEY, PLAY, saveKey, type Cls, type Day, type Height } from "./levels";
 import { Jam, type Culprit } from "./jam";
 import { buildInterchange } from "./interchange";
 import { readLast, writeLast } from "./last";
@@ -17,7 +16,7 @@ import { sandboxLevel, SceneryHand, type Brush } from "./sandbox";
 import { ARM_TINT, View, type Draw, type Tab } from "./scene";
 import { CopyHand, StretchHand } from "./tools/hands";
 import { allowReturns, canReturn, choices, cutRoutes, jammed, keepLanes, movements, NEXT, reserve, resetRoutes, returns, sameForAll, setMovement, signOf, turnMovement, turnSign, type Movement } from "./tools/links";
-import { signAt, Traffic } from "./traffic";
+import { Traffic } from "./traffic";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const all = (q: string) => [...document.querySelectorAll<HTMLButtonElement>(q)];
@@ -164,7 +163,10 @@ const tags = level.places.map((p) => {
   bar.append(fill);
   el.append(name, bar);
   $("lugares").append(el);
-  return { id: p.id, el, fill, spot: new Path(p.line).at(signAt(p.line) + 6) };
+  // Presa na boca da estrada que vem do lugar. "lado" puxa a plaqueta para dentro do mapa,
+  // para os nomes das bordas caberem na tela quando o mapa aparece inteiro.
+  const spot = p.line[p.line.length - 1];
+  return { id: p.id, el, fill, spot, lado: 50 + 50 * Math.max(-1, Math.min(1, spot.x / BUILD.x)) };
 });
 /** Nome dos lugares onde ninguém atravessa. */
 const kinds = new Map<number, string>();
@@ -1417,15 +1419,12 @@ function loop(now: number) {
     draw();
     finish();
   }
-  const desk = $("mesa").offsetHeight;
   view.render(now);
-  for (const { id, el, fill, spot } of tags) {
-    el.hidden = view.selected !== null;
-    const at = view.project(spot.x, 15, spot.z);
-    const pad = el.offsetWidth / 2 + 8;
-    const px = Math.max(pad, Math.min(innerWidth - pad, at.x));
-    const py = Math.max(innerWidth < 720 ? 190 : 112, Math.min(innerHeight - desk - 20, at.y));
-    el.style.transform = `translate(${px}px, ${py}px) translate(-50%, -100%)`;
+  for (const { id, el, fill, spot, lado } of tags) {
+    // A plaqueta fica presa ao lugar no mapa: saiu da tela junto com a cidade, some junto.
+    const at = view.project(spot.x, 4, spot.z);
+    el.hidden = view.selected !== null || at.behind;
+    el.style.transform = `translate(${at.x}px, ${at.y - 14}px) translate(-${lado}%, -100%)`;
     const q = game.queue(id);
     fill.style.width = `${Math.round(q * 100)}%`;
     el.dataset.nivel = game.spill[id] > 0 || q > 0.85 ? "cheio" : q > 0.5 ? "medio" : "bom";
