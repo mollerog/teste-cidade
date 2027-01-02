@@ -1,4 +1,5 @@
-import { lerp, neg, offset, Path, rng, type V } from "./geo";
+import { crossings, lerp, neg, offset, Path, rng, type V } from "./geo";
+import { closedAt, RAIL } from "./rails";
 import type { Day, Level } from "./levels";
 import { atGrade, clash, givesWay, routePath } from "./junction";
 import { cutOf, gapOf, isFast, laneAt, minCurve, Net, SPEC, type Arm, type Node, type Turn } from "./net";
@@ -67,6 +68,8 @@ export type Seg = {
   row: Seg[];
   /** Quem já trocou, mas ainda ocupa um pedaço desta faixa. */
   ghosts: Car[];
+  /** Onde a faixa cruza um trilho: posição nela, qual linha e em que ponto dela. */
+  tracks: { s: number; rail: number; at: number }[];
 };
 /** Troca de faixa: o carro já conta na faixa nova e desliza até ela entre `s0` e `s0 + len`. */
 type Shift = { from: Seg; to: Seg; s0: number; len: number };
@@ -119,6 +122,8 @@ export type Car = {
   think: number;
   /** Segundos parado. */
   still: number;
+  /** Esperando na cancela do trem. */
+  atRail?: boolean;
 };
 
 
@@ -132,6 +137,9 @@ export class Traffic {
   served = 0;
   entered = 0;
   delay = 0;
+  /** Relógio dos trens, que passam também durante a obra, e a parte da espera na cancela. */
+  trainTime = 0;
+  railDelay = 0;
   /** Trocas de faixa feitas no meio da via. */
   shifts = 0;
   /** Carro parado na pista e segundos até o guincho levar. */
@@ -167,6 +175,7 @@ export class Traffic {
     this.segs = [];
     this.conns = [];
     this.served = this.entered = this.delay = this.shifts = 0;
+    this.trainTime = this.railDelay = 0;
     this.broken = null;
     this.rain = 0;
     this.due = { rain: false, crash: false };
@@ -255,6 +264,8 @@ export class Traffic {
       if (seg.path.length - c.s < c.v ** 2 / 12 + 25) continue;
       // Perto da placa da cidade seria derrota na certa.
       if (seg.from && c.s < SIGN + 20) continue;
+      // Nem em cima do trilho.
+      if (seg.tracks.some((t) => Math.abs(t.s - c.s) < 30)) continue;
       if (!best || seg.flow > best.seg.flow) best = c;
     }
     if (!best) return false;
@@ -313,11 +324,12 @@ export class Traffic {
         for (let lane = 0; lane < SPEC[e.cls].lanes[leavesA ? 0 : 1]; lane++) {
           const path = new Path(offset(centre, laneAt(e.cls, lane)));
           const k = (full.length - cut0 - cut1) / path.length;
+          const tracks = e.level !== 0 ? [] : net.rails.flatMap((r, rail) => crossings(path, r).map((h) => ({ s: h.sa, rail, at: h.sb })));
           const seg: Seg = {
             id: this.segs.length, edge: e.id, lane, path,
             rise: (s) => net.heightAt(full, e.level, cut0 + s * k),
             hidden: (s) => net.hidden(full, e.level, cut0 + s * k),
-            vmax: Math.min(SPEC[e.cls].speed, curve), ring: e.ring ?? 0, headway: isFast(e.cls) ? 0.8 : 1.15, node: to, from: from.place ?? null, to: to.place ?? null, outs: [], cars: [], row: [], ghosts: [], flow: 0,
+            vmax: Math.min(SPEC[e.cls].speed, curve), ring: e.ring ?? 0, headway: isFast(e.cls) ? 0.8 : 1.15, node: to, from: from.place ?? null, to: to.place ?? null, outs: [], cars: [], row: [], ghosts: [], flow: 0, tracks,
           };
           this.segs.push(seg);
           bySeat.set(seat(e.id, leavesA, lane), seg);
@@ -383,7 +395,8 @@ export class Traffic {
       const open: Seg[] = [];
       // A faixa com o carro quebrado custa caro: muito, se não há outra ao lado.
       const stalled = (s: Seg) => (this.broken?.car.seg !== s ? 0 : s.row.length < 2 ? 60 : 6);
-      const cost = (s: Seg) => s.path.length / s.vmax + s.cars.length * 1.5 + stalled(s);
+      // Cada cancela custa, em média, alguns segundos de espera.
+      const cost = (s: Seg) => s.path.length / s.vmax + s.cars.length * 1.5 + stalled(s) + s.tracks.length * 4;
       for (const s of this.segs) if (s.to === p.id) { far[s.id] = cost(s); open.push(s); }
       const back = new Map<Seg, Seg[]>();
       for (const c of this.conns) back.set(c.to, [...(back.get(c.to) ?? []), c.from]);
@@ -633,6 +646,7 @@ export class Traffic {
   step(dt: number) {
     if (this.phase !== "pico") return;
     this.clock += dt;
+    this.trainTime = this.clock;
     this.reroute -= dt;
     if (this.reroute <= 0) {
       this.reroute = 4;
@@ -758,6 +772,15 @@ export class Traffic {
         else if (i === 0 || c.seg.cars[i - 1].go) into(c.next, left);
       }
     }
+    c.atRail = false;
+    if (!c.conn && c.seg.tracks.length) {
+      const stop = this.barrier(c.seg, c);
+      if (stop < gap) {
+        gap = stop;
+        lead = 0;
+        c.atRail = c.v < 1;
+      }
+    }
     if (c.kind === "caminhao" || c.kind === "onibus") want = Math.min(want, HEAVY_SPEED);
     want *= 1 - RAIN_SLOW * this.wet;
     const pull = c.kind === "caminhao" || c.kind === "onibus" ? 1.5 : 2.2;
@@ -770,13 +793,32 @@ export class Traffic {
     c.s += c.v * dt;
     c.travel += dt;
     if (!c.conn && !c.go && c.next) c.s = Math.min(c.s, c.seg.path.length);
-    if (c.v < 1) this.delay += dt;
+    if (c.v < 1) {
+      this.delay += dt;
+      if (c.atRail || (!c.conn && c.seg.cars.some((o) => o.atRail && o.s > c.s))) this.railDelay += dt;
+    }
     c.still = c.v < 0.3 ? c.still + dt : 0;
     if (c.shift && !c.conn) {
       const past = c.s - c.len - c.shift.s0;
       if (past > c.shift.len * 0.6) drop(c.shift.from.ghosts, c);
       if (past > c.shift.len) c.shift = null;
     }
+  }
+
+  /**
+   * Quanto falta até onde o carro precisa parar por causa do trem; Infinity se pode seguir. Não entra no trilho
+   * com a cancela fechada, nem quando a fila adiante o deixaria parado em cima dele.
+   */
+  barrier(seg: Seg, c: Car) {
+    for (const t of seg.tracks) {
+      const room = t.s - RAIL.stop - c.s;
+      // Quem já passou da linha, ou não consegue mais parar, segue.
+      if (room < -0.6 || room < (c.v * c.v) / 12 - 0.5) continue;
+      const ahead = seg.cars[seg.cars.indexOf(c) - 1];
+      const full = ahead && ahead.v < 2 && ahead.s - ahead.len - (t.s + RAIL.half) < c.len + 1.5;
+      if (full || closedAt(this.level.rails![t.rail], this.net.rails[t.rail], t.at, this.trainTime)) return Math.max(0, room) + 0.6;
+    }
+    return Infinity;
   }
 
   private advance(c: Car) {

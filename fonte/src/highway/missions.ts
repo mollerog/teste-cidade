@@ -364,6 +364,194 @@ const manaus: Level = {
   theme: "amazonia",
 };
 
+// ---- Campinas ----
+/** A linha de trem corta o mapa de oeste a leste; no difícil, um ramal desce pelo leste. */
+const railWest = [{ x: -WORLD.x - 40, z: 2 * K.z }, { x: -110 * K.x, z: -4 * K.z }, { x: 60 * K.x, z: 6 * K.z }, { x: WORLD.x + 40, z: 0 }];
+const branch = [{ x: 184, z: -WORLD.z - 40 }, { x: 172, z: -90 }, { x: 166, z: 60 }, { x: 178, z: WORLD.z + 40 }];
+
+const campinas: Level = {
+  ...sized({
+    id: "campinas",
+    title: "Campinas",
+    brief: "O trem de carga corta a cidade. Onde a via cruza o trilho no chão há cancela, e os carros esperam; por cima ou por baixo, ninguém para. Ligue Sumaré, Valinhos, Hortolândia e Paulínia.",
+    budget: 6500,
+    peak: 180,
+    places: [
+      { id: "sumare", name: "Sumaré", road: "Via Anhanguera", tint: "#b3261e", cls: "rodovia", line: [{ x: -50, z: -236 }, { x: -50, z: -92 }] },
+      { id: "valinhos", name: "Valinhos", road: "Estr. dos Andradas", tint: "#1d5fa8", cls: "avenida", line: [{ x: -20, z: 236 }, { x: -20, z: 92 }] },
+      { id: "hortolandia", name: "Hortolândia", road: "SP-101", tint: "#1f7a4d", cls: "avenida", line: [{ x: -292, z: -56 }, { x: -136, z: -50 }] },
+      { id: "paulinia", name: "Paulínia", road: "Estr. da Rhodia", tint: "#c77700", cls: "avenida", line: [{ x: 292, z: 52 }, { x: 136, z: 48 }] },
+    ],
+    // Sem rio, a linha fica longe de tudo.
+    river: { name: "", width: 0, line: [{ x: -1e5, z: 1e5 }, { x: 1e5, z: 1e5 }] },
+    demand: [...both("sumare", "valinhos", 9), ...both("hortolandia", "valinhos", 5), ...both("sumare", "paulinia", 5), ...both("hortolandia", "sumare", 4), ...both("valinhos", "paulinia", 4), ...both("hortolandia", "paulinia", 3)],
+    days: [
+      { id: "ferias", name: "Semana de férias", load: 0.8, wait: 18 },
+      { id: "expediente", name: "Saída das fábricas", load: 1.2, wait: 24 },
+      { id: "safra", name: "Trem atrás de trem", load: 1.55, wait: 28 },
+    ],
+    blocks: [{ x: -104, z: -82, r: 20, look: "casas" }, { x: 68, z: 88, r: 19, look: "campo" }, { x: -108, z: 70, r: 20, look: "casas" }],
+    streets: [
+      ...grid([-250, -210, -170, -130], 96, 168, [96, 132, 168], -250, -130),
+      ...grid([90, 130, 170, 210], -192, -120, [-192, -156, -120], 90, 210),
+    ],
+    more: {
+      medio: {
+        brief: "O trem de carga corta a cidade, com cancela onde a via cruza no chão. Agora a Bandeirantes traz mais gente de fora.",
+        budget: 11000,
+        places: [{ id: "bandeirantes", name: "Bandeirantes", road: "Rodovia", tint: "#4b5d67", cls: "rodovia", gate: true, line: [{ x: -362, z: 74 }, { x: -206, z: 68 }] }],
+        demand: [...both("bandeirantes", "sumare", 4), ...both("bandeirantes", "paulinia", 4), ...both("bandeirantes", "valinhos", 3)],
+        blocks: [{ x: 150, z: -84, r: 20, look: "casas" }],
+        streets: [],
+      },
+      dificil: {
+        brief: "Duas linhas de trem cortam a cidade. São cinco cidades, com Indaiatuba, mais a Bandeirantes e a Dom Pedro chegando de fora.",
+        budget: 24000,
+        places: [
+          { id: "indaiatuba", name: "Indaiatuba", road: "Estr. do Açúcar", tint: "#8a4fa3", cls: "rua", line: [{ x: 452, z: -110 }, { x: 296, z: -104 }] },
+          { id: "bandeirantes", name: "Bandeirantes", road: "Rodovia", tint: "#4b5d67", cls: "rodovia", gate: true, line: [{ x: -452, z: 110 }, { x: -296, z: 104 }] },
+          { id: "dompedro", name: "Dom Pedro", road: "Rodovia", tint: "#6b4f3a", cls: "rodovia", gate: true, line: [{ x: 240, z: 351 }, { x: 240, z: 207 }] },
+        ],
+        demand: [...both("indaiatuba", "sumare", 3), ...both("indaiatuba", "hortolandia", 3), ...both("bandeirantes", "sumare", 3), ...both("bandeirantes", "paulinia", 3), ...both("dompedro", "paulinia", 3), ...both("dompedro", "valinhos", 3)],
+        blocks: [{ x: -230, z: -150, r: 20, look: "casas" }, { x: 60, z: -150, r: 20, look: "casas" }, { x: 100, z: 180, r: 21, look: "campo" }],
+        streets: [],
+      },
+    },
+    seed: 71,
+  }),
+  rails: [{ line: railWest, every: 40, first: 8 }, ...(HARDNESS === "dificil" ? [{ line: branch, every: 52, first: 26 }] : [])],
+  theme: "interior",
+};
+
+// ---- Ouro Preto ----
+const ouroPreto: Level = {
+  ...sized({
+    id: "ouro-preto",
+    title: "Ouro Preto",
+    brief: "A cidade é tombada: nada de viaduto, e o casario do centro fica onde está. Só vale chão e túnel. Ligue Belo Horizonte, Mariana, Itabirito e Ouro Branco.",
+    budget: 5500,
+    peak: 180,
+    places: [
+      { id: "bh", name: "Belo Horizonte", road: "BR-356", tint: "#b3261e", cls: "rodovia", line: [{ x: -40, z: -236 }, { x: -40, z: -92 }] },
+      { id: "mariana", name: "Mariana", road: "Estrada Real", tint: "#1d5fa8", cls: "avenida", line: [{ x: 292, z: 16 }, { x: 136, z: 14 }] },
+      { id: "itabirito", name: "Itabirito", road: "Estr. da Mina", tint: "#1f7a4d", cls: "avenida", line: [{ x: -292, z: -30 }, { x: -136, z: -26 }] },
+      { id: "ourobranco", name: "Ouro Branco", road: "MG-129", tint: "#c77700", cls: "rua", line: [{ x: -40, z: 236 }, { x: -40, z: 92 }] },
+    ],
+    // Sem rio, a linha fica longe de tudo.
+    river: { name: "", width: 0, line: [{ x: -1e5, z: 1e5 }, { x: 1e5, z: 1e5 }] },
+    demand: [...both("bh", "mariana", 8), ...both("bh", "ourobranco", 6), ...both("itabirito", "mariana", 6), ...both("itabirito", "ourobranco", 4), ...both("mariana", "ourobranco", 4), ...both("bh", "itabirito", 3)],
+    mix: { bh: { truck: 0.04, bus: 0.16 }, mariana: { truck: 0.06, bus: 0.14 } },
+    days: [
+      { id: "baixa", name: "Semana comum", load: 0.8, wait: 26 },
+      { id: "inverno", name: "Festival de Inverno", load: 1.2, wait: 30 },
+      { id: "santa", name: "Semana Santa", load: 1.5, wait: 34 },
+    ],
+    blocks: [{ x: -38, z: -2, r: 20, look: "casas" }, { x: 8, z: 14, r: 20, look: "casas" }, { x: 40, z: -20, r: 20, look: "casas" }, { x: 78, z: 84, r: 19, look: "campo" }],
+    streets: [
+      ...grid([-250, -210, -170, -130], 96, 168, [96, 132, 168], -250, -130),
+      ...grid([90, 130, 170, 210], -192, -120, [-192, -156, -120], 90, 210),
+      ...grid([80, 120, 160], 96, 168, [96, 132, 168], 80, 160),
+    ],
+    more: {
+      medio: {
+        brief: "A cidade é tombada: nada de viaduto. Agora a BR-040 traz mais gente de fora.",
+        budget: 10000,
+        places: [{ id: "br040", name: "BR-040", road: "Rodovia", tint: "#4b5d67", cls: "rodovia", gate: true, line: [{ x: -362, z: 74 }, { x: -206, z: 68 }] }],
+        demand: [...both("br040", "mariana", 4), ...both("br040", "ourobranco", 3), ...both("br040", "bh", 3)],
+        blocks: [{ x: -190, z: -96, r: 20, look: "casas" }],
+        streets: [],
+      },
+      dificil: {
+        brief: "A cidade é tombada: nada de viaduto. São cinco cidades, com Ponte Nova, mais a BR-040 e a BR-262 chegando de fora.",
+        budget: 20000,
+        places: [
+          { id: "pontenova", name: "Ponte Nova", road: "MG-262", tint: "#8a4fa3", cls: "rua", line: [{ x: 452, z: -120 }, { x: 296, z: -114 }] },
+          { id: "br040", name: "BR-040", road: "Rodovia", tint: "#4b5d67", cls: "rodovia", gate: true, line: [{ x: -452, z: 110 }, { x: -296, z: 104 }] },
+          { id: "br262", name: "BR-262", road: "Rodovia", tint: "#6b4f3a", cls: "rodovia", gate: true, line: [{ x: 230, z: -351 }, { x: 230, z: -207 }] },
+        ],
+        demand: [...both("pontenova", "mariana", 3), ...both("pontenova", "itabirito", 3), ...both("br040", "bh", 3), ...both("br040", "ourobranco", 3), ...both("br262", "mariana", 3), ...both("br262", "bh", 3)],
+        blocks: [{ x: -110, z: 40, r: 20, look: "casas" }, { x: 130, z: 50, r: 20, look: "casas" }, { x: -200, z: -150, r: 20, look: "casas" }, { x: 10, z: 130, r: 21, look: "campo" }],
+        streets: [],
+      },
+    },
+    seed: 79,
+  }),
+  noViaducts: true,
+  theme: "ouro",
+};
+
+// ---- Rio de Janeiro ----
+/** A baía fica a leste; o maciço vem do oeste e para antes dela, deixando uma faixa plana de largura fixa. */
+const BAY = { x: 62 * K.x, width: 52 };
+const HILL = 30 * Math.sqrt(K.z);
+const hillEnd = BAY.x - BAY.width / 2 - 34 - HILL;
+const macico: Level["ridges"] = [
+  { line: [{ x: -WORLD.x - 40, z: -6 * K.z }, { x: -170 * K.x, z: 10 * K.z }, { x: -90 * K.x, z: 2 * K.z }, { x: hillEnd, z: 10 * K.z }], width: HILL * 2, height: 36 },
+];
+
+const rio: Level = {
+  ...sized({
+    id: "rio-de-janeiro",
+    title: "Rio de Janeiro",
+    brief: "O maciço separa a Barra da Zona Norte, e a baía separa Niterói, com uma só travessia: ponte ou túnel. Dê a volta pela orla do morro ou fure um túnel.",
+    budget: 8500,
+    peak: 180,
+    places: [
+      { id: "barra", name: "Barra da Tijuca", road: "Av. das Américas", tint: "#00838f", cls: "avenida", line: [{ x: -292, z: 88 }, { x: -136, z: 80 }] },
+      { id: "santacruz", name: "Santa Cruz", road: "Av. Brasil", tint: "#b3261e", cls: "rodovia", line: [{ x: -292, z: -72 }, { x: -136, z: -66 }] },
+      { id: "caxias", name: "Duque de Caxias", road: "Linha Vermelha", tint: "#8a4fa3", cls: "rodovia", line: [{ x: -30, z: -236 }, { x: -30, z: -92 }] },
+      { id: "niteroi", name: "Niterói", road: "Alameda São Boaventura", tint: "#1d5fa8", cls: "avenida", line: [{ x: 292, z: 34 }, { x: 136, z: 30 }] },
+    ],
+    river: {
+      name: "Baía de Guanabara", width: BAY.width,
+      line: [{ x: 74, z: -300 }, { x: 66, z: -150 }, { x: 80, z: -60 }, { x: 62, z: 20 }, { x: 66, z: 90 }, { x: 84, z: 177 }, { x: 98, z: 300 }],
+    },
+    demand: [...both("barra", "caxias", 6), ...both("barra", "niteroi", 5), ...both("santacruz", "barra", 4), ...both("santacruz", "niteroi", 6), ...both("caxias", "niteroi", 7), ...both("santacruz", "caxias", 4)],
+    days: [
+      { id: "praia", name: "Domingo de praia", load: 0.8, wait: 16 },
+      { id: "carnaval", name: "Sexta de Carnaval", load: 1.25, wait: 22 },
+      { id: "apuracao", name: "Desfile das campeãs", load: 1.6, wait: 24 },
+    ],
+    blocks: [{ x: -92, z: -92, r: 19, look: "casas" }, { x: -42, z: 96, r: 18, look: "campo" }, { x: 122, z: -40, r: 19, look: "casas" }],
+    streets: [
+      ...grid([-220, -180, -140], -180, -108, [-180, -144, -108], -220, -140),
+      ...grid([-260, -220, -180], 128, 164, [128, 164], -260, -180),
+      ...grid([-100, -60, -20], 134, 164, [134, 164], -100, -20),
+      ...grid([170, 210, 250], -96, -24, [-96, -60, -24], 170, 250),
+    ],
+    more: {
+      medio: {
+        brief: "O maciço separa a Barra da Zona Norte e a baía só aceita uma travessia. Agora a Washington Luís traz mais gente de fora.",
+        budget: 14000,
+        places: [{ id: "washington", name: "Washington Luís", road: "Rodovia", tint: "#4b5d67", cls: "rodovia", gate: true, line: [{ x: -96, z: -281 }, { x: -96, z: -137 }] }],
+        demand: [...both("washington", "barra", 4), ...both("washington", "niteroi", 5)],
+        blocks: [{ x: 180, z: 110, r: 20, look: "casas" }],
+        streets: [],
+      },
+      dificil: {
+        brief: "O maciço só se atravessa por túnel ou pela beira da baía, que aceita duas travessias. São cinco cidades, com São Gonçalo, mais a Washington Luís e a Rio-Santos chegando de fora.",
+        budget: 26000,
+        places: [
+          { id: "saogoncalo", name: "São Gonçalo", road: "Estr. do Alcântara", tint: "#c77700", cls: "rua", line: [{ x: 452, z: -120 }, { x: 296, z: -112 }] },
+          { id: "washington", name: "Washington Luís", road: "Rodovia", tint: "#4b5d67", cls: "rodovia", gate: true, line: [{ x: -130, z: -351 }, { x: -130, z: -207 }] },
+          { id: "riosantos", name: "Rio-Santos", road: "Rodovia", tint: "#6b4f3a", cls: "rodovia", gate: true, line: [{ x: -452, z: 96 }, { x: -296, z: 90 }] },
+        ],
+        demand: [
+          ...both("saogoncalo", "caxias", 3), ...both("saogoncalo", "barra", 3), ...both("washington", "niteroi", 3), ...both("washington", "barra", 3),
+          ...both("riosantos", "caxias", 3), ...both("riosantos", "niteroi", 3),
+        ],
+        blocks: [{ x: -250, z: -190, r: 20, look: "casas" }, { x: 240, z: 130, r: 20, look: "casas" }, { x: -240, z: 204, r: 21, look: "campo" }, { x: 190, z: -180, r: 20, look: "casas" }],
+        streets: [],
+      },
+    },
+    seed: 73,
+  }),
+  ridges: macico,
+  crossings: HARDNESS === "dificil" ? 2 : 1,
+  sea: 177 + PUSH.z,
+  theme: "rio",
+};
+
 /**
  * As missões da campanha, na ordem do menu. A dificuldade sobe em faixas de umas dez missões.
  * Nesta primeira faixa: 3 ou 4 cidades no fácil, 4 e uma rodovia de fora no médio, 5 e duas no difícil.
@@ -377,6 +565,9 @@ export const MISSIONS: { id: string; challenge: string; level: Level }[] = [
   { id: "pantanal", challenge: "A área alagada só se atravessa por viaduto", level: pantanal },
   { id: "paranagua", challenge: "Safra no porto: a estrada cheia de carretas", level: paranagua },
   { id: "manaus", challenge: "O Rio Negro é largo e cada travessia pesa no orçamento", level: manaus },
+  { id: "campinas", challenge: "O trem corta a cidade: cancela, viaduto ou túnel", level: campinas },
+  { id: "ouro-preto", challenge: "Cidade tombada: viaduto é proibido", level: ouroPreto },
+  { id: "rio-de-janeiro", challenge: "Morro e baía juntos: túnel e uma ponte só", level: rio },
 ];
 
 /** Número da missão escolhida; sem escolha, ou com uma que não existe mais, vale a primeira. */

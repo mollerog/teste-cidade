@@ -2,7 +2,7 @@ import { dist, Path, rng, type V } from "./geo";
 import { PUSH, WORLD, type Level } from "./levels";
 import { bezierLine } from "./net";
 import type { Mesher, P3 } from "./mesher";
-import { CELL, type Relief } from "./relief";
+import { CELL, Relief } from "./relief";
 
 type Keep = (x: number, z: number, rad: number) => void;
 
@@ -267,6 +267,50 @@ function opera(m: Mesher, x: number, z: number, keep: Keep) {
   keep(x, z, 24);
 }
 
+/** Igreja barroca: nave branca, duas torres e o adro de pedra. */
+function chapel(m: Mesher, x: number, z: number, keep: Keep) {
+  m.place(x, z);
+  m.box(0, 0, 2, 26, 0.5, 30, "#b7aa94");
+  m.box(0, 0.5, -3, 11, 8, 18, "#f8f3e6");
+  m.roof(0, 8.5, -3, 12, 4, 19, 0, "#a4462e", "#f8f3e6");
+  for (const s of [-1, 1]) {
+    m.box(s * 6.4, 0.5, 5, 4.6, 13, 4.6, "#f8f3e6");
+    m.box(s * 6.4, 9.6, 7.35, 1.4, 2.4, 0.1, "#3a4142");
+    m.rod(s * 6.4, 13.5, 5, 3.4, 0.2, 4.4, "#a4462e", 4);
+    m.box(s * 6.4, 13.4, 5, 5.2, 0.5, 5.2, "#e9b02c");
+  }
+  m.box(0, 0.5, 6.1, 3, 4.4, 0.2, "#2f5d8a");
+  m.place();
+  keep(x, z + 2, 19);
+}
+
+/** Pão de Açúcar, com o Morro da Urca ao lado e o bondinho entre os dois. */
+function sugarloaf(m: Mesher, x: number, z: number) {
+  const hill = (cx: number, cz: number, rad: number, height: number) => {
+    m.place(cx, cz);
+    const N = 8;
+    for (let i = 0; i < N; i++) {
+      const at = (k: number) => rad * Math.sqrt(1 - (k / N) ** 2.4) + 0.4;
+      m.rod(0, (i * height) / N, 0, at(i), at(i + 1), height / N, i < 2 ? "#4a6231" : i % 2 ? "#8d8578" : "#968d7e", 12);
+    }
+  };
+  hill(x + 4, z + 6, 11, 34);
+  hill(x - 12, z - 2, 9, 17);
+  m.place();
+  for (let i = 0; i <= 12; i++) m.box(x - 12 + (16 * i) / 12, 17.4 + (16.4 * i) / 12, z - 2 + (8 * i) / 12, 0.35, 0.35, 0.35, "#3d3a37");
+  m.box(x - 4, 26.5, z + 2, 2.6, 1.8, 1.8, "#d9482f");
+}
+
+/** Cristo Redentor. */
+function christ(m: Mesher, x: number, y: number, z: number) {
+  m.place(x, z);
+  m.box(0, y, 0, 7.5, 5.5, 7.5, "#b9b1a2");
+  m.rod(0, y + 5.5, 0, 2.6, 1.6, 12, "#f4f2ea", 8);
+  m.box(0, y + 14.4, 0, 19, 1.8, 1.8, "#f4f2ea");
+  m.rod(0, y + 17.5, 0, 1.4, 1.4, 2.8, "#f4f2ea", 8);
+  m.place();
+}
+
 /** Marcos de cada missão que não é a Grande São Paulo. */
 export function themed(m: Mesher, level: Level, keep: Keep) {
   // O que está ao norte da obra recua com ela nos mapas maiores.
@@ -276,6 +320,20 @@ export function themed(m: Mesher, level: Level, keep: Keep) {
     refinery(m, plant.x, plant.z, keep);
     const stop = out(214, -176);
     station(m, stop.x, stop.z, keep);
+    return;
+  }
+  if (level.theme === "interior") {
+    const stop = out(-215, 158);
+    station(m, stop.x, stop.z, keep);
+    const mill = out(228, -184);
+    refinery(m, mill.x, mill.z, keep);
+    return;
+  }
+  if (level.theme === "ouro") {
+    for (const [x, z] of [[-196, 150], [204, -158], [178, 162]]) {
+      const p = out(x, z);
+      chapel(m, p.x, p.z, keep);
+    }
     return;
   }
   if (level.theme === "cerrado") {
@@ -307,8 +365,26 @@ export function themed(m: Mesher, level: Level, keep: Keep) {
   ship(m, -150 - PUSH.x / 2, shore + 48, 0.12, "#8c2f2a");
   ship(m, 190 + PUSH.x / 2, shore + 56, Math.PI - 0.1, "#23486b", 54);
   for (let i = 0; i < 9; i++) sail(m, (r() * 2 - 1) * (WORLD.x - 20), shore + 12 + r() * 20, r() * 6);
-  lighthouse(m, 50, shore - 12);
-  keep(50, shore - 12, 10);
+  if (level.theme === "rio") {
+    // O Pão de Açúcar guarda a entrada da baía, e o Cristo olha do alto do maciço.
+    const bay = new Path(bezierLine(level.river.line));
+    let s = 0;
+    while (s < bay.length && bay.at(s).z < shore) s += 2;
+    const loaf = { x: bay.at(s).x - level.river.width / 2 - 20, z: shore + 6 };
+    sugarloaf(m, loaf.x, loaf.z);
+    keep(loaf.x, loaf.z, 22);
+    const line = level.ridges![0].line;
+    const spine = new Path(line);
+    const relief = new Relief(level);
+    // O ponto mais alto da crista perto da ponta do maciço, à vista da cidade.
+    let top = spine.at(spine.length - 60);
+    for (let d = spine.length - 110; d < spine.length - 30; d += 3) if (relief.at(spine.at(d)) > relief.at(top)) top = spine.at(d);
+    christ(m, top.x, relief.at(top) - 1, top.z);
+    keep(top.x, top.z, 8);
+  } else {
+    lighthouse(m, 50, shore - 12);
+    keep(50, shore - 12, 10);
+  }
   // Guarda-sóis na areia, fora da boca do canal.
   const tints = ["#d9482f", "#e9b02c", "#2f6aa8", "#2f8f6b"];
   const mouth = level.river.line[level.river.line.length - 1];
@@ -326,6 +402,10 @@ export function themed(m: Mesher, level: Level, keep: Keep) {
 export function downtown(level: Level, p: V) {
   const spots: [number, number, number][] = level.theme === "serra"
     ? [[-20, -190 - PUSH.z, 0.5], [0, 172 + PUSH.z, 0.35]]
+    : level.theme === "interior"
+    ? [[-40, -180 - PUSH.z, 0.7], [210 + PUSH.x, 130 + PUSH.z, 0.2]]
+    : level.theme === "ouro"
+    ? [[0, 0, 0.05]]
     : level.theme === "cerrado"
     ? [[-190 - PUSH.x / 2, 132 + PUSH.z, 0.5], [210 + PUSH.x, 120 + PUSH.z, 0.4]]
     : level.theme === "pantanal"
