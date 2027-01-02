@@ -251,17 +251,17 @@ const pick = (net: Net, x: number, z: number, X: number, Z: number, min: number)
 }
 
 // ---- Rotatória no menor raio ----
-for (const [cls, most] of [["rua", 11], ["avenida", 15], ["avenida-canteiro", 17], ["avenida-tripla", 19]] as [Cls, number][]) {
+for (const [cls, most] of [["rua", 11], ["avenida", 15], ["avenida-canteiro", 18], ["avenida-tripla", 19]] as [Cls, number][]) {
   const net = new Net(level);
-  const c = { x: -80, z: -75 };
+  const c = { x: -80, z: -70 };
   const ring = net.planRing(c, 1, cls);
   check(`rotatória de ${cls} começa com raio de até ${most} m`, ring.ok && ring.ring!.r <= most && net.build(ring), ring.why || ring.ring);
-  const why = [0.3, 1.87, 3.44, 5.01].map((a) => {
+  const why = [0.3, 1.95, 3.3, 5.1].map((a) => {
     const p = (r: number) => ({ x: c.x + Math.cos(a) * r, z: c.z - Math.sin(a) * r });
     const plan = net.plan(net.snap(p(ring.ring!.r)), { kind: "free", p: p(ring.ring!.r + 20) }, cls, 0);
     return net.build(plan) ? "" : plan.why;
   });
-  check(`quatro vias entram na menor rotatória de ${cls}`, why.join("") === "" && mine(net).filter((e) => e.ring).length === 4, why);
+  check(`quatro vias fora de esquadro entram na menor rotatória de ${cls}`, why.join("") === "" && mine(net).filter((e) => e.ring).length === 4, why);
 }
 for (const cls of ["rua", "avenida"] as Cls[]) {
   const net = build(T.map(([x, z, X, Z]) => [x, z, X, Z, cls] as Step));
