@@ -1,4 +1,4 @@
-import type { V } from "./geo";
+import { add, right, unit, type V } from "./geo";
 
 export type Base = "rua" | "rua-unica" | "avenida" | "avenida-canteiro" | "avenida-unica" | "avenida-tripla" | "rodovia" | "alca" | "rodovia-unica" | "rodovia-tripla" | "rodovia-larga" | "rodovia-quadrupla";
 /**
@@ -16,11 +16,26 @@ export type Place = {
   road: string;
   tint: string;
   cls: Cls;
+  /** Com ela, o lugar chega em duas pistas separadas de mão única: `cls` é a de quem vem e esta, a de quem volta. */
+  back?: Cls;
   /** Rodovia que chega de fora do mapa, sem cidade. */
   gate?: boolean;
   /** Da origem dos carros, fora da área de obra, até a ponta solta dentro dela. */
   line: V[];
 };
+
+/** Do meio do caminho ao eixo de cada pista, quando o lugar chega em duas. */
+const APART = 7;
+/** As pistas de um lugar, cada uma desenhada no sentido dos carros (a de mão dupla, de fora para a obra). */
+export function waysOf({ line, cls, back }: Place): { line: V[]; cls: Cls }[] {
+  if (!back) return [{ line, cls }];
+  // Mão direita: cada pista fica à direita de quem anda nela.
+  const side = right(unit(line[0], line[line.length - 1]));
+  return [
+    { line: line.map((p) => add(p, side, APART)), cls },
+    { line: line.map((p) => add(p, side, -APART)).reverse(), cls: back },
+  ];
+}
 
 /** `crash`: um carro quebra no meio do pico; `rain`: chove por um minuto. */
 export type Day = { id: string; name: string; load: number; wait: number; crash?: boolean; rain?: boolean };
@@ -143,7 +158,7 @@ export function sized(level: Level): Level {
 
 /** Viagens por minuto nos dois sentidos. */
 export const both = (a: string, b: string, rate: number): Level["demand"] => [[a, b, rate], [b, a, rate]];
-const campinas = (x: number, z0: number, z1: number): Place => ({ id: "campinas", name: "Campinas", road: "Via Anhanguera", tint: "#8a4fa3", cls: "avenida", line: [{ x, z: z0 }, { x, z: z1 }] });
+const campinas = (x: number, z0: number, z1: number): Place => ({ id: "campinas", name: "Campinas", road: "Estr. Velha de Campinas", tint: "#8a4fa3", cls: "rua", line: [{ x, z: z0 }, { x, z: z1 }] });
 const fernao = (x: number, z0: number, z1: number): Place => ({ id: "fernao", name: "Fernão Dias", road: "Rodovia", tint: "#4b5d67", cls: "rodovia", gate: true, line: [{ x, z: z0 }, { x, z: z1 }] });
 
 /** As missões, todas escritas no tamanho fácil. */
@@ -160,11 +175,11 @@ export const LEVELS: Level[] = ([
         line: [{ x: -30, z: 236 }, { x: -30, z: 92 }],
       },
       {
-        id: "guarulhos", name: "Guarulhos", road: "Via Dutra", tint: "#1d5fa8", cls: "rodovia",
+        id: "guarulhos", name: "Guarulhos", road: "Via Dutra", tint: "#1d5fa8", cls: "rodovia-unica", back: "rodovia-unica",
         line: [{ x: 292, z: -74 }, { x: 136, z: -62 }],
       },
       {
-        id: "osasco", name: "Osasco", road: "Rod. Castello Branco", tint: "#1f7a4d", cls: "rodovia",
+        id: "osasco", name: "Osasco", road: "Estr. Velha de Osasco", tint: "#1f7a4d", cls: "rua",
         line: [{ x: -292, z: -66 }, { x: -136, z: -50 }],
       },
     ],
@@ -177,9 +192,9 @@ export const LEVELS: Level[] = ([
       ],
     },
     demand: [
-      ["sp", "guarulhos", 13], ["guarulhos", "sp", 13],
-      ["sp", "osasco", 11], ["osasco", "sp", 11],
-      ["osasco", "guarulhos", 10], ["guarulhos", "osasco", 10],
+      ["sp", "guarulhos", 14], ["guarulhos", "sp", 14],
+      ["sp", "osasco", 9], ["osasco", "sp", 9],
+      ["osasco", "guarulhos", 8], ["guarulhos", "osasco", 8],
     ],
     days: [
       { id: "domingo", name: "Domingo", load: 0.8, wait: 10 },
@@ -194,7 +209,7 @@ export const LEVELS: Level[] = ([
     more: {
       medio: {
         brief: "Agora são quatro cidades, mais a Fernão Dias chegando de fora. Ligue todas, atravesse o Tietê e segure o horário de pico.",
-        budget: 9800,
+        budget: 10500,
         places: [campinas(-60, -281, -137), fernao(110, -281, -137)],
         demand: [...both("campinas", "sp", 8), ...both("campinas", "guarulhos", 5), ...both("campinas", "osasco", 5), ...both("fernao", "sp", 6), ...both("fernao", "guarulhos", 4)],
         blocks: [{ x: -130, z: -95, r: 20, look: "casas" }, { x: 176, z: 84, r: 20, look: "casas" }],

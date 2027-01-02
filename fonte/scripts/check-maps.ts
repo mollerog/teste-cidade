@@ -4,6 +4,7 @@ import { BUILD, LEVELS, PLAY, WORLD, type Cls } from "../src/highway/levels";
 import { Path, type V } from "../src/highway/geo";
 import { Net } from "../src/highway/net";
 import { Traffic } from "../src/highway/traffic";
+import { withPairs } from "./pairs";
 
 declare const process: { exit(code: number): void };
 const level = LEVELS[0];
@@ -16,15 +17,15 @@ const check = (name: string, ok: boolean, extra: unknown = "") => {
 const times = (BUILD.x * BUILD.z) / (160 * 115);
 check("tamanho do mapa", times === { facil: 1, medio: 2, dificil: 4 }[PLAY as string], `${times}×`);
 
-const net = new Net(level);
+const empty = new Net(level);
 for (const b of level.blocks) {
   check(`bairro em ${Math.round(b.x)},${Math.round(b.z)} no seco, dentro da obra e longe das cidades`,
-    !net.inWater(b, b.r) && Math.abs(b.x) + b.r < BUILD.x && Math.abs(b.z) + b.r < BUILD.z &&
+    !empty.inWater(b, b.r) && Math.abs(b.x) + b.r < BUILD.x && Math.abs(b.z) + b.r < BUILD.z &&
     level.places.every((p) => new Path(p.line).nearest(b).d > b.r + 16) && level.blocks.every((o) => o === b || Math.hypot(o.x - b.x, o.z - b.z) > o.r + b.r));
 }
 for (const p of level.places) {
   const [root, tip] = p.line;
-  check(`${p.name} nasce no cenário e termina na obra`, Math.abs(root.x) < WORLD.x && Math.abs(root.z) < WORLD.z && Math.abs(tip.x) < BUILD.x && Math.abs(tip.z) < BUILD.z && !net.inWater(tip, 8));
+  check(`${p.name} nasce no cenário e termina na obra`, Math.abs(root.x) < WORLD.x && Math.abs(root.z) < WORLD.z && Math.abs(tip.x) < BUILD.x && Math.abs(tip.z) < BUILD.z && !empty.inWater(tip, 8));
 }
 
 // As três ligações de sempre, esticadas para o tamanho do mapa.
@@ -36,6 +37,8 @@ const along = (a: V, t: number) => ({ x: a.x + (mid.x - a.x) * t, z: a.z + (mid.
 const roads: [V, (t: number) => V, Cls][] = [
   [osa, () => mid, "avenida"], [mid, () => gru, "avenida"], [sp, (t) => along(osa, 0.38 + t), "avenida"], [sp, (t) => along(gru, 0.6 - t), PLAY === "facil" ? "rua" : "avenida"],
 ];
+// No fácil, a travessa de Guarulhos já é alcançada pela via que sai de São Paulo.
+if (PLAY === "facil") roads.splice(1, 1);
 // As cidades a mais entram no tronco entre Osasco e Guarulhos.
 for (const [id, to, t0] of [["campinas", osa, 0.7], ["fernao", gru, 0.35], ["regis", osa, 0.15], ["santos", gru, 0.15]] as const) {
   const from = tip(id);
@@ -43,17 +46,22 @@ for (const [id, to, t0] of [["campinas", osa, 0.7], ["fernao", gru, 0.35], ["reg
 }
 // No mapa grande, Santos também chega a São Paulo sem passar pelo tronco.
 if (PLAY === "dificil") roads.push([tip("santos")!, (t) => ({ x: sp.x + (along(gru, 0.6).x - sp.x) * (0.3 + t), z: sp.z + (along(gru, 0.6).z - sp.z) * (0.3 + t) }), "avenida"]);
-for (const [a, b, cls] of roads) {
-  let why = "";
-  // Um encaixe pode cair em cima de um bairro: tenta um pouco mais para o lado.
-  const done = [0, 0.05, 0.1, 0.15, 0.2, 0.25].some((t) => {
-    const from = net.snap(a);
-    const plan = net.plan(from, net.snap(b(t), from), cls, 0);
-    why = plan.why;
-    return net.build(plan);
-  });
-  check("dá para construir a ligação", done, why);
-}
+const { net, failed: stuck } = withPairs(level, (net, at) => {
+  const failed: string[] = [];
+  for (const [a, b, cls] of roads) {
+    let why = "";
+    // Um encaixe pode cair em cima de um bairro: tenta um pouco mais para o lado.
+    const done = [0, 0.05, 0.1, 0.15, 0.2, 0.25].some((t) => {
+      const from = net.snap(at(a));
+      const plan = net.plan(from, net.snap(at(b(t)), from), cls, 0);
+      why = plan.why;
+      return net.build(plan);
+    });
+    if (!done) failed.push(`${Math.round(a.x)},${Math.round(a.z)}: ${why}`);
+  }
+  return failed;
+});
+check("dá para construir todas as ligações", !stuck.length, stuck.join(" "));
 const hubs = [...net.nodes.values()].filter((n) => net.isJunction(n)).sort((a, b) => b.z - a.z);
 hubs.forEach((n, i) => { n.green = [12, 8]; net.preset(n, i && PLAY !== "dificil" ? "semaforo" : "preferencia"); });
 for (const day of level.days) {

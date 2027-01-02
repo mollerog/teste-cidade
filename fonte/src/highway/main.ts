@@ -46,7 +46,8 @@ const KEY = level.free ? KEYS.roads : saveKey(level.id);
 let saved: Saved = { stars: {} };
 try {
   saved = { stars: {}, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") };
-  if (saved.net) {
+  // Na Campanha, obra feita sobre as vias antigas de uma cidade recomeça; as estrelas ficam.
+  if (saved.net && (level.free || net.fits(saved.net))) {
     net.load(saved.net);
     if (level.free) net.syncPlaces();
   }

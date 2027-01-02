@@ -1,5 +1,6 @@
 // Confere as ferramentas de editar a obra sem abrir a tela. Rode com: npm run check:tools
 import { LEVELS, type Cls, type Height } from "../src/highway/levels";
+import { oldMap } from "./old-map";
 import { LANE, laneAt, Net, SPEC, type Snap } from "../src/highway/net";
 import { copyEdges, flipClip, paste, turnClip } from "../src/highway/tools/clip";
 import { allowReturns, choices, cutRoutes, jammed, keepLanes, movements, reserve, resetRoutes, returns, setMovement, signOf, turnSign } from "../src/highway/tools/links";
@@ -9,7 +10,7 @@ import { minRadius } from "../src/highway/geo";
 import { spread } from "../src/highway/sandbox";
 import { kindOf, Traffic } from "../src/highway/traffic";
 
-const level = LEVELS[0];
+const level = oldMap;
 let failed = 0;
 const check = (name: string, ok: boolean, extra: unknown = "") => {
   console.log(ok ? "ok   " : "FALHA", name, ok ? "" : extra);
