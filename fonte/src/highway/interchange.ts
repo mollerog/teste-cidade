@@ -25,10 +25,11 @@ export function buildInterchange(net: Net, n: Node): string {
   const away = opposite ? null : neg(side.dir);
   let best: { cost: number; state: State } | null = null;
 
-  const near = [55, 70, 85, 100, 115].filter((d) => d < side.out.length + 1);
+  const near = [55, 62, 70, 85, 100, 115].filter((d) => d < side.out.length + 1);
   // Se a via é curta, o trevo começa na ponta dela.
   if (side.out.length < 115) near.push(side.out.length);
-  const far = opposite ? [45, 55, 70].filter((d) => d < opposite.out.length - 12) : [42, 50, 58, 66];
+  const far = opposite ? [48, 55, 62, 70].filter((d) => d < opposite.out.length - 12) : [50, 54, 58, 66];
+  if (opposite && opposite.out.length < 82) far.push(opposite.out.length);
   for (const dk of near) for (const df of far) {
     net.load(start);
     const k = side.out.at(dk);
