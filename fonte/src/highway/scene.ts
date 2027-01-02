@@ -6,6 +6,7 @@ import {
 } from "three";
 import { MapControls } from "three/examples/jsm/controls/MapControls.js";
 import { Path, rng, type V } from "./geo";
+import { addClouds, EDGE } from "./clouds";
 import { BUILD, WORLD, type Cls, type Height, type Place } from "./levels";
 import { HeatMap } from "./heat";
 import { Mesher } from "./mesher";
@@ -250,6 +251,8 @@ export class View {
     livre: { esquerda: turnTexture("esquerda", true), reto: turnTexture("reto", true), direita: turnTexture("direita", true) },
     seta: { esquerda: turnTexture("esquerda", false), reto: turnTexture("reto", false), direita: turnTexture("direita", false) },
   };
+  /** O chão de nuvens além do mapa. */
+  readonly clouds: Mesh;
   private tmp = new Matrix4();
   private quat = new Quaternion();
   private routes = new Mesh(undefined, new MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.95, side: DoubleSide, toneMapped: false }));
@@ -271,7 +274,7 @@ export class View {
     this.renderer.shadowMap.type = PCFShadowMap;
     this.renderer.toneMapping = ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.92;
-    this.scene.background = new Color("#bfe0e4");
+    this.clouds = addClouds(this.scene);
 
     this.scene.add(new HemisphereLight("#dff1ff", "#a98d5c", 1.7));
     // A sombra cobre a maquete inteira, também nos mapas maiores.
@@ -286,7 +289,7 @@ export class View {
     this.scene.add(this.sun);
 
     const lawn = new Mesh(
-      new PlaneGeometry(WORLD.x * 2, WORLD.z * 2).rotateX(-Math.PI / 2),
+      new PlaneGeometry(EDGE.x * 2, EDGE.z * 2).rotateX(-Math.PI / 2),
       new MeshStandardMaterial({ map: grassTexture(), roughness: 1 }),
     );
     lawn.receiveShadow = true;
