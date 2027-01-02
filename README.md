@@ -4,6 +4,11 @@ Jogo de trânsito em 3D para o navegador: ligue São Paulo, Guarulhos e Osasco, 
 
 Abra o `index.html` da raiz com dois cliques. É um arquivo só e não precisa de servidor.
 
+## Modos
+
+- **Campanha**: o mesmo desafio em três tamanhos de mapa, cada um com a obra salva à parte. Fácil é o mapa normal, com 3 cidades. Médio tem o dobro da área, com 4 cidades e 1 rodovia de fora. Difícil tem 4 vezes a área, com 5 cidades e 2 rodovias de fora.
+- **Sandbox**: mapa livre, do tamanho do difícil.
+
 ## Como jogar
 
 1. Cada cidade chega com uma ponta de via dentro da linha tracejada, que é a área de obra. Toque numa seta laranja e depois onde a via termina.
@@ -38,13 +43,15 @@ cd fonte
 npm install
 npm run dev      # abre o jogo em modo de desenvolvimento
 npm run check    # confere as regras sem abrir a tela
+npm run check:maps  # confere o mapa de cada dificuldade
 npm run types    # confere os tipos
 npm run build    # gera ../index.html
 ```
 
 Tudo fica em `fonte/src/highway`:
 
-- `levels.ts`: o mapa, os nomes das cidades, a quantidade de carros e o orçamento.
+- `menu.ts`: a tela de início. A foto de fundo é `public/inicio.webp`, tirada do jogo por `scripts/foto.mjs`.
+- `levels.ts`: os mapas e as dificuldades, os nomes das cidades, a quantidade de carros e o orçamento.
 - `net.ts`: as vias, a obra e os ajustes dos cruzamentos.
 - `junction.ts`: conflitos e preferência entre as rotas de um cruzamento.
 - `traffic.ts`: a simulação. Não depende do desenho.
