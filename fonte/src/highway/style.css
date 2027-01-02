@@ -297,6 +297,32 @@ button[aria-pressed="true"] { border-color: var(--tinta); background: var(--escu
 }
 @media (prefers-reduced-motion: reduce) { #nota, button { transition: none; } #nivel { animation: none; } #mesa .carta button:hover { transform: none; } }
 #mesa .mov ~ button { min-width: 130px; }
+/* Passagem para o mapa: dois bancos de nuvens de cada lado, que se encontram no meio. */
+#nuvens { position: fixed; inset: 0; z-index: 10; display: none; overflow: hidden; }
+:root[data-nuvens] #nuvens { display: block; visibility: visible; }
+/* `--fora` leva o banco para fora da tela. A borda da nuvem fica sempre do lado de dentro. */
+#nuvens img { position: absolute; top: -4%; left: 0; width: 80%; height: 108%; object-fit: cover; object-position: 100% 50%; --fora: -104%; will-change: transform; user-select: none; }
+#nuvens img:nth-child(even) { left: auto; right: 0; object-position: 0 50%; --fora: 104%; }
+/* O segundo par vai atrasado e de cabeça para baixo, para a borda não repetir. */
+#nuvens img:nth-child(n + 3) { top: -12%; height: 124%; width: 68%; scale: 1 -1; }
+@media (orientation: portrait) {
+  #nuvens img { width: 105%; }
+  #nuvens img:nth-child(n + 3) { width: 82%; }
+}
+:root[data-nuvens="fechando"] #nuvens img { animation: nuvem-fecha 0.7s cubic-bezier(0.45, 0, 0.35, 1) both; }
+:root[data-nuvens="fechando"] #nuvens img:nth-child(n + 3) { animation-delay: 0.1s; animation-duration: 0.65s; }
+:root[data-nuvens="abrindo"] #nuvens img { animation: nuvem-abre 0.95s cubic-bezier(0.55, 0, 0.35, 1) 0.1s both; }
+:root[data-nuvens="abrindo"] #nuvens img:nth-child(n + 3) { animation-delay: 0s; animation-duration: 0.9s; }
+@keyframes nuvem-fecha { from { transform: translateX(var(--fora)); } }
+@keyframes nuvem-abre { to { transform: translateX(var(--fora)); } }
+/* Para quem pede menos movimento, as nuvens só aparecem e somem. */
+@media (prefers-reduced-motion: reduce) {
+  :root[data-nuvens="fechando"] #nuvens img { animation-name: nuvem-surge; }
+  :root[data-nuvens="abrindo"] #nuvens img { animation-name: nuvem-some; }
+}
+@keyframes nuvem-surge { from { opacity: 0; } }
+@keyframes nuvem-some { to { opacity: 0; } }
+
 /* Tela de início: a foto do jogo e, por cima, placas como as das estradas daqui. */
 .no-menu > :not(#inicio) { visibility: hidden; }
 #inicio { position: fixed; inset: 0; z-index: 5; display: flex; align-items: center; padding: 24px clamp(20px, 7vw, 120px); overflow-y: auto; background: #4f86b0; }

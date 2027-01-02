@@ -1,0 +1,31 @@
+// A passagem entre a tela de início e o mapa: as nuvens fecham, a página recarrega
+// no modo escolhido e elas abrem já com o mapa desenhado. O estado fica no atributo
+// data-nuvens da página; o script no <head> do index.html já a abre coberta.
+const KEY = "highway:nuvens";
+const page = document.documentElement;
+
+/** Fecha as nuvens e chama `then` com a tela toda coberta. */
+export function closeClouds(then: () => void) {
+  if (page.dataset.nuvens) return;
+  page.dataset.nuvens = "fechando";
+  const banks = [...document.querySelectorAll("#nuvens img")].flatMap((el) => el.getAnimations());
+  void Promise.allSettled(banks.map((a) => a.finished)).then(() => {
+    try {
+      sessionStorage.setItem(KEY, "1");
+    } catch {
+      // Sem armazenamento, o menu volta coberto por nada: só não abre as nuvens depois.
+    }
+    then();
+  });
+}
+
+/** Abre as nuvens, se a página começou coberta, depois que o mapa apareceu. */
+export function openClouds() {
+  if (page.dataset.nuvens !== "fechadas") return;
+  // Dois quadros: o primeiro desenha o mapa (e prepara o 3D), o segundo já o mostra.
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    page.dataset.nuvens = "abrindo";
+    const banks = [...document.querySelectorAll("#nuvens img")].flatMap((el) => el.getAnimations());
+    void Promise.allSettled(banks.map((a) => a.finished)).then(() => delete page.dataset.nuvens);
+  }));
+}
