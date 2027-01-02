@@ -365,7 +365,6 @@ export class View {
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.12;
     this.controls.minDistance = 60;
-    this.controls.maxDistance = 1150;
     this.controls.minPolarAngle = 0.1;
     this.controls.maxPolarAngle = 1.25;
     this.controls.mouseButtons = { LEFT: MOUSE.PAN, MIDDLE: MOUSE.DOLLY, RIGHT: MOUSE.ROTATE };
@@ -694,6 +693,10 @@ export class View {
     const [w, h] = [Math.max(1, box.clientWidth), Math.max(1, box.clientHeight)];
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
+    // Até onde a câmera se afasta, por tamanho de mapa: mais longe que isso o jogo fica lento. Em pé a tela é
+    // estreita e mostra bem menos chão, então pode ir um pouco além.
+    const far = BUILD.x > 230 ? 950 : BUILD.x > 160 ? 900 : 750;
+    this.controls.maxDistance = w < h ? far * 1.25 : far;
     this.camera.setViewOffset(w, h, 0, this.covered / 2 - (w < h ? 60 : this.selected === null ? 36 : -12), w, h);
   }
 
