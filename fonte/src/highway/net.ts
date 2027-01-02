@@ -69,8 +69,11 @@ export const minCurve = (p: Path) => minRadius(p.pts);
 const RAMP_ANGLE = 0.92;
 /** A rotatória é sempre de mão única, com as faixas de um sentido da via escolhida. */
 export const ringOf = (c: Cls): Cls => (["rua-unica", "avenida-unica", "avenida-tripla"] as const)[SPEC[c].lanes[0] - 1];
-/** Menor raio em que quatro vias desse tipo ainda entram; canteiro e mureta alargam a entrada. */
-export const ringMin = (c: Cls) => Math.ceil(7 + 4 * SPEC[c].lanes[0] + SPEC[c].median * 1.6);
+/** Raio com que a rotatória começa; ela abre sozinha quando as entradas pedem mais. */
+export const ringMin = (c: Cls) => 4 + 2 * SPEC[c].lanes[0];
+/** Quantos metros de raio ela pode ganhar para receber uma via. */
+const RING_GROW = 16;
+const NO_DOOR = "Não cabe outra entrada aqui, nem abrindo mais a rotatória.";
 const RING_TIGHT = "Rotatória pequena para tantas entradas. Aumente o raio.";
 /** Menor trecho de pista entre duas entradas da rotatória. */
 const RING_STRETCH = 3;
@@ -143,7 +146,8 @@ export type Snap =
   | { kind: "node"; id: number; p: V }
   | { kind: "edge"; id: number; s: number; p: V }
   | { kind: "free"; p: V };
-export type Plan = { pts: V[]; ok: boolean; why: string; cost: number; meters: number; from: Snap; to: Snap; cls: Cls; level: Height; ring?: { c: V; r: number } };
+export type Plan = { pts: V[]; ok: boolean; why: string; cost: number; meters: number; from: Snap; to: Snap; cls: Cls; level: Height; ring?: { c: V; r: number }; /** Rotatória que precisa abrir para esta via caber. */ wider?: Wider };
+export type Wider = { ring: number; r: number; rim: V[]; cls: Cls; /** Ela tinha ajustes de cruzamento, que se perdem. */ tuned: boolean };
 
 const smooth = (t: number) => {
   const k = Math.max(0, Math.min(1, t));
@@ -375,7 +379,7 @@ export class Net {
     for (const n of this.nodes.values()) {
       if (n.place || n.deco) continue;
       if (from?.kind === "node" && from.id === n.id) continue;
-      if (dist(n, p) < (this.passes(n.id) ? Math.min(d, 2) : d)) {
+      if (dist(n, p) < Math.min(d, this.pull(n.id, 9))) {
         d = dist(n, p);
         best = { kind: "node", id: n.id, p: { x: n.x, z: n.z } };
       }
@@ -390,7 +394,7 @@ export class Net {
       // Perto de uma ponta, gruda na ponta em vez de criar outro cruzamento ao lado.
       for (const [id, s] of [[e.a, hit.s], [e.b, path.length - hit.s]] as const) {
         const n = this.nodes.get(id)!;
-        if (s < (this.passes(id) ? 2 : 13) && !n.place && !n.deco && !(from?.kind === "node" && from.id === id)) {
+        if (s < this.pull(id, 13) && !n.place && !n.deco && !(from?.kind === "node" && from.id === id)) {
           return { kind: "node", id, p: { x: n.x, z: n.z } };
         }
       }
@@ -404,18 +408,13 @@ export class Net {
   /** Na rotatória, puxa a entrada nova para um quarto de volta das que já existem; assim quatro cabem na menor. */
   private quarter(ring: number, near: Snap): Snap {
     const parts = [...this.edges.values()].filter((e) => e.ring === ring);
-    const all = parts.flatMap((e) => this.path(e).pts.slice(1));
-    // Os pontos são quase uniformes, mas não exatamente: o centro sai de três deles.
-    const [a, b, c] = [0, 1, 2].map((i) => all[Math.floor((i * all.length) / 3)]);
-    const d = 2 * (a.x * (b.z - c.z) + b.x * (c.z - a.z) + c.x * (a.z - b.z));
-    const [qa, qb, qc] = [a, b, c].map((p) => p.x * p.x + p.z * p.z);
-    const mid = { x: (qa * (b.z - c.z) + qb * (c.z - a.z) + qc * (a.z - b.z)) / d, z: (qa * (c.x - b.x) + qb * (a.x - c.x) + qc * (b.x - a.x)) / d };
+    const mid = this.ringCentre(ring);
     const doors = parts.map((e) => this.nodes.get(e.a)!).filter((n) => !this.passes(n.id));
     let best = near;
     let reach = 5;
     for (const n of doors) for (const [x, z] of [[n.z - mid.z, mid.x - n.x], [mid.x - n.x, mid.z - n.z], [mid.z - n.z, n.x - mid.x]]) {
       const p = { x: mid.x + x, z: mid.z + z };
-      if (dist(p, near.p) >= reach || doors.some((o) => dist(o, p) < 12)) continue;
+      if (dist(p, near.p) >= reach || doors.some((o) => dist(o, p) < Math.min(12, dist(o, mid)))) continue;
       for (const e of parts) {
         const path = this.path(e);
         const hit = path.nearest(p);
@@ -427,6 +426,23 @@ export class Net {
       }
     }
     return best;
+  }
+
+  /** De quão longe um nó puxa a ponta da via; na rotatória pequena, menos, para a entrada do lado continuar livre. */
+  private pull(id: number, usual: number) {
+    const ring = this.armsOf(id).find((a) => a.edge.ring)?.edge.ring;
+    if (!ring) return usual;
+    return this.passes(id) ? 2 : Math.min(usual, dist(this.ringCentre(ring), this.nodes.get(id)!) * 0.55);
+  }
+
+  private ringCentre(ring: number): V {
+    const parts = [...this.edges.values()].filter((e) => e.ring === ring);
+    const all = parts.flatMap((e) => this.path(e).pts.slice(1));
+    // Os pontos são quase uniformes, mas não exatamente: o centro sai de três deles.
+    const [a, b, c] = [0, 1, 2].map((i) => all[Math.floor((i * all.length) / 3)]);
+    const d = 2 * (a.x * (b.z - c.z) + b.x * (c.z - a.z) + c.x * (a.z - b.z));
+    const [qa, qb, qc] = [a, b, c].map((p) => p.x * p.x + p.z * p.z);
+    return { x: (qa * (b.z - c.z) + qb * (c.z - a.z) + qc * (a.z - b.z)) / d, z: (qa * (c.x - b.x) + qb * (a.x - c.x) + qc * (b.x - a.x)) / d };
   }
 
   /** Ponto que só fecha o círculo da rotatória, sem entrada nenhuma. */
@@ -522,7 +538,7 @@ export class Net {
     return aim;
   }
 
-  plan(from: Snap, to: Snap, cls: Cls, level: Height, shape: "reta" | "curva" | V = "curva", even = false): Plan {
+  plan(from: Snap, to: Snap, cls: Cls, level: Height, shape: "reta" | "curva" | V = "curva", even = false, wide = false): Plan {
     const a = from.p;
     const b = to.p;
     const d = dist(a, b);
@@ -546,7 +562,69 @@ export class Net {
     }
     const path = new Path(pts);
     const why = this.refuse(path, from, to, cls, level);
-    return { pts, ok: !why, why, cost: Math.round(this.price(path, cls, level)), meters: Math.round(path.length), from, to, cls, level };
+    const plan: Plan = { pts, ok: !why, why, cost: Math.round(this.price(path, cls, level)), meters: Math.round(path.length), from, to, cls, level };
+    return why === NO_DOOR && !wide ? (this.planWider(plan, shape, even) ?? plan) : plan;
+  }
+
+  private ringAtSnap(s: Snap) {
+    if (s.kind === "edge") return this.edges.get(s.id)?.ring;
+    return s.kind === "node" ? this.armsOf(s.id).find((a) => a.edge.ring)?.edge.ring : undefined;
+  }
+
+  /** A mesma via, com a rotatória aberta só o bastante para recebê-la. */
+  private planWider({ from, to, cls, level }: Plan, shape: "reta" | "curva" | V, even: boolean): Plan | null {
+    const ring = this.ringAtSnap(to) ?? this.ringAtSnap(from);
+    if (!ring) return null;
+    const mid = this.ringCentre(ring);
+    const doors = [...this.edges.values()].filter((e) => e.ring === ring).map((e) => this.nodes.get(e.a)!);
+    const r0 = Math.round(dist(mid, doors[0]));
+    const tuned = doors.some((n) => !!n.custom || n.mode !== "preferencia" || n.flip);
+    const ringCls = [...this.edges.values()].find((e) => e.ring === ring)!.cls;
+    const keep = this.save();
+    const before = this.spent;
+    const ours = [from, to].map((s) => this.ringAtSnap(s) === ring);
+    for (let r = r0 + 1; r <= Math.min(RING_MAX, r0 + RING_GROW); r++) {
+      const rim = this.widen(ring, r);
+      if (typeof rim === "string") {
+        this.load(keep);
+        if (rim === RING_TIGHT) continue;
+        return null;
+      }
+      const extra = this.spent - before;
+      const [a, b] = [from, to].map((s, i) => {
+        if (ours[i]) return this.snap(add(mid, unit(mid, s.p), r));
+        return s.kind === "edge" && !this.edges.has(s.id) ? this.snap(s.p, undefined, false) : s;
+      });
+      const plan = this.plan(a, b, cls, level, shape, even, true);
+      this.load(keep);
+      if (plan.ok) return { ...plan, cost: plan.cost + extra, wider: { ring, r, rim, cls: ringCls, tuned } };
+    }
+    return null;
+  }
+
+  /** Refaz a rotatória com outro raio, no mesmo centro e com as mesmas entradas; devolve a borda nova ou o motivo da recusa. */
+  private widen(ring: number, r: number): V[] | string {
+    const mid = this.ringCentre(ring);
+    const parts = [...this.edges.values()].filter((e) => e.ring === ring);
+    const doors = new Set(parts.flatMap((e) => [e.a, e.b]));
+    for (const e of parts) this.edges.delete(e.id);
+    // As entradas vão até o centro, e o círculo novo corta cada uma no lugar certo.
+    const hub = this.addNode(mid).id;
+    for (const e of this.edges.values()) for (const atA of [true, false]) {
+      if (!doors.has(atA ? e.a : e.b)) continue;
+      if (e.fixed || e.level !== 0) return "Esta entrada não se mexe.";
+      const tip = atA ? e.pts[0] : e.pts[e.pts.length - 1];
+      e.cost += this.price(new Path([tip, mid]), e.cls, 0);
+      e.pts = atA ? [{ ...mid }, ...e.pts] : [...e.pts, { ...mid }];
+      if (atA) e.a = hub;
+      else e.b = hub;
+    }
+    for (const id of doors) this.nodes.delete(id);
+    this.layout();
+    const plan = this.ringAt(mid, r, parts[0].cls);
+    if (!plan.ok) return plan.why;
+    this.insertRing(plan);
+    return plan.pts;
   }
 
   private price(path: Path, cls: Cls, level: Height) {
@@ -587,6 +665,13 @@ export class Net {
         shared.add(a.edge.id);
         if (a.edge.ring) for (const e of this.edges.values()) if (e.ring === a.edge.ring) shared.add(e.id);
       }
+    }
+    // Vias da mesma rotatória saem perto uma da outra; se não couberem, quem recusa é a borda.
+    for (const s of [from, to]) {
+      const ring = this.ringAtSnap(s);
+      if (!ring) continue;
+      const doors = new Set([...this.edges.values()].filter((e) => e.ring === ring).map((e) => e.a));
+      for (const e of this.edges.values()) if (doors.has(e.a) || doors.has(e.b)) shared.add(e.id);
     }
     const knots: number[] = [];
     for (const e of this.edges.values()) {
@@ -634,7 +719,7 @@ export class Net {
     this.insert(path.pts, from, to, cls, level);
     const why = this.unsound();
     this.load(keep);
-    return why === RING_TIGHT ? "Não cabe outra entrada aqui. Demola a rotatória e refaça com raio maior." : why;
+    return why === RING_TIGHT ? NO_DOOR : why;
   }
 
   /** O que não cabe na malha como ela está agora. */
@@ -830,6 +915,7 @@ export class Net {
       this.insertRing(p);
       return true;
     }
+    if (p.wider) this.widen(p.wider.ring, p.wider.r);
     this.insert(p.pts, p.from, p.to, p.cls, p.level);
     // Religar uma via reta não deixa emenda.
     for (const s of [p.from, p.to]) if (s.kind === "node" && !this.nodes.get(s.id)?.custom) this.dissolve(s.id);

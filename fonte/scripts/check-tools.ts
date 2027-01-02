@@ -251,23 +251,30 @@ const pick = (net: Net, x: number, z: number, X: number, Z: number, min: number)
 }
 
 // ---- Rotatória no menor raio ----
-for (const [cls, most] of [["rua", 11], ["avenida", 15], ["avenida-canteiro", 18], ["avenida-tripla", 19]] as [Cls, number][]) {
+for (const [cls, most] of [["rua", 6], ["avenida", 8], ["avenida-canteiro", 8], ["avenida-tripla", 10]] as [Cls, number][]) {
   const net = new Net(level);
   const c = { x: -80, z: -70 };
   const ring = net.planRing(c, 1, cls);
   check(`rotatória de ${cls} começa com raio de até ${most} m`, ring.ok && ring.ring!.r <= most && net.build(ring), ring.why || ring.ring);
+  const radius = () => { const n = net.nodes.get(mine(net).find((e) => e.ring)!.a)!; return Math.hypot(n.x - c.x, n.z - c.z); };
   const why = [0.3, 1.95, 3.3, 5.1].map((a) => {
     const p = (r: number) => ({ x: c.x + Math.cos(a) * r, z: c.z - Math.sin(a) * r });
-    const plan = net.plan(net.snap(p(ring.ring!.r)), { kind: "free", p: p(ring.ring!.r + 20) }, cls, 0);
-    return net.build(plan) ? "" : plan.why;
+    const before = net.save();
+    const plan = net.plan(net.snap(p(radius())), { kind: "free", p: p(39) }, cls, 0);
+    if (JSON.stringify(net.save()) !== JSON.stringify(before)) return "a prévia mexeu na obra";
+    const spent = net.spent;
+    if (!net.build(plan)) return plan.why;
+    return Math.abs(net.spent - spent - plan.cost) > 5 ? `preço ${plan.cost}, gasto ${net.spent - spent}` : net.unsound();
   });
-  check(`quatro vias fora de esquadro entram na menor rotatória de ${cls}`, why.join("") === "" && mine(net).filter((e) => e.ring).length === 4, why);
+  check(`ela abre para receber quatro vias de ${cls}`, why.join("") === "" && mine(net).filter((e) => e.ring).length === 4 && mine(net).length === 8 && radius() < 21, [why, radius(), mine(net).length]);
+  console.log("     raio final", radius().toFixed(1));
 }
 for (const cls of ["rua", "avenida"] as Cls[]) {
   const net = build(T.map(([x, z, X, Z]) => [x, z, X, Z, cls] as Step));
   const ring = net.planRing(knot(net), 1, cls);
   net.build(ring);
   const { t, crash } = run(net, 0);
+  console.log("     raio no T", ring.ring!.r, "passaram", t.served);
   check(`a menor rotatória de ${cls} não trava nem bate`, ring.ok && t.phase === "venceu" && t.served > 35 && !crash, [ring.why, t.phase, t.served, crash]);
 }
 
