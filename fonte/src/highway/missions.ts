@@ -1,111 +1,137 @@
-import { BUILD, grid, HARDNESS, K, LEVELS, levelId, PUSH, WORLD, type Difficulty, type Level, type Place } from "./levels";
-import type { V } from "./geo";
+import { both, BUILD, grid, HARDNESS, LEVELS, PUSH, sized, WORLD, type Level } from "./levels";
 
 /** Missão escolhida no menu, pelo nome dela sem a dificuldade; o endereço (#facil/serra-do-mar) vale mais. */
 export const MISSION_KEY = "highway:missao";
 
-const sized = <T>(facil: T, medio: T, dificil: T) => ({ facil, medio, dificil })[HARDNESS];
-/** Mapa maior tem mais cidades: estas só existem do médio, ou só no difícil, em diante. */
-const from = (d: "medio" | "dificil", ...places: Place[]) => (HARDNESS === "dificil" || HARDNESS === d ? places : []);
-/** Só as viagens entre cidades que existem nesta dificuldade, nos dois sentidos. */
-const both = (places: Place[], rows: [string, string, number][]) => {
-  const here = (id: string) => places.some((p) => p.id === id);
-  return rows.filter(([a, b]) => here(a) && here(b)).flatMap(([a, b, rate]): [string, string, number][] => [[a, b, rate], [b, a, rate]]);
-};
-/** Colunas de rua sem a que cairia em cima de uma entrada de cidade. */
-const apart = (xs: number[], ...roads: number[]) => xs.filter((x) => roads.every((r) => Math.abs(x - r) > 16));
-/** Ponto do miolo, que estica com o mapa. */
-const mid = (x: number, z: number): V => ({ x: x * K.x, z: z * K.z });
-/** Via que entra pelo lado: a ponta acompanha a divisa da obra. */
-const side = (from: V, to: V): V[] => [from, to].map((p) => ({ x: p.x + Math.sign(p.x) * PUSH.x, z: p.z * K.z }));
-const block = (x: number, z: number, r: number, look: Level["blocks"][number]["look"]) => ({ ...mid(x, z), r, look });
+const K = { x: BUILD.x / 160, z: BUILD.z / 115 };
 
-/** Meia largura da serra na obra; a garganta entre os dois lados tem sempre a largura de uma avenida. */
-const RIDGE = { half: 30 * Math.sqrt(K.z), pass: 18 };
-const pass = mid(-22, 0).x;
-
-/** Entradas a mais pelo norte e pelo sul nos mapas maiores. */
-const north = (x: number): V[] => [{ x: x * K.x, z: -236 - PUSH.z }, { x: x * K.x, z: -92 - PUSH.z }];
-const south = (x: number): V[] => [{ x: x * K.x, z: 236 + PUSH.z }, { x: x * K.x, z: 92 + PUSH.z }];
-
-const serraPlaces: Place[] = [
-  { id: "saobernardo", name: "São Bernardo", road: "Via Anchieta", tint: "#8a4fa3", cls: "rodovia", line: side({ x: -292, z: -88 }, { x: -136, z: -76 }) },
-  { id: "mogi", name: "Mogi das Cruzes", road: "Rod. Mogi-Bertioga", tint: "#1d5fa8", cls: "avenida", line: side({ x: 292, z: -90 }, { x: 136, z: -78 }) },
-  { id: "cubatao", name: "Cubatão", road: "Rod. Cônego Rangoni", tint: "#b3261e", cls: "rodovia", line: side({ x: -292, z: 92 }, { x: -136, z: 78 }) },
-  { id: "bertioga", name: "Bertioga", road: "Rio-Santos", tint: "#00838f", cls: "avenida", line: side({ x: 292, z: 90 }, { x: 136, z: 76 }) },
-  ...from("medio", { id: "saopaulo", name: "São Paulo", road: "Rod. dos Imigrantes", tint: "#1f7a4d", cls: "rodovia", line: north(56) }),
-  ...from("dificil", { id: "santos", name: "Santos", road: "Via Anchieta", tint: "#c77700", cls: "avenida", line: south(-40) }),
+// ---- Serra do Mar ----
+/** A garganta entre os dois lados da serra tem a mesma largura em qualquer mapa: cabe uma via de 2 + 2. */
+const PASS = { x: -22 * K.x, half: 9 };
+const RIDGE = 30 * Math.sqrt(K.z);
+const ridges: Level["ridges"] = [
+  { line: [{ x: -WORLD.x - 40, z: 14 * K.z }, { x: -110 * K.x, z: 6 * K.z }, { x: PASS.x - PASS.half - RIDGE, z: 0 }], width: RIDGE * 2, height: 34 },
+  { line: [{ x: PASS.x + PASS.half + RIDGE, z: 0 }, { x: 100 * K.x, z: -6 * K.z }, { x: WORLD.x + 40, z: -14 * K.z }], width: RIDGE * 2, height: 38 },
 ];
+
 const serra: Level = {
-  id: levelId(HARDNESS, "serra-do-mar"),
-  title: "Serra do Mar",
-  brief: "A serra separa o planalto do litoral. Na garganta só cabe uma avenida; no resto, só túnel. Ligue São Bernardo, Mogi, Cubatão e Bertioga.",
-  budget: sized(9000, 13000, 18000),
-  peak: 180,
-  places: serraPlaces,
-  river: { name: "", width: 0, line: [{ x: -1e5, z: 1e5 }, { x: 1e5, z: 1e5 }] },
-  ridges: [
-    { line: [{ x: -WORLD.x - 40, z: 14 * K.z }, mid(-110, 6), { x: pass - RIDGE.pass / 2 - RIDGE.half, z: 0 }], width: RIDGE.half * 2, height: 34 },
-    { line: [{ x: pass + RIDGE.pass / 2 + RIDGE.half, z: 0 }, mid(100, -6), { x: WORLD.x + 40, z: -14 * K.z }], width: RIDGE.half * 2, height: 38 },
-  ],
-  demand: both(serraPlaces, [
-    ["saobernardo", "cubatao", 11], ["mogi", "bertioga", 7], ["saobernardo", "bertioga", 5], ["mogi", "cubatao", 5],
-    ["saopaulo", "cubatao", 6], ["saopaulo", "bertioga", 5], ["santos", "saopaulo", 6], ["santos", "saobernardo", 4],
-  ]),
-  days: [
-    { id: "comum", name: "Dia comum", load: 0.8, wait: 10 },
-    { id: "sexta", name: "Sexta de sol", load: 1.3, wait: 14 },
-    { id: "feriadao", name: "Descida do feriadão", load: 1.7, wait: 17 },
-  ],
-  blocks: [block(20, -94, 20, "casas"), block(24, 95, 19, "campo")],
-  streets: [
-    ...grid(apart([-140, -100, -60, -20, 20, 60, 100], ...serraPlaces.slice(4).map((p) => p.line[0].x)), -246 - PUSH.z, -134 - PUSH.z, [-246, -210, -172, -134].map((z) => z - PUSH.z), -140, 100),
-    ...grid(apart([-100, -60, -20, 20, 60, 100], ...serraPlaces.slice(5).map((p) => p.line[0].x)), 134 + PUSH.z, 212 + PUSH.z, [134, 172, 212].map((z) => z + PUSH.z), -100, 100),
-  ],
+  ...sized({
+    id: "serra-do-mar",
+    title: "Serra do Mar",
+    brief: "A serra separa o planalto do litoral. Na garganta só cabe uma via de 2 + 2; no resto, só túnel. Ligue São Bernardo, Mogi, Cubatão e Bertioga.",
+    budget: 9000,
+    peak: 180,
+    places: [
+      { id: "saobernardo", name: "São Bernardo", road: "Via Anchieta", tint: "#8a4fa3", cls: "rodovia", line: [{ x: -292, z: -88 }, { x: -136, z: -76 }] },
+      { id: "mogi", name: "Mogi das Cruzes", road: "Rod. Mogi-Bertioga", tint: "#1d5fa8", cls: "avenida", line: [{ x: 292, z: -90 }, { x: 136, z: -78 }] },
+      { id: "cubatao", name: "Cubatão", road: "Rod. Cônego Rangoni", tint: "#b3261e", cls: "rodovia", line: [{ x: -292, z: 92 }, { x: -136, z: 78 }] },
+      { id: "bertioga", name: "Bertioga", road: "Rio-Santos", tint: "#00838f", cls: "avenida", line: [{ x: 292, z: 90 }, { x: 136, z: 76 }] },
+    ],
+    // Sem rio, a linha fica longe de tudo.
+    river: { name: "", width: 0, line: [{ x: -1e5, z: 1e5 }, { x: 1e5, z: 1e5 }] },
+    demand: [...both("saobernardo", "cubatao", 11), ...both("mogi", "bertioga", 7), ...both("saobernardo", "bertioga", 5), ...both("mogi", "cubatao", 5)],
+    days: [
+      { id: "comum", name: "Dia comum", load: 0.8, wait: 12 },
+      { id: "sexta", name: "Sexta de sol", load: 1.3, wait: 20 },
+      { id: "feriadao", name: "Descida do feriadão", load: 1.7, wait: 22 },
+    ],
+    blocks: [{ x: 20, z: -94, r: 20, look: "casas" }, { x: 24, z: 95, r: 19, look: "campo" }],
+    streets: [
+      ...grid([-140, -100, -60, -20, 20, 100], -246, -134, [-246, -210, -172, -134], -140, 100),
+      ...grid([-100, -60, 20, 60, 100], 134, 212, [134, 172, 212], -100, 100),
+    ],
+    more: {
+      medio: {
+        brief: "A serra separa o planalto do litoral. Na garganta só cabe uma via de 2 + 2; no resto, só túnel. Agora São Paulo também desce para a praia.",
+        budget: 16000,
+        places: [{ id: "saopaulo", name: "São Paulo", road: "Rod. dos Imigrantes", tint: "#1f7a4d", cls: "rodovia", line: [{ x: 86, z: -281 }, { x: 86, z: -137 }] }],
+        demand: [...both("saopaulo", "cubatao", 5), ...both("saopaulo", "bertioga", 6)],
+        blocks: [{ x: -110, z: 125, r: 20, look: "casas" }],
+        streets: [],
+      },
+      dificil: {
+        brief: "A serra separa o planalto do litoral. Na garganta só cabe uma via de 2 + 2; no resto, só túnel. São seis cidades e mais a Ayrton Senna chegando de fora.",
+        budget: 32000,
+        places: [
+          { id: "saopaulo", name: "São Paulo", road: "Rod. dos Imigrantes", tint: "#1f7a4d", cls: "rodovia", line: [{ x: 120, z: -351 }, { x: 120, z: -207 }] },
+          { id: "santos", name: "Santos", road: "Av. Nossa Sra. de Fátima", tint: "#c77700", cls: "avenida", line: [{ x: -80, z: 351 }, { x: -80, z: 207 }] },
+          { id: "ayrton", name: "Ayrton Senna", road: "Rodovia", tint: "#39656b", cls: "rodovia", gate: true, line: [{ x: -140, z: -351 }, { x: -140, z: -207 }] },
+        ],
+        demand: [
+          ...both("saopaulo", "cubatao", 4), ...both("saopaulo", "bertioga", 5), ...both("santos", "saopaulo", 6), ...both("santos", "saobernardo", 4),
+          ...both("ayrton", "mogi", 5), ...both("ayrton", "cubatao", 4),
+        ],
+        blocks: [{ x: -230, z: -190, r: 20, look: "casas" }, { x: 130, z: 190, r: 20, look: "casas" }, { x: -200, z: 200, r: 21, look: "campo" }, { x: 230, z: -195, r: 20, look: "casas" }],
+        streets: [],
+      },
+    },
+    seed: 23,
+  }),
+  ridges,
   theme: "serra",
-  seed: 23,
 };
 
-/** Praia: daqui para o sul é mar. */
-const SHORE = BUILD.z + 62;
-const santistaPlaces: Place[] = [
-  { id: "saopaulo", name: "São Paulo", road: "Via Anchieta", tint: "#b3261e", cls: "rodovia", line: [{ x: -90 * K.x, z: -236 - PUSH.z }, { x: -90 * K.x, z: -92 - PUSH.z }] },
-  { id: "santos", name: "Santos", road: "Av. Portuária", tint: "#1f7a4d", cls: "avenida", line: side({ x: -292, z: 62 }, { x: -136, z: 54 }) },
-  { id: "guaruja", name: "Guarujá", road: "Rod. Cônego Rangoni", tint: "#c77700", cls: "avenida", line: side({ x: 292, z: 64 }, { x: 136, z: 56 }) },
-  { id: "bertioga", name: "Bertioga", road: "Rio-Santos", tint: "#00838f", cls: "rodovia", line: side({ x: 292, z: -72 }, { x: 136, z: -62 }) },
-  ...from("medio", { id: "praiagrande", name: "Praia Grande", road: "Rod. Pe. Manoel da Nóbrega", tint: "#8a4fa3", cls: "avenida", line: side({ x: -292, z: -50 }, { x: -136, z: -44 }) }),
-  ...from("dificil", { id: "mogi", name: "Mogi das Cruzes", road: "Rod. Mogi-Bertioga", tint: "#1d5fa8", cls: "avenida", line: north(112) }),
-];
+// ---- Baixada Santista ----
 const santista: Level = {
-  id: levelId(HARDNESS, "baixada-santista"),
-  title: "Baixada Santista",
-  brief: "O canal do porto divide a Baixada, e a autoridade portuária só libera uma travessia: ponte ou túnel. Ligue Santos, Guarujá, São Paulo e Bertioga por ela.",
-  budget: sized(7000, 10000, 14000),
-  peak: 180,
-  places: santistaPlaces,
-  river: {
-    name: "Canal do Porto", width: 40,
-    line: [{ x: 50 * K.x, z: -WORLD.z - 40 }, mid(34, -150), mid(10, -70), mid(18, 10), mid(4, 80), { x: 14 * K.x, z: SHORE }, { x: 14 * K.x, z: WORLD.z + 40 }],
-  },
-  sea: SHORE,
-  crossings: 1,
-  demand: both(santistaPlaces, [
-    ["saopaulo", "guaruja", 7], ["santos", "guaruja", 6], ["saopaulo", "santos", 8], ["santos", "bertioga", 4], ["bertioga", "guaruja", 6],
-    ["praiagrande", "guaruja", 4], ["praiagrande", "santos", 5], ["mogi", "guaruja", 5], ["mogi", "santos", 3],
-  ]),
-  days: [
-    { id: "inverno", name: "Baixa temporada", load: 0.8, wait: 10 },
-    { id: "verao", name: "Fim de semana de verão", load: 1.3, wait: 14 },
-    { id: "reveillon", name: "Réveillon", load: 1.7, wait: 17 },
-  ],
-  blocks: [block(-40, 84, 19, "porto"), block(62, -44, 20, "casas"), block(-128, -20, 18, "casas")],
-  streets: [
-    ...grid([-170, -130, -90, -50].map((x) => x - 10), 128 + PUSH.z, 164 + PUSH.z, [128, 164].map((z) => z + PUSH.z), -180, -60),
-    ...grid([80, 120, 160, 200], 128 + PUSH.z, 164 + PUSH.z, [128, 164].map((z) => z + PUSH.z), 80, 200),
-    ...grid([-300, -262, -224].map((x) => x - PUSH.x), 84 + PUSH.z, 128 + PUSH.z, [84, 128].map((z) => z + PUSH.z), -300 - PUSH.x, -224 - PUSH.x),
-  ],
+  ...sized({
+    id: "baixada-santista",
+    title: "Baixada Santista",
+    brief: "O canal do porto corta a Baixada no meio, e só uma travessia é permitida: ponte ou túnel. Ligue São Paulo, Santos, Guarujá e Bertioga por ela.",
+    budget: 6000,
+    peak: 180,
+    places: [
+      { id: "saopaulo", name: "São Paulo", road: "Via Anchieta", tint: "#b3261e", cls: "rodovia", line: [{ x: -90, z: -236 }, { x: -90, z: -92 }] },
+      { id: "santos", name: "Santos", road: "Av. Portuária", tint: "#1f7a4d", cls: "avenida", line: [{ x: -292, z: 62 }, { x: -136, z: 54 }] },
+      { id: "guaruja", name: "Guarujá", road: "Rod. Cônego Rangoni", tint: "#c77700", cls: "avenida", line: [{ x: 292, z: 64 }, { x: 136, z: 56 }] },
+      { id: "bertioga", name: "Bertioga", road: "Rio-Santos", tint: "#00838f", cls: "rodovia", line: [{ x: 292, z: -72 }, { x: 136, z: -62 }] },
+    ],
+    river: {
+      name: "Canal do Porto", width: 40,
+      line: [{ x: 50, z: -300 }, { x: 34, z: -150 }, { x: 10, z: -70 }, { x: 18, z: 10 }, { x: 4, z: 80 }, { x: 14, z: 177 }, { x: 14, z: 300 }],
+    },
+    demand: [...both("saopaulo", "guaruja", 7), ...both("santos", "guaruja", 6), ...both("saopaulo", "santos", 8), ...both("santos", "bertioga", 4), ...both("bertioga", "guaruja", 6)],
+    days: [
+      { id: "inverno", name: "Baixa temporada", load: 0.8, wait: 13 },
+      { id: "verao", name: "Fim de semana de verão", load: 1.3, wait: 18 },
+      { id: "reveillon", name: "Réveillon", load: 1.7, wait: 19 },
+    ],
+    blocks: [{ x: -40, z: 84, r: 19, look: "porto" }, { x: 62, z: -44, r: 20, look: "casas" }, { x: -128, z: -20, r: 18, look: "casas" }],
+    streets: [
+      ...grid([-180, -140, -100, -60], 128, 164, [128, 164], -180, -60),
+      ...grid([80, 120, 160, 200], 128, 164, [128, 164], 80, 200),
+      ...grid([-300, -262, -224], 84, 128, [84, 128], -300, -224),
+    ],
+    more: {
+      medio: {
+        brief: "O canal do porto corta a Baixada no meio, e só uma travessia é permitida: ponte ou túnel. Praia Grande também entra na conta.",
+        budget: 10000,
+        places: [{ id: "praiagrande", name: "Praia Grande", road: "Rod. Pe. Manoel da Nóbrega", tint: "#8a4fa3", cls: "avenida", line: [{ x: -362, z: -66 }, { x: -206, z: -60 }] }],
+        demand: [...both("praiagrande", "guaruja", 3), ...both("praiagrande", "santos", 5)],
+        blocks: [{ x: 176, z: 0, r: 20, look: "casas" }],
+        streets: [],
+      },
+      dificil: {
+        brief: "O canal do porto corta a Baixada no meio, e só duas travessias são permitidas: pontes ou túneis. São seis cidades e mais a Imigrantes chegando de fora.",
+        budget: 22000,
+        places: [
+          { id: "praiagrande", name: "Praia Grande", road: "Rod. Pe. Manoel da Nóbrega", tint: "#8a4fa3", cls: "avenida", line: [{ x: -452, z: -66 }, { x: -296, z: -60 }] },
+          { id: "mogi", name: "Mogi das Cruzes", road: "Rod. Mogi-Bertioga", tint: "#1d5fa8", cls: "avenida", line: [{ x: 210, z: -351 }, { x: 210, z: -207 }] },
+          { id: "imigrantes", name: "Imigrantes", road: "Rodovia", tint: "#7d3c4f", cls: "rodovia", gate: true, line: [{ x: -60, z: -351 }, { x: -60, z: -207 }] },
+        ],
+        demand: [
+          ...both("praiagrande", "guaruja", 3), ...both("praiagrande", "santos", 5), ...both("mogi", "guaruja", 5), ...both("mogi", "santos", 3),
+          ...both("imigrantes", "santos", 5), ...both("imigrantes", "guaruja", 3),
+        ],
+        blocks: [{ x: 250, z: 0, r: 20, look: "casas" }, { x: -60, z: -110, r: 20, look: "casas" }, { x: 130, z: 180, r: 21, look: "campo" }, { x: -210, z: 185, r: 20, look: "casas" }],
+        streets: [],
+      },
+    },
+    seed: 31,
+  }),
+  crossings: HARDNESS === "dificil" ? 2 : 1,
+  // A praia acompanha a divisa da obra: daqui para o sul é mar.
+  sea: 177 + PUSH.z,
   theme: "litoral",
-  seed: 31,
 };
 
 /** As missões da campanha, na ordem do menu. */
@@ -115,14 +141,10 @@ export const MISSIONS: { id: string; level: Level }[] = [
   { id: "baixada-santista", level: santista },
 ];
 
-/** Onde ficam salvas a obra e as estrelas de uma missão numa dificuldade. */
-export const missionLevelId = (mission: string, d: Difficulty) => levelId(d, mission);
-
 /** Número da missão escolhida; sem escolha, ou com uma que não existe mais, vale a primeira. */
 export function missionIndex() {
   const at = (id: string | null | undefined) => MISSIONS.findIndex((m) => m.id === id);
-  let i = -1;
-  if (typeof location !== "undefined") i = at(location.hash.split("/")[1]);
+  let i = typeof location === "undefined" ? -1 : at(location.hash.split("/")[1]);
   try {
     if (i < 0) i = at(sessionStorage.getItem(MISSION_KEY));
   } catch {

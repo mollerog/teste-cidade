@@ -1,5 +1,5 @@
 import { add, dist, Path, right, rng, type V } from "./geo";
-import { BUILD, PUSH, WORLD, type Level } from "./levels";
+import { BUILD, grow, PUSH, WORLD, type Level } from "./levels";
 import { Mesher, type P3 } from "./mesher";
 import { bezierLine, halfOf, type Net } from "./net";
 
@@ -253,16 +253,17 @@ export function townGeometry(level: Level, net: Net) {
     ground(m, level);
     return { geometry: m.build(), taken };
   }
-  // Nos mapas maiores a divisa da obra recua, e tudo em volta recua junto.
-  const [dx, dz] = [PUSH.x, PUSH.z];
-  museum(m, 30, 190 + dz);
-  keep(30, 190 + dz, 15);
-  landmark(m, -90, 153 + dz);
-  keep(-90, 153 + dz, 11);
-  church(m, 203 + dx, -133 - dz, 0);
-  keep(203 + dx, -133 - dz, 15);
-  airport(m, 225 + dx, -228 - dz);
-  for (let x = 125; x <= 330; x += 14) for (const k of [-12, 4, 20]) keep(x + dx, -228 - dz + k, 11);
+  const mark = (build: (m: Mesher, x: number, z: number, turn: number) => void, x: number, z: number, rad: number) => {
+    const p = grow({ x, z });
+    build(m, p.x, p.z, 0);
+    if (rad) keep(p.x, p.z, rad);
+  };
+  mark(museum, 30, 190, 15);
+  mark(landmark, -90, 153, 11);
+  mark(church, 203, -133, 15);
+  mark(airport, 225, -228, 0);
+  const runway = grow({ x: 225, z: -228 });
+  for (let x = -100; x <= 105; x += 14) for (const k of [-12, 4, 20]) keep(runway.x + x, runway.z + k, 11);
 
   for (const b of level.blocks) {
     keep(b.x, b.z, b.r - 1);
@@ -283,15 +284,17 @@ export function townGeometry(level: Level, net: Net) {
       const face = path.at(s);
       const rot = Math.atan2(face.x - p.x, face.z - p.z);
       keep(p.x, p.z, 7);
-      const centre = p.z > 0 ? 1 - Math.hypot((p.x + 30) / (210 + dx), (p.z - 205 - dz) / 110) : 0;
+      const centre = p.z > 0 ? 1 - Math.hypot((p.x + 30) / (210 + PUSH.x), (p.z - 205 - PUSH.z) / 110) : 0;
       const k = r();
       if (p.z > 0 && k < 0.35 + centre * 0.6) tower(m, p.x, p.z, rot, 4 + Math.floor(r() * 4 + centre * 11), r);
       else if (k < 0.6) shop(m, p.x, p.z, rot, r);
       else house(m, p.x, p.z, rot, r);
     }
   }
-  market(m, 226 + dx, -94 - dz, r);
-  keep(234 + dx, -90 - dz, 13);
+  // O mercado fica colado na rua de baixo de Guarulhos.
+  const corner = grow({ x: 222, z: -112 });
+  market(m, corner.x + 4, corner.z + 18, r);
+  keep(corner.x + 12, corner.z + 22, 13);
 
   ground(m, level);
   return { geometry: m.build(), taken };
@@ -349,22 +352,25 @@ function ground(m: Mesher, level: Level) {
     const q: P3[] = [[s * (bx + 0.06), -2.4, p.z - w * s * -1], [s * (bx + 0.06), -2.4, p.z - w * s], [s * (bx + 0.06), 0.08, p.z - w * s], [s * (bx + 0.06), 0.08, p.z + w * s]];
     m.quad(q[0], q[1], q[2], q[3], "#3b8690");
   }
-  hills(m);
+  hills(m, level);
 }
 
 /** Serra ao norte, atrás de Osasco e Guarulhos. */
-function hills(m: Mesher) {
+function hills(m: Mesher, level: Level) {
   const r = rng(3);
   const peaks = [[-285, -222, 46, 30], [-215, -236, 52, 38], [-140, -226, 44, 27], [-70, -240, 50, 34], [5, -232, 40, 22], [62, -242, 36, 17]].map(([x, z, rad, top]) => [x - PUSH.x, z - PUSH.z, rad, top]);
   // A serra continua até o aeroporto, que nos mapas maiores fica mais longe.
   for (let i = 1; i * 68 <= PUSH.x * 2; i++) peaks.push([62 - PUSH.x + i * 68, -236 - PUSH.z - (i % 2) * 6, 42 + (i % 3) * 5, 20 + ((i * 7) % 15)]);
   const end = 110 + PUSH.x;
+  // A serra abre um vale onde passa estrada ou há rua.
+  const valley = [...level.places.map((p) => new Path(p.line)), ...level.streets.map((s) => new Path([s.from, s.to]))];
   const h = (x: number, z: number) => {
     let y = 0;
     for (const [px, pz, rad, top] of peaks) {
       const d = Math.hypot((x - px) / rad, (z - pz) / (rad * 0.8));
       if (d < 1) y = Math.max(y, top * (1 - d) ** 1.25 * (0.86 + 0.14 * Math.sin(x * 0.3 + z * 0.2)));
     }
+    if (y) y *= Math.max(0, Math.min(1, (Math.min(...valley.map((v) => v.nearest({ x, z }).d)) - 20) / 26));
     return y;
   };
   const step = 7;

@@ -28,13 +28,21 @@ for (const p of level.places) {
 }
 
 // As três ligações de sempre, esticadas para o tamanho do mapa.
-const [sp, gru, osa] = level.places.map((p) => p.line[1]);
+const tip = (id: string) => level.places.find((p) => p.id === id)?.line[1];
+const [sp, gru, osa] = ["sp", "guarulhos", "osasco"].map((id) => tip(id)!);
 const k = { x: BUILD.x / 160, z: BUILD.z / 115 };
 const mid = { x: 0, z: -34 * k.z };
 const along = (a: V, t: number) => ({ x: a.x + (mid.x - a.x) * t, z: a.z + (mid.z - a.z) * t });
 const roads: [V, (t: number) => V, Cls][] = [
-  [osa, () => mid, "avenida"], [mid, () => gru, "avenida"], [sp, (t) => along(osa, 0.38 + t), "avenida"], [sp, (t) => along(gru, 0.6 - t), "rua"],
+  [osa, () => mid, "avenida"], [mid, () => gru, "avenida"], [sp, (t) => along(osa, 0.38 + t), "avenida"], [sp, (t) => along(gru, 0.6 - t), PLAY === "facil" ? "rua" : "avenida"],
 ];
+// As cidades a mais entram no tronco entre Osasco e Guarulhos.
+for (const [id, to, t0] of [["campinas", osa, 0.7], ["fernao", gru, 0.35], ["regis", osa, 0.15], ["santos", gru, 0.15]] as const) {
+  const from = tip(id);
+  if (from) roads.push([from, (t) => along(to, t0 + t), "avenida"]);
+}
+// No mapa grande, Santos também chega a São Paulo sem passar pelo tronco.
+if (PLAY === "dificil") roads.push([tip("santos")!, (t) => ({ x: sp.x + (along(gru, 0.6).x - sp.x) * (0.3 + t), z: sp.z + (along(gru, 0.6).z - sp.z) * (0.3 + t) }), "avenida"]);
 for (const [a, b, cls] of roads) {
   let why = "";
   // Um encaixe pode cair em cima de um bairro: tenta um pouco mais para o lado.
@@ -47,7 +55,7 @@ for (const [a, b, cls] of roads) {
   check("dá para construir a ligação", done, why);
 }
 const hubs = [...net.nodes.values()].filter((n) => net.isJunction(n)).sort((a, b) => b.z - a.z);
-hubs.forEach((n, i) => { n.green = [12, 8]; net.preset(n, i ? "semaforo" : "preferencia"); });
+hubs.forEach((n, i) => { n.green = [12, 8]; net.preset(n, i && PLAY !== "dificil" ? "semaforo" : "preferencia"); });
 for (const day of level.days) {
   const game = new Traffic(net, level);
   game.day = day;

@@ -16,7 +16,7 @@ export type Place = {
   road: string;
   tint: string;
   cls: Cls;
-  /** Rodovia que chega de fora do mapa livre, sem cidade. */
+  /** Rodovia que chega de fora do mapa, sem cidade. */
   gate?: boolean;
   /** Da origem dos carros, fora da área de obra, até a ponta solta dentro dela. */
   line: V[];
@@ -51,6 +51,8 @@ export type Level = {
   days: Day[];
   /** Bairros dentro da área de obra, que a rua precisa contornar. */
   blocks: { x: number; z: number; r: number; look: "casas" | "campo" | "porto" }[];
+  /** O que só existe nos mapas maiores, já nas medidas deles: mais cidades, rodovias de fora e bairros. */
+  more?: Partial<Record<Difficulty, Pick<Level, "brief" | "budget" | "places" | "demand" | "blocks" | "streets">>>;
   streets: Street[];
   seed: number;
 };
@@ -86,17 +88,17 @@ export const BUILD = SIZES[FREE ? "dificil" : HARDNESS];
 export const WORLD = FREE ? { x: 335, z: 245 } : { x: BUILD.x + 180, z: BUILD.z + 145 };
 /** Quanto a divisa da obra andou em relação ao mapa fácil: o cenário em volta anda junto. */
 export const PUSH = { x: BUILD.x - SIZES.facil.x, z: BUILD.z - SIZES.facil.z };
-/** Quanto o miolo do mapa esticou. */
-export const K = { x: BUILD.x / SIZES.facil.x, z: BUILD.z / SIZES.facil.z };
-
 /**
- * Via comprida guarda mais fila: com os mesmos carros, o mapa grande ficaria mais fácil que o pequeno.
- * Por isso o movimento cresce junto com a dificuldade.
+ * Leva um ponto do mapa fácil para o tamanho escolhido: o miolo estica e o que fica
+ * na beira ou fora da obra só se afasta, para a cidade em volta manter as proporções.
  */
-export const CROWD: Record<Difficulty, number> = { facil: 1, medio: 1.2, dificil: 1.4 };
+export function grow<P extends V>(p: P): P {
+  const axis = (k: "x" | "z") => (Math.abs(p[k]) > SIZES.facil[k] * 0.9 ? p[k] + Math.sign(p[k]) * PUSH[k] : (p[k] * BUILD[k]) / SIZES.facil[k]);
+  return { ...p, x: axis("x"), z: axis("z") };
+}
 
 /** Onde a obra de cada dificuldade fica salva. O fácil guarda o nome antigo, para ninguém perder a obra. */
-export const levelId = (d: Difficulty, mission = "grande-sao-paulo") => (d === "facil" ? mission : `${mission}-${d}`);
+export const levelId = (mission: string, d: Difficulty) => (d === "facil" ? mission : `${mission}-${d}`);
 export const saveKey = (id: string) => `highway:${id}:1`;
 
 export const grid = (xs: number[], z0: number, z1: number, zs: number[], x0: number, x1: number): Street[] => [
@@ -104,47 +106,48 @@ export const grid = (xs: number[], z0: number, z1: number, zs: number[], x0: num
   ...zs.map((z) => ({ from: { x: x0, z }, to: { x: x1, z } })),
 ];
 
-/** De "from" a "to", de passo em passo. */
-const every = (from: number, to: number, step: number) => Array.from({ length: Math.floor((to - from) / step) + 1 }, (_, i) => from + i * step);
-/** Quarteirões a mais para cada lado de São Paulo nos mapas maiores. */
-const wide = 40 * Math.round(PUSH.x / 40);
-const spX = every(-150 - wide, 130 + wide, 40).filter((x) => x !== -30);
-const spZ = [134, 172, 210, 246].map((z) => z + PUSH.z);
-const gruX = [184, 222, 260].map((x) => x + PUSH.x);
-const gruZ = [-196, -154, -112].map((z) => z - PUSH.z);
-const dutra = [{ x: 292 + PUSH.x, z: -74 * K.z }, { x: 136 + PUSH.x, z: -62 * K.z }];
-const dutraAt = (x: number) => dutra[0].z + ((x - dutra[0].x) / (dutra[1].x - dutra[0].x)) * (dutra[1].z - dutra[0].z);
+/** Passa uma missão, escrita no tamanho fácil, para o tamanho da dificuldade escolhida. */
+export function sized(l: Level): Level {
+  if (HARDNESS === "facil") return l;
+  const more = l.more?.[HARDNESS];
+  return {
+    ...l,
+    id: levelId(l.id, HARDNESS),
+    brief: more?.brief ?? l.brief,
+    budget: more?.budget ?? l.budget,
+    places: [...l.places.map((p) => ({ ...p, line: p.line.map(grow) })), ...(more?.places ?? [])],
+    river: { ...l.river, line: l.river.line.map((p) => ({ x: (p.x * BUILD.x) / SIZES.facil.x, z: (p.z * BUILD.z) / SIZES.facil.z })) },
+    demand: [...l.demand, ...(more?.demand ?? [])],
+    blocks: [...l.blocks.map(grow), ...(more?.blocks ?? [])],
+    streets: [...l.streets.map((s) => ({ ...s, from: grow(s.from), to: grow(s.to) })), ...(more?.streets ?? [])],
+  };
+}
 
-/** Bairros a mais no miolo dos mapas maiores, para a área nova não ficar vazia. */
-const MORE: Record<Difficulty, Level["blocks"]> = {
-  facil: [],
-  medio: [{ x: -130, z: -112, r: 20, look: "casas" }, { x: 176, z: 84, r: 20, look: "casas" }],
-  dificil: [
-    { x: -180, z: -40, r: 20, look: "casas" }, { x: 130, z: -24, r: 20, look: "casas" }, { x: 120, z: -185, r: 21, look: "campo" },
-    { x: 250, z: 110, r: 20, look: "casas" }, { x: -90, z: 120, r: 21, look: "campo" }, { x: -120, z: -180, r: 20, look: "casas" },
-  ],
-};
+/** Viagens por minuto nos dois sentidos. */
+export const both = (a: string, b: string, rate: number): Level["demand"] => [[a, b, rate], [b, a, rate]];
+const campinas = (x: number, z0: number, z1: number): Place => ({ id: "campinas", name: "Campinas", road: "Via Anhanguera", tint: "#8a4fa3", cls: "avenida", line: [{ x, z: z0 }, { x, z: z1 }] });
+const fernao = (x: number, z0: number, z1: number): Place => ({ id: "fernao", name: "Fernão Dias", road: "Rodovia", tint: "#4b5d67", cls: "rodovia", gate: true, line: [{ x, z: z0 }, { x, z: z1 }] });
 
-export const LEVELS: Level[] = [
+/** As missões, todas escritas no tamanho fácil. */
+export const LEVELS: Level[] = ([
   {
-    id: levelId(HARDNESS),
+    id: "grande-sao-paulo",
     title: "Grande São Paulo",
     brief: "São Paulo, Guarulhos e Osasco param no mesmo lugar: no meio do nada. Ligue as três, atravesse o Tietê e segure o horário de pico.",
-    // As distâncias crescem com o lado do mapa, e o dinheiro cresce junto.
-    budget: { facil: 5200, medio: 7400, dificil: 10400 }[HARDNESS],
+    budget: 5200,
     peak: 180,
     places: [
       {
         id: "sp", name: "São Paulo", road: "Av. Tiradentes", tint: "#b3261e", cls: "avenida",
-        line: [{ x: -30, z: 236 + PUSH.z }, { x: -30, z: 92 + PUSH.z }],
+        line: [{ x: -30, z: 236 }, { x: -30, z: 92 }],
       },
       {
         id: "guarulhos", name: "Guarulhos", road: "Via Dutra", tint: "#1d5fa8", cls: "rodovia",
-        line: dutra,
+        line: [{ x: 292, z: -74 }, { x: 136, z: -62 }],
       },
       {
         id: "osasco", name: "Osasco", road: "Rod. Castello Branco", tint: "#1f7a4d", cls: "rodovia",
-        line: [{ x: -292 - PUSH.x, z: -66 * K.z }, { x: -136 - PUSH.x, z: -50 * K.z }],
+        line: [{ x: -292, z: -66 }, { x: -136, z: -50 }],
       },
     ],
     river: {
@@ -153,13 +156,13 @@ export const LEVELS: Level[] = [
       line: [
         { x: -360, z: 74 }, { x: -270, z: 58 }, { x: -190, z: 34 }, { x: -110, z: 30 }, { x: -40, z: 16 },
         { x: 30, z: 24 }, { x: 100, z: 8 }, { x: 180, z: 16 }, { x: 270, z: 2 }, { x: 360, z: 10 },
-      ].map((p) => ({ x: p.x * K.x, z: p.z * K.z })),
+      ],
     },
     demand: [
       ["sp", "guarulhos", 13], ["guarulhos", "sp", 13],
       ["sp", "osasco", 11], ["osasco", "sp", 11],
       ["osasco", "guarulhos", 10], ["guarulhos", "osasco", 10],
-    ].map(([from, to, rate]) => [from, to, (rate as number) * CROWD[HARDNESS]] as [string, string, number]),
+    ],
     days: [
       { id: "domingo", name: "Domingo", load: 0.8, wait: 10 },
       { id: "util", name: "Dia útil", load: 1.3, wait: 14 },
@@ -169,14 +172,45 @@ export const LEVELS: Level[] = [
       { x: 2, z: -76, r: 20, look: "casas" },
       { x: 78, z: 66, r: 21, look: "campo" },
       { x: -104, z: 74, r: 20, look: "casas" },
-    ].map((b) => ({ ...b, x: b.x * K.x, z: b.z * K.z }) as Level["blocks"][number]).concat(MORE[HARDNESS]),
+    ],
+    more: {
+      medio: {
+        brief: "Agora são quatro cidades, mais a Fernão Dias chegando de fora. Ligue todas, atravesse o Tietê e segure o horário de pico.",
+        budget: 9800,
+        places: [campinas(-60, -281, -137), fernao(110, -281, -137)],
+        demand: [...both("campinas", "sp", 8), ...both("campinas", "guarulhos", 5), ...both("campinas", "osasco", 5), ...both("fernao", "sp", 6), ...both("fernao", "guarulhos", 4)],
+        blocks: [{ x: -130, z: -95, r: 20, look: "casas" }, { x: 176, z: 84, r: 20, look: "casas" }],
+        streets: grid([-136, -98, -22, 16], -262, -186, [-186, -224, -262], -136, 16),
+      },
+      dificil: {
+        brief: "Cinco cidades e duas rodovias de fora num mapa 4 vezes maior. Ligue todas, atravesse o Tietê e segure o horário de pico.",
+        budget: 22500,
+        places: [
+          campinas(-140, -351, -207), fernao(150, -351, -207),
+          { id: "regis", name: "Régis Bittencourt", road: "Rodovia", tint: "#6b4f3a", cls: "rodovia", gate: true, line: [{ x: -452, z: 150 }, { x: -296, z: 150 }] },
+          { id: "santos", name: "Santos", road: "Via Anchieta", tint: "#c77700", cls: "avenida", line: [{ x: 452, z: 140 }, { x: 296, z: 140 }] },
+        ],
+        demand: [
+          ...both("campinas", "sp", 8), ...both("campinas", "guarulhos", 5), ...both("campinas", "osasco", 4), ...both("fernao", "sp", 5), ...both("fernao", "guarulhos", 4),
+          ...both("santos", "sp", 9), ...both("santos", "guarulhos", 4), ...both("regis", "sp", 5), ...both("regis", "osasco", 4),
+        ],
+        blocks: [
+          { x: -180, z: -40, r: 20, look: "casas" }, { x: 130, z: -24, r: 20, look: "casas" }, { x: 60, z: -190, r: 21, look: "campo" },
+          { x: 170, z: 175, r: 20, look: "casas" }, { x: 40, z: 130, r: 21, look: "campo" }, { x: -230, z: -170, r: 20, look: "casas" },
+        ],
+        streets: [
+          ...grid([-216, -178, -102, -64], -332, -256, [-256, -294, -332], -216, -64),
+          ...grid([366, 404, 442], 64, 216, [64, 102, 178, 216], 366, 442),
+        ],
+      },
+    },
     streets: [
       // São Paulo, ao sul.
-      ...grid(spX, spZ[0], spZ[3], spZ, spX[0], spX[spX.length - 1]),
+      ...grid([-150, -110, -70, 10, 50, 90, 130], 134, 246, [134, 172, 210, 246], -150, 130),
       // Guarulhos, a nordeste.
-      ...grid(gruX, gruZ[0], gruZ[2], gruZ, gruX[0], gruX[2]),
-      { from: { x: gruX[1], z: gruZ[2] }, to: { x: gruX[1], z: Math.round(dutraAt(gruX[1])) } },
+      ...grid([184, 222, 260], -196, -112, [-196, -154, -112], 184, 260),
+      { from: { x: 222, z: -112 }, to: { x: 222, z: -69 } },
     ],
     seed: 11,
   },
-];
+] as Level[]).map(sized);
