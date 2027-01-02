@@ -781,10 +781,14 @@ export class View {
     const plan = this.stale;
     this.stale = null;
     if (!plan || !this.ghost.visible || plan !== this.plan) return;
-    // Só na via de mão única que sai de outra ou chega nela; nos outros casos, a prévia simples.
-    const whole = plan.ok && !plan.ring && !plan.wider && [plan.from, plan.to].some((s) => s.kind !== "free" && (s.side || (s.kind === "edge" && oneWay(plan.cls) && !this.net.edges.get(s.id)?.ring)));
+    // A obra pronta aparece quando ela forma um cruzamento, ou na via de mão única que sai de outra
+    // ou chega nela; nos outros casos, a prévia simples.
+    const side = !plan.ring && !plan.wider && [plan.from, plan.to].some((s) => s.kind !== "free" && (s.side || (s.kind === "edge" && oneWay(plan.cls) && !this.net.edges.get(s.id)?.ring)));
+    const done = plan.ok ? finalGeometry(this.net, plan) : null;
+    const whole = !!done && (done.joins || side);
+    if (done && !whole) done.geometry.dispose();
     this.ghost.geometry.dispose();
-    this.ghost.geometry = whole ? finalGeometry(this.net, plan) : ghostGeometry(this.net, plan);
+    this.ghost.geometry = whole ? done!.geometry : ghostGeometry(this.net, plan);
     (this.ghost.material as MeshBasicMaterial).opacity = whole ? 0.88 : 0.72;
   }
 
@@ -1148,7 +1152,7 @@ export class View {
   /** Posição na tela de um ponto do mapa. */
   project(x: number, y: number, z: number) {
     const v = new Vector3(x, y, z).project(this.camera);
-    return { x: ((v.x + 1) / 2) * this.canvas.clientWidth, y: ((1 - v.y) / 2) * this.canvas.clientHeight };
+    return { x: ((v.x + 1) / 2) * this.canvas.clientWidth, y: ((1 - v.y) / 2) * this.canvas.clientHeight, behind: v.z > 1 };
   }
 
   private putCars(cars: (Car & { grow?: number })[]) {

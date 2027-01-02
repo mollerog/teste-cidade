@@ -1,8 +1,7 @@
 import "./style.css";
-import { Path } from "./geo";
 import { studio } from "./thumbs";
 import { ICON, sceneIcon, heightIcon, profileIcon, roadIcon, SIGNS, TURN_ICON } from "./icons";
-import { LEVELS, MODE_KEY, PLAY, saveKey, type Cls, type Day, type Height } from "./levels";
+import { BUILD, LEVELS, MODE_KEY, PLAY, saveKey, type Cls, type Day, type Height } from "./levels";
 import { Jam, type Culprit } from "./jam";
 import { buildInterchange } from "./interchange";
 import { readLast, writeLast } from "./last";
@@ -17,7 +16,8 @@ import { sandboxLevel, SceneryHand, type Brush } from "./sandbox";
 import { ARM_TINT, View, type Draw, type Tab } from "./scene";
 import { CopyHand, StretchHand } from "./tools/hands";
 import { allowReturns, canReturn, choices, cutRoutes, jammed, keepLanes, movements, NEXT, reserve, resetRoutes, returns, sameForAll, setMovement, signOf, turnMovement, turnSign, type Movement } from "./tools/links";
-import { signAt, Traffic } from "./traffic";
+import { Traffic } from "./traffic";
+import { Path, type V } from "./geo";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const all = (q: string) => [...document.querySelectorAll<HTMLButtonElement>(q)];
@@ -165,7 +165,14 @@ const tags = level.places.map((p) => {
   bar.append(fill);
   el.append(name, bar);
   $("lugares").append(el);
-  return { id: p.id, el, fill, spot: new Path(p.line).at(signAt(p.line) + 6) };
+  // Presa na estrada do lugar, já do lado de fora da área de obra. "fora" é o lado para onde a plaqueta cresce.
+  const path = new Path(p.line);
+  const outside = (q: V) => Math.abs(q.x) >= BUILD.x + 6 || Math.abs(q.z) >= BUILD.z + 6;
+  let s = path.length;
+  while (s > 0 && !outside(path.at(s))) s -= 2;
+  const spot = path.at(s);
+  const fora = Math.abs(spot.x) - BUILD.x > Math.abs(spot.z) - BUILD.z ? { x: Math.sign(spot.x), z: 0 } : { x: 0, z: Math.sign(spot.z) };
+  return { id: p.id, el, fill, spot, fora };
 });
 /** Nome dos lugares onde ninguém atravessa. */
 const kinds = new Map<number, string>();
@@ -843,6 +850,10 @@ const heightsUi = ([-3, -2, -1, 0, 1, 2, 3] as Height[]).map((h) => {
   $("alturas").append(b);
   return { h, b };
 });
+// Os pop-ups de altura e de via ganham uma foto grande, no mesmo estilo dos botões.
+const HEIGHTS = [-3, -2, -1, 0, 1, 2, 3] as Height[];
+const profiles = new Map(photo ? HEIGHTS.map((h) => [h, photo.profile(h)]) : []);
+const wides = new Map(photo ? (Object.keys(SPEC) as Cls[]).map((c) => [c, photo.wide(c)]) : []);
 photo?.done();
 // ---- Pop-up explicativo, acima do botão ----
 let cardTimer = 0;
@@ -900,7 +911,7 @@ function heightInfo(h: Height): Info {
     tone: h ? (h > 0 ? "elevado" : "tunel") : "chao",
     name: h ? `Nível ${Math.abs(h)}` : "No chão",
     keys: TOUCH ? [] : ["PgUp", "PgDn"],
-    art: profileIcon(h, rampOf(h), spanOf(h), RISE),
+    art: profiles.get(h) ?? profileIcon(h, rampOf(h), spanOf(h), RISE),
     text: h
       ? `${h > 0 ? "Sobe" : "Desce"} ${meters} m, com rampa de ${rampOf(h)} m em cada ponta.`
       : "Vias que se cruzam aqui viram cruzamento.",
@@ -913,7 +924,7 @@ for (const { h, b } of heightsUi) explain(b, () => heightInfo(h));
 for (const { cls, b } of roadsUi) explain(b, () => {
   const { group, name, rate } = SPEC[cls];
   const kind = cls === "alca" ? "Alça" : group;
-  return { tag: kind, tone: "obra", name, art: roadIcon(cls), text: sentence(USE[kind]), facts: [["Preço", `${money(rate * 100)} / 100 m`]] };
+  return { tag: kind, tone: "obra", name, art: wides.get(cls) ?? roadIcon(cls), text: sentence(USE[kind]), facts: [["Preço", `${money(rate * 100)} / 100 m`]] };
 });
 for (const { k, b } of aids) explain(b, () => ({
   tag: "Encaixe", tone: view.aids[k] ? "chao" : "obra", name: AIDS[k],
@@ -1425,15 +1436,16 @@ function loop(now: number) {
     draw();
     finish();
   }
-  const desk = $("mesa").offsetHeight;
   view.render(now);
-  for (const { id, el, fill, spot } of tags) {
-    el.hidden = view.selected !== null;
-    const at = view.project(spot.x, 15, spot.z);
-    const pad = el.offsetWidth / 2 + 8;
-    const px = Math.max(pad, Math.min(innerWidth - pad, at.x));
-    const py = Math.max(innerWidth < 720 ? 190 : 112, Math.min(innerHeight - desk - 20, at.y));
-    el.style.transform = `translate(${px}px, ${py}px) translate(-50%, -100%)`;
+  for (const { id, el, fill, spot, fora } of tags) {
+    // A plaqueta fica presa ao lugar no mapa: saiu da tela junto com a cidade, some junto.
+    const at = view.project(spot.x, 0, spot.z);
+    const out = view.project(spot.x + fora.x * 10, 0, spot.z + fora.z * 10);
+    el.hidden = view.selected !== null || at.behind;
+    // Cresce para longe da área de obra, mesmo com o mapa girado: a plaqueta nunca cobre o lado de dentro.
+    const [dx, dy] = [out.x - at.x, out.y - at.y];
+    const k = 50 / (Math.max(Math.abs(dx), Math.abs(dy)) || 1);
+    el.style.transform = `translate(${at.x}px, ${at.y}px) translate(${dx * k - 50}%, ${dy * k - 50}%)`;
     const q = game.queue(id);
     fill.style.width = `${Math.round(q * 100)}%`;
     el.dataset.nivel = game.spill[id] > 0 || q > 0.85 ? "cheio" : q > 0.5 ? "medio" : "bom";
