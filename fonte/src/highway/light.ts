@@ -28,6 +28,10 @@ const DAYS: Record<string, Light> = {
   comum: MANHA, sexta: MEIO_DIA, feriadao: LARANJA,
   // Baixada Santista
   inverno: TARDE, verao: MEIO_DIA, reveillon: LARANJA,
+  // Brasília
+  recesso: MEIO_DIA, expediente: MANHA, posse: LARANJA,
+  // Pantanal
+  vazante: MANHA, safra: TARDE, pesca: LARANJA,
 };
 
 export const lightFor = (day: string) => DAYS[day] ?? TARDE;
