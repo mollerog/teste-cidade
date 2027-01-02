@@ -1,6 +1,6 @@
 import { add, bezier, cross, crossings, dist, dot, lerp, minRadius, neg, Path, right, unit, type V } from "./geo";
 import { routePath } from "./junction";
-import { branchOff, type Side, type Strip } from "./tools/branch";
+import { branchOff, OPEN, type Side, type Strip } from "./tools/branch";
 import { BUILD, WORLD, type Base, type Cls, type Height, type Level } from "./levels";
 
 export const LANE = 3.3;
@@ -869,6 +869,7 @@ export class Net {
     // Se a via sai para o outro lado, ela atravessa a pista: vira cruzamento completo.
     const turnAt = typeof shape === "object" ? shape : null;
     [from, to] = [this.keepSide(from, turnAt ?? to.p), this.keepSide(to, turnAt ?? from.p)];
+    [from, to] = [this.outward(from, turnAt ?? to.p, cls, !flips(from), shape === "curva"), this.outward(to, turnAt ?? from.p, cls, flips(from), shape === "curva")];
     const centred = [from, to];
     [from, to] = [this.lean(from, turnAt ?? to.p, cls, !flips(from)), this.lean(to, turnAt ?? from.p, cls, flips(from))];
     const a = tipOf(from);
@@ -945,14 +946,25 @@ export class Net {
     return dot(right(t), unit(s.p, next)) * s.side.k > 0.03 ? s : { kind: "edge", id: s.id, s: s.s, p: s.p };
   }
 
-  /** Do centro, uma via larga de mão única quase paralela não cabe num cruzamento: ela usa as faixas do lado para onde vai. */
+  /** A de uma faixa que sai rente à via usa sempre a faixa de fora; só a que abre cruzamento começa mais para dentro. */
+  private outward(s: Snap, next: V, cls: Cls, leaving: boolean, curve: boolean): Snap {
+    if (s.kind !== "edge" || !s.side?.flow || !leaving || SPEC[cls].lanes[0] > 1) return s;
+    const e = this.edges.get(s.id)!;
+    const { k, lane, flow } = s.side;
+    const last = SPEC[e.cls].lanes[k > 0 ? 0 : 1] - 1;
+    const way = unit(tipOf(s), next);
+    if (lane >= last || (!curve && Math.atan2(cross(flow, way), dot(flow, way)) > OPEN)) return s;
+    return { ...s, side: { ...s.side, lane: last, at: add(s.p, right(flow), laneAt(e.cls, last)) } };
+  }
+
+  /** Do centro, uma via de mão única quase paralela não cabe num cruzamento: ela usa as faixas do lado para onde vai. */
   private lean(s: Snap, next: V, cls: Cls, leaving: boolean): Snap {
-    if (s.kind !== "edge" || s.side || !oneWay(cls) || SPEC[cls].lanes[0] < 2) return s;
+    if (s.kind !== "edge" || s.side || !oneWay(cls)) return s;
     const e = this.edges.get(s.id)!;
     const r = right(this.path(e).dir(s.s));
     const out = dot(r, unit(s.p, next));
     if (e.ring || Math.abs(out) > 0.7 || (oneWay(e.cls) && out < 0)) return s;
-    return this.sided(s, add(s.p, r, (out < 0 ? -1 : 1) * laneAt(e.cls, 0)), cls, leaving);
+    return this.sided(s, add(s.p, r, (out < 0 ? -1 : 1) * laneAt(e.cls, SPEC[cls].lanes[0] > 1 ? 0 : Math.max(0, SPEC[e.cls].lanes[out < 0 ? 1 : 0] - 1))), cls, leaving);
   }
 
   /** O ponto livre mais perto do mouse em que a via nova não encosta em nenhuma outra. */
@@ -977,7 +989,11 @@ export class Net {
   }
 
   /** Faixas em que uma saída pode começar, da mais de dentro à de fora. Perto do limite de faixas, começa mais para dentro. */
-  exits(lanes: number, need: number): [number, number] {
+  exits(road: Cls, k: number, cls: Cls, leaving: boolean): [number, number] {
+    const lanes = SPEC[road].lanes[k > 0 ? 0 : 1];
+    const need = leaving ? SPEC[cls].lanes[0] : 1;
+    // Uma faixa só também pode sair de mais para dentro: aí ela abre um cruzamento, para o outro sentido alcançá-la.
+    if (leaving && need === 1 && !oneWay(road)) return [0, lanes - 1];
     const first = Math.max(0, lanes - need);
     return [first, Math.max(first, Math.min(lanes - 1, MAX_LANES - need))];
   }
@@ -1015,10 +1031,8 @@ export class Net {
       e = arm.edge;
       s = { ...s, id: e.id, s: arm.atA ? 0 : this.path(e).length };
     }
-    const lanes = SPEC[e.cls].lanes[k > 0 ? 0 : 1];
     const over = oneWay(e.cls) ? lat + sidesOf(e.cls)[0] : Math.abs(lat) - SPEC[e.cls].median;
-    // Uma via estreita sai sempre da faixa de fora.
-    const [first, last] = this.exits(lanes, leaving ? SPEC[cls].lanes[0] : 1);
+    const [first, last] = this.exits(e.cls, k, cls, leaving);
     const lane = Math.max(first, Math.min(last, Math.floor(over / LANE)));
     const t = this.path(e).dir(s.s);
     const flow = { x: t.x * k, z: t.z * k };
