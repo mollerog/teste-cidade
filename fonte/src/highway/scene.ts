@@ -1,14 +1,14 @@
 import {
   ACESFilmicToneMapping, CanvasTexture, type Texture, CircleGeometry, Color, DirectionalLight, DoubleSide, Group, HemisphereLight,
   InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, MOUSE, PCFShadowMap, PerspectiveCamera, Plane,
-  PlaneGeometry, Quaternion, Raycaster, RepeatWrapping, RingGeometry, Scene, SRGBColorSpace, TOUCH, Vector2, Vector3,
+  PlaneGeometry, Quaternion, Raycaster, RepeatWrapping, Scene, SRGBColorSpace, TOUCH, Vector2, Vector3,
   WebGLRenderer, type Material,
 } from "three";
 import { MapControls } from "three/examples/jsm/controls/MapControls.js";
 import { Path, rng, type V } from "./geo";
 import { BUILD, WORLD, type Cls, type Height, type Place } from "./levels";
 import { Mesher } from "./mesher";
-import { cutOf, flips, gapOf, halfOf, laneKey, lanesIn, LANE, laneAt, Net, oneWay, SPEC, type Arm, type Node, type Plan, type Route, type Snap, type Turn } from "./net";
+import { cutOf, flips, gapOf, halfOf, laneKey, lanesIn, lanesOut, LANE, laneAt, Net, oneWay, SPEC, type Arm, type Node, type Plan, type Route, type Snap, type Turn } from "./net";
 import { movements, type Movement } from "./tools/links";
 import { routePath, shapeOf } from "./junction";
 import { finalGeometry, ghostGeometry, poleSpot, roadGeometry, routeGeometry, tripGeometry, Y } from "./roads";
@@ -255,8 +255,6 @@ export class View {
   private home0: { target: Vector3; at: Vector3 } | null = null;
   private then = 0;
   private painted = "";
-  private ringGeo = new RingGeometry(4, 5.3, 36).rotateX(-Math.PI / 2);
-  private discGeo = new CircleGeometry(4, 36).rotateX(-Math.PI / 2);
 
   constructor(readonly canvas: HTMLCanvasElement, readonly net: Net, readonly game: Traffic) {
     const touch = matchMedia("(pointer: coarse)").matches;
@@ -315,7 +313,9 @@ export class View {
     this.roads.receiveShadow = this.roads.castShadow = true;
     this.ghost.visible = this.spot.visible = false;
     this.ghost.renderOrder = 2;
-    this.spot.add(this.disc("#1fa37a"));
+    const dot = new Mesher();
+    dot.poly([{ x: 1.4, z: 0 }, { x: 0, z: 1.4 }, { x: -1.4, z: 0 }, { x: 0, z: -1.4 }], 0.1, "#1fa37a");
+    this.spot.add(this.marker(dot));
     this.routes.visible = false;
     const mesh = new Mesher();
     for (let x = -BUILD.x; x <= BUILD.x; x += GRID) mesh.ribbon([{ x, z: -BUILD.z }, { x, z: BUILD.z }], -0.1, 0.1, 0.12, "#fffaf0");
@@ -430,14 +430,30 @@ export class View {
     this.model.material.color.set(ok ? "#ffffff" : "#ff6a5a");
   }
 
-  private disc(color: string) {
-    const g = new Group();
-    const ring = new Mesh(this.ringGeo, new MeshBasicMaterial({ color, transparent: true, opacity: 0.95, depthTest: false }));
-    const disc = new Mesh(this.discGeo, new MeshBasicMaterial({ color: "#fff3d6", transparent: true, opacity: 0.55, depthTest: false }));
-    ring.renderOrder = disc.renderOrder = 3;
-    g.add(ring, disc);
-    g.position.y = 0.6;
-    return g;
+  /** Seta pequena num ponto redondo: o mesmo desenho em todas as conexões. */
+  private arrow(m: Mesher, o: V, d: V, color: string) {
+    const r = { x: -d.z, z: d.x };
+    m.poly(Array.from({ length: 20 }, (_, i) => ({ x: o.x + Math.cos((i / 10) * Math.PI) * 1.45, z: o.z + Math.sin((i / 10) * Math.PI) * 1.45 })), 0.66, color);
+    const at = (f: number, w: number) => ({ x: o.x + (d.x * f + r.x * w) * 0.8, z: o.z + (d.z * f + r.z * w) * 0.8 });
+    for (const w of [-1, 1]) m.ribbon([at(-0.5, w), at(0.6, 0)], -0.24, 0.24, 0.7, "#ffffff");
+  }
+
+  private marker(m: Mesher) {
+    const mesh = new Mesh(m.build(), new MeshBasicMaterial({ vertexColors: true, side: DoubleSide, depthTest: false }));
+    mesh.renderOrder = 3;
+    return mesh;
+  }
+
+  /** Uma seta por faixa na ponta solta, no sentido de quem anda nela. */
+  private tips(n: Node, color: string) {
+    const arm = this.net.armsOf(n.id)[0];
+    const m = new Mesher();
+    for (const [count, d] of [[lanesIn(arm), { x: -arm.dir.x, z: -arm.dir.z }], [lanesOut(arm), arm.dir]] as const)
+      for (let l = 0; l < count; l++) {
+        const lat = laneAt(arm.edge.cls, l);
+        this.arrow(m, { x: -d.z * lat, z: d.x * lat }, d, color);
+      }
+    return this.marker(m);
   }
 
   /** Pórtico com a placa, no ponto em que a fila faz perder. */
@@ -961,12 +977,16 @@ export class View {
       mesh.count = n;
       mesh.instanceMatrix.needsUpdate = true;
     }
-    for (const h of this.handles) this.scene.remove(h.g);
+    for (const h of this.handles) {
+      this.scene.remove(h.g);
+      h.g.traverse((o) => { if (o instanceof Mesh) { o.geometry.dispose(); (o.material as Material).dispose(); } });
+    }
     this.handles = [];
     for (const n of this.net.nodes.values()) {
       if (n.place || this.net.degree(n.id) !== 1) continue;
-      const g = this.disc(n.fixed ? "#ff8a1f" : "#ffffff");
-      g.position.set(n.x, 0.6, n.z);
+      const g = new Group();
+      g.add(this.tips(n, n.fixed ? "#ff8a1f" : "#14201f"));
+      g.position.set(n.x, 0, n.z);
       this.handles.push({ node: n.id, g });
       this.scene.add(g);
     }
@@ -978,7 +998,7 @@ export class View {
     const shared = new Set<Material>([this.paint]);
     this.control.traverse((o) => {
       if (!(o instanceof Mesh)) return;
-      if (o.geometry !== this.ringGeo && o.geometry !== this.discGeo) o.geometry.dispose();
+      o.geometry.dispose();
       if (!shared.has(o.material as Material)) (o.material as Material).dispose();
     });
     this.control.clear();
@@ -1116,10 +1136,9 @@ export class View {
     this.trace();
     const g = this.game;
     const building = g.phase === "obra";
-    const pulse = 1 + Math.sin(now / 260) * 0.09;
     for (const h of this.handles) {
       h.g.visible = building && this.tool.kind === "via" && !(h.node === this.gated && this.rail.visible);
-      h.g.scale.setScalar(this.from?.kind === "node" && this.from.id === h.node ? 1.25 : pulse);
+      h.g.visible &&= !(this.from?.kind === "node" && this.from.id === h.node);
     }
     this.showGrid();
     this.model.visible = this.hasModel && building && this.selected === null && (this.over !== null || this.modelHeld);
