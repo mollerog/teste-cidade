@@ -5,6 +5,7 @@ import { LEVELS, MODE_KEY, PLAY, saveKey, type Cls, type Day, type Height } from
 import { Jam, type Culprit } from "./jam";
 import { buildInterchange } from "./interchange";
 import { openMenu } from "./menu";
+import { closeClouds, openClouds } from "./passage";
 import { atGrade, laneNames, shapeOf } from "./junction";
 import { lanesIn, lanesOut, laneKey, rampOf, RISE, spanOf, TIMES, MAX_PHASES, Net, oneWay, SPEC, type Arm, type Mode, type Node, type Rule, type State } from "./net";
 import { MISSIONS, missionIndex } from "./missions";
@@ -68,6 +69,7 @@ try {
   view = new View($<HTMLCanvasElement>("mapa"), net, game);
 } catch (error) {
   $("falha").hidden = false;
+  delete document.documentElement.dataset.nuvens;
   throw error;
 }
 
@@ -1478,11 +1480,13 @@ $("menu").onclick = () => {
 };
 new ResizeObserver(() => view.cover($("mesa").offsetHeight + 12)).observe($("mesa"));
 // Na tela de início o 3D nem se desenha: atrás dela fica a foto. Cada modo tem um mapa, então a página recarrega.
-if (PLAY) requestAnimationFrame(loop);
-else openMenu((mode) => {
+if (PLAY) {
+  requestAnimationFrame(loop);
+  openClouds();
+} else openMenu((mode) => closeClouds(() => {
   session(MODE_KEY, mode);
   location.reload();
-});
+}));
 
 /** Usado só pelas conferências automáticas. */
 Object.assign(window, { highway: { game, net, view, jam } });

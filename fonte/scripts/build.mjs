@@ -18,6 +18,7 @@ const css = String(files.find((f) => f.fileName.endsWith(".css")).source);
 const license = readFileSync("node_modules/three/LICENSE", "utf8").trim();
 const icon = readFileSync("public/favicon.svg").toString("base64");
 const photo = readFileSync("public/inicio.webp").toString("base64");
+const cloud = (side) => readFileSync(`public/nuvem-${side}.webp`).toString("base64");
 
 // Versão A.B.C, guardada no package.json e subida à mão a cada publicação:
 // A é a fase (0 alfa, 1 beta em diante, só quando a dona do jogo pedir),
@@ -43,6 +44,7 @@ const html = readFileSync("index.html", "utf8")
   .replace("<!--versao-->", () => `Versão ${version}`)
   .replace('href="/favicon.svg"', () => `href="data:image/svg+xml;base64,${icon}"`)
   .replace('src="/inicio.webp"', () => `src="data:image/webp;base64,${photo}"`)
+  .replace(/src="\/nuvem-(esq|dir)\.webp"/g, (_, side) => `src="data:image/webp;base64,${cloud(side)}"`)
   .replace("<!--estilo-->", () => `<style>${css}</style>`)
   .replace('<script type="module" src="/src/highway/main.ts"></script>', () => `<!-- Inclui Three.js:\n${license}\n--><script>${js}</script>`);
 writeFileSync("../index.html", html);
