@@ -501,6 +501,22 @@ export function taper(m: Mesher, path: Path, from: number, to: number, open: boo
   }
 }
 
+/** Canteiro ou mureta que o cruzamento novo vai abrir: a prévia cobre o pedaço com listras. */
+function opened(m: Mesher, net: Net, n: Node, arms: Arm[]) {
+  const shape = shapeOf(net, n);
+  const main = arms.filter((a) => SPEC[a.edge.cls].median);
+  if (main.length !== 2 || shape.through.length) return;
+  const axis = axisOf(main[0], main[1]);
+  const w = Math.max(...main.map((a) => SPEC[a.edge.cls].median)) + 0.1;
+  const y = 1.25;
+  m.ribbon(axis.pts, -w, w, y, C.road);
+  for (const k of [-w, w]) m.ribbon(axis.pts, k - 0.08, k + 0.08, y + 0.03, C.white);
+  for (let s = 1; s + 2.6 < axis.length; s += 2.6) {
+    const [a, b] = [axis.at(s), axis.at(s + 2)];
+    m.ribbon([add(a, right(axis.dir(s)), -w), add(b, right(axis.dir(s + 2)), w)], -0.16, 0.16, y + 0.03, C.white);
+  }
+}
+
 /** A obra como ela vai ficar: constrói de verdade, desenha só o que é novo ou mudou e desfaz. */
 export function finalGeometry(net: Net, plan: Plan) {
   const keep = net.save();
@@ -538,6 +554,7 @@ export function finalGeometry(net: Net, plan: Plan) {
     }
     junction(m, n, arms);
     if (arms.length > 2) crossMarks(m, net, n, arms);
+    opened(m, net, n, arms);
   }
   net.load(keep);
   // De onde a via sai e até onde ela vai.

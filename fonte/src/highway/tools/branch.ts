@@ -1,4 +1,4 @@
-import { dot, neg, Path, right, unit, type V } from "../geo";
+import { add, cross, dist, dot, neg, Path, right, unit, type V } from "../geo";
 import { armKey, LANE, laneAt, lanesIn, lanesOut, laneKey, MAX_LANES, oneWay, sidesOf, type Arm, type Net, type Node, type Snap } from "../net";
 import { changeLanes, runOf, stretchOf, WIDEN } from "./stretch";
 
@@ -8,7 +8,10 @@ export type Side = { k: 1 | -1; lane: number; /** Rumo dos carros ali. */ flow?:
 export type Strip = { pts: V[]; from: number; to: number; open: boolean; close: boolean };
 
 /** Quanto antes da saída, ou depois da entrada, a faixa nova existe. */
-const ROOM = 48;
+const ROOM = WIDEN;
+/** A partir de que ângulo a saída de todas as faixas vira cruzamento, e a partir de qual o outro sentido também entra nela. */
+const OPEN = 0.35;
+const ACROSS = 0.68;
 
 /** Saída ou entrada de mão única por um lado só: ninguém do outro sentido entra nela, e faltando faixa a via se alarga. */
 export function branchOff(net: Net, pts: V[], from: Snap, to: Snap): { why: string; strips: Strip[] } {
@@ -78,8 +81,9 @@ function join(net: Net, n: Node, side: Side, leaving: boolean, heading: V, strip
   const wide = (x: NonNullable<typeof at>) => (leaving ? x.before : x.after);
   const have = leaving ? lanesIn(at.before) : lanesOut(at.after);
   const need = leaving ? lanesOut(at.own) : lanesIn(at.own);
-  // A entrada chega sempre pela faixa de fora; mais para dentro ela cruzaria quem já vem.
-  const first = leaving ? Math.max(side.lane, have - need) : have - 1;
+  // A entrada chega pela faixa de fora; mais para dentro ela cruzaria quem já vem.
+  // Onde a via passaria do máximo de faixas, a saída ou a entrada divide as que já existem com quem segue.
+  const first = Math.max(0, have - need, Math.min(leaving ? side.lane : have - 1, MAX_LANES - need));
   const extra = need - (have - first);
   const word = leaving ? "sair" : "entrar";
   if (have + extra > MAX_LANES) return `Para ${word} daqui a via teria ${have + extra} faixas, e o limite é ${MAX_LANES} por sentido. ${leaving ? "Comece por uma faixa mais de dentro" : "Use uma via mais estreita"}.`;
@@ -106,10 +110,29 @@ function join(net: Net, n: Node, side: Side, leaving: boolean, heading: V, strip
   }
   // Pôr a faixa pode ter recarregado a malha.
   n = net.nodes.get(n.id)!;
+  // A saída que leva todas as faixas do sentido abre um cruzamento: cada uma segue reto ou vira.
+  const bend = Math.atan2(cross(at.after.dir, heading), dot(at.after.dir, heading));
+  if (leaving && need > 1 && need === have && !first && !extra && bend > OPEN) {
+    n.open = true;
+    net.layout();
+    at = find();
+    if (!at) return "Não há espaço para o cruzamento aqui.";
+  }
   const { own, before, after } = at;
   const links = new Map<string, string[]>();
   const link = (a: Arm, l: number, b: Arm, m: number) => links.set(laneKey(a, l), [...(links.get(laneKey(a, l)) ?? []), laneKey(b, m)]);
   const [come, go] = [lanesIn(before), lanesOut(after)];
+  if (n.open) {
+    for (let l = 0; l < come; l++) {
+      link(before, l, after, Math.min(l, go - 1));
+      link(before, l, own, l);
+    }
+    for (let l = 0; l < lanesIn(after); l++) link(after, l, before, Math.min(l, lanesOut(before) - 1));
+    // Quem vem no outro sentido só alcança a saída se ela for aberta o bastante.
+    if (lanesIn(after) && bend > ACROSS) for (let m = 0; m < need; m++) link(after, 0, own, m);
+    for (const { key } of net.lanesIn(n)) net.setRoutes(n, key, links.get(key) ?? []);
+    return "";
+  }
   // À direita da primeira faixa da saída, todos saem: quem seguisse reto dali cruzaria a saída.
   const pass = leaving ? first + 1 : come;
   // Faixa que acaba aqui vira a saída; não volta para a via.
@@ -119,5 +142,25 @@ function join(net: Net, n: Node, side: Side, leaving: boolean, heading: V, strip
   // Quem vem no outro sentido só segue em frente.
   for (const r of net.routesAt(n)) if (r.from === after && r.to === before) link(after, r.lane, before, r.outLane);
   for (const { arm, key } of net.lanesIn(n)) net.setRoutes(n, key, links.get(key) ?? (arm === own ? [] : [armKey(arm === before ? after : before) + 0]));
+  settle(net, n, own, after.dir, laneAt((leaving ? before : after).edge.cls, first));
   return "";
+}
+
+/** Saída pronta que passou a usar uma faixa mais de dentro: a ponta dela desliza até lá, sem degrau na calçada. */
+function settle(net: Net, n: Node, own: Arm, flow: V, lane: number) {
+  const o = own.out.at(0);
+  if (dist(o, n) < 0.5) return;
+  const r = right(flow);
+  const gap = lane + laneAt(own.edge.cls, 0) * -1 - dot(r, { x: o.x - n.x, z: o.z - n.z });
+  if (Math.abs(gap) < 0.5) return;
+  const { out, edge, atA } = own;
+  const span = Math.min(28, out.length * 0.45);
+  const steps = Math.ceil(span / 2);
+  const pts = Array.from({ length: steps }, (_, i) => {
+    const t = i / steps;
+    return add(out.at(t * span), r, gap * (1 - t * t * (3 - 2 * t)));
+  });
+  pts.push(...out.cut(span, out.length));
+  edge.pts = atA ? pts : pts.reverse();
+  net.layout();
 }

@@ -39,6 +39,8 @@ const RANK = { segue: 0, cede: 1, para: 2 } as const;
  * só se juntam: sem placa, quem entra espera quem já vinha.
  */
 export function givesWay(net: Net, n: Node, a: Flow, b: Flow, soft: boolean) {
+  // Da mesma via, quem vira cortando a faixa do lado espera quem segue reto por ela.
+  if (a.arm === b.arm && (a.turn === "reto") !== (b.turn === "reto")) return b.turn === "reto";
   const facing = dot(a.head, b.head) < -0.6;
   const left = a.turn === "esquerda" && facing && b.turn !== "esquerda";
   const fromRight = !facing && cross(a.head, b.head) < -0.5;
