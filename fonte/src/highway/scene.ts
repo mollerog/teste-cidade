@@ -58,6 +58,24 @@ function signTexture(kind: "pare" | "preferencia") {
   return t;
 }
 
+/** Largura da setinha de ligação, em metros de perto e no mínimo em pixels de longe. */
+const CHEVRON = 2.6;
+const CHEVRON_PX = 11;
+const LINKS = 600;
+
+/** Setinha azul vazada, apontando para x, com um contorno escuro para aparecer na grama e no asfalto. */
+function chevrons() {
+  const m = new Mesher();
+  const line = [{ x: -0.6, z: -1.1 }, { x: 0.6, z: 0 }, { x: -0.6, z: 1.1 }];
+  m.ribbon(line, -0.55, 0.55, 0, "#10233f");
+  m.ribbon(line, -0.3, 0.3, 0.02, "#3d9bff");
+  const mesh = new InstancedMesh(m.build(), new MeshBasicMaterial({ vertexColors: true, side: DoubleSide, toneMapped: false, depthTest: false, transparent: true }), LINKS);
+  mesh.count = 0;
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 2;
+  return mesh;
+}
+
 /** Placa branca com a seta do movimento; com "LIVRE" embaixo quando ele não espera a luz. */
 function turnTexture(turn: Turn, free: boolean) {
   const c = document.createElement("canvas");
@@ -224,7 +242,9 @@ export class View {
   private treeMesh = new Map<TreeKind, InstancedMesh>();
   private bodies = new Map<BodyKind, InstancedMesh>();
   private weather: Weather;
-  private handles: { node: number; g: Group }[] = [];
+  /** Setinhas de onde dá para ligar: uma por faixa de cada ponta solta. */
+  private links: { node: number; x: number; z: number; dx: number; dz: number; turn: number }[] = [];
+  private chevrons = chevrons();
   private control = new Group();
   private lamps: { node: Node; key: string; mats: Record<"verde" | "amarelo" | "vermelho", MeshBasicMaterial>; bar: MeshBasicMaterial }[] = [];
   private ray = new Raycaster();
@@ -332,7 +352,7 @@ export class View {
     this.grid.visible = false;
     this.scene.add(this.grid);
     this.routes.frustumCulled = false;
-    this.scene.add(this.roads, this.ghost, this.spot, this.control, this.routes, this.trail, this.rail, this.over3, this.model, this.heat.mesh);
+    this.scene.add(this.roads, this.ghost, this.spot, this.control, this.routes, this.trail, this.rail, this.over3, this.model, this.heat.mesh, this.chevrons);
     this.model.visible = this.model.frustumCulled = false;
     this.rail.visible = this.rail.frustumCulled = false;
     this.rail.renderOrder = 2;
@@ -345,7 +365,6 @@ export class View {
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.12;
     this.controls.minDistance = 60;
-    this.controls.maxDistance = 1150;
     this.controls.minPolarAngle = 0.1;
     this.controls.maxPolarAngle = 1.25;
     this.controls.mouseButtons = { LEFT: MOUSE.PAN, MIDDLE: MOUSE.DOLLY, RIGHT: MOUSE.ROTATE };
@@ -465,30 +484,10 @@ export class View {
     this.model.material.color.set(ok ? "#ffffff" : "#ff6a5a");
   }
 
-  /** Seta pequena num ponto redondo: o mesmo desenho em todas as conexões. */
-  private arrow(m: Mesher, o: V, d: V, color: string) {
-    const r = { x: -d.z, z: d.x };
-    m.poly(Array.from({ length: 20 }, (_, i) => ({ x: o.x + Math.cos((i / 10) * Math.PI) * 1.45, z: o.z + Math.sin((i / 10) * Math.PI) * 1.45 })), 0.66, color);
-    const at = (f: number, w: number) => ({ x: o.x + (d.x * f + r.x * w) * 0.8, z: o.z + (d.z * f + r.z * w) * 0.8 });
-    for (const w of [-1, 1]) m.ribbon([at(-0.5, w), at(0.6, 0)], -0.24, 0.24, 0.7, "#ffffff");
-  }
-
   private marker(m: Mesher) {
     const mesh = new Mesh(m.build(), new MeshBasicMaterial({ vertexColors: true, side: DoubleSide, depthTest: false }));
     mesh.renderOrder = 3;
     return mesh;
-  }
-
-  /** Uma seta por faixa na ponta solta, no sentido de quem anda nela. */
-  private tips(n: Node, color: string) {
-    const arm = this.net.armsOf(n.id)[0];
-    const m = new Mesher();
-    for (const [count, d] of [[lanesIn(arm), { x: -arm.dir.x, z: -arm.dir.z }], [lanesOut(arm), arm.dir]] as const)
-      for (let l = 0; l < count; l++) {
-        const lat = laneAt(arm.edge.cls, l);
-        this.arrow(m, { x: -d.z * lat, z: d.x * lat }, d, color);
-      }
-    return this.marker(m);
   }
 
   /** Pórtico com a placa, no ponto em que a fila faz perder. */
@@ -694,6 +693,10 @@ export class View {
     const [w, h] = [Math.max(1, box.clientWidth), Math.max(1, box.clientHeight)];
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
+    // Até onde a câmera se afasta, por tamanho de mapa: mais longe que isso o jogo fica lento. Em pé a tela é
+    // estreita e mostra bem menos chão, então pode ir um pouco além.
+    const far = BUILD.x > 230 ? 950 : BUILD.x > 160 ? 900 : 750;
+    this.controls.maxDistance = w < h ? far * 1.25 : far;
     this.camera.setViewOffset(w, h, 0, this.covered / 2 - (w < h ? 60 : this.selected === null ? 36 : -12), w, h);
   }
 
@@ -1033,18 +1036,16 @@ export class View {
       mesh.count = n;
       mesh.instanceMatrix.needsUpdate = true;
     }
-    for (const h of this.handles) {
-      this.scene.remove(h.g);
-      h.g.traverse((o) => { if (o instanceof Mesh) { o.geometry.dispose(); (o.material as Material).dispose(); } });
-    }
-    this.handles = [];
+    this.links = [];
     for (const n of this.net.nodes.values()) {
-      if (n.place || this.net.degree(n.id) !== 1) continue;
-      const g = new Group();
-      g.add(this.tips(n, n.fixed ? "#ff8a1f" : "#14201f"));
-      g.position.set(n.x, 0, n.z);
-      this.handles.push({ node: n.id, g });
-      this.scene.add(g);
+      if (n.place || n.deco || this.net.degree(n.id) !== 1) continue;
+      const arm = this.net.armsOf(n.id)[0];
+      // No sentido de quem anda em cada faixa: umas chegam à ponta, outras saem dela.
+      for (const [count, d] of [[lanesIn(arm), { x: -arm.dir.x, z: -arm.dir.z }], [lanesOut(arm), arm.dir]] as const)
+        for (let l = 0; l < count; l++) {
+          const lat = laneAt(arm.edge.cls, l);
+          this.links.push({ node: n.id, x: n.x, z: n.z, dx: -d.z * lat, dz: d.x * lat, turn: -Math.atan2(d.z, d.x) });
+        }
     }
     this.signal();
   }
@@ -1188,14 +1189,38 @@ export class View {
     }
   }
 
+  /** As setinhas aparecem no Construir com o Ligar aceso e têm um tamanho mínimo na tela, para dar para ver de longe. */
+  private showLinks(building: boolean) {
+    const on = building && this.tool.kind === "via" && this.aids.ligar && this.selected === null;
+    this.chevrons.visible = on;
+    if (!on) return;
+    // Metros que um pixel cobre a um metro de distância.
+    const pixel = (2 * Math.tan((this.camera.fov * Math.PI) / 360)) / (this.canvas.clientHeight || 1);
+    const up = new Vector3(0, 1, 0);
+    const at = new Vector3();
+    const size = new Vector3();
+    let n = 0;
+    for (const l of this.links) {
+      // Some na ponta de onde a via está saindo e onde os lugares por faixa estão à mostra.
+      if ((this.from?.kind === "node" && this.from.id === l.node) || (l.node === this.gated && this.rail.visible)) continue;
+      at.set(l.x + l.dx, 0.7, l.z + l.dz);
+      const grow = Math.max(1, (CHEVRON_PX * pixel * this.camera.position.distanceTo(at)) / CHEVRON);
+      size.setScalar(grow);
+      // De longe as faixas se afastam um pouco, para as setinhas não virarem um borrão.
+      const spread = Math.max(1, grow * 0.65);
+      at.set(l.x + l.dx * spread, 0.7, l.z + l.dz * spread);
+      this.quat.setFromAxisAngle(up, l.turn);
+      this.chevrons.setMatrixAt(n++, this.tmp.compose(at, this.quat, size));
+      if (n === LINKS) break;
+    }
+    this.chevrons.count = n;
+    this.chevrons.instanceMatrix.needsUpdate = true;
+  }
+
   render(now: number) {
     this.trace();
     const g = this.game;
     const building = g.phase === "obra";
-    for (const h of this.handles) {
-      h.g.visible = building && this.tool.kind === "via" && !(h.node === this.gated && this.rail.visible);
-      h.g.visible &&= !(this.from?.kind === "node" && this.from.id === h.node);
-    }
     this.showGrid();
     this.model.visible = this.hasModel && building && this.selected === null && (this.over !== null || this.modelHeld);
     this.over3.visible &&= building && this.selected === null;
@@ -1226,6 +1251,7 @@ export class View {
       if (this.camera.position.distanceTo(this.fly.at) < 0.3) this.fly = null;
     }
     this.controls.update();
+    this.showLinks(building);
     const t = this.controls.target;
     t.x = Math.max(-REACH.x, Math.min(REACH.x, t.x));
     t.z = Math.max(-REACH.z, Math.min(REACH.z, t.z));
