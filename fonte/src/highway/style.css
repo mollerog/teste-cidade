@@ -252,3 +252,19 @@ button[aria-pressed="true"] { border-color: var(--tinta); background: var(--tint
 #inicio button b { font-size: 18px; }
 #inicio button small { color: var(--suave); font-size: 13.5px; font-weight: 500; }
 .sandbox #de, .sandbox #dias-lista small, .sandbox #painel span:has(#relogio) { display: none; }
+#piores { position: fixed; top: 68px; left: 12px; z-index: 2; width: 268px; border-radius: 10px; background: var(--papel); overflow: hidden; }
+#piores #piores-titulo { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 36px; padding: 0 12px; border: 0; background: none; font-size: 13px; }
+#piores-titulo[aria-expanded="true"] svg { transform: rotate(180deg); }
+#piores button:focus-visible { outline-offset: -3px; }
+#piores-lista button, #fim-piores button { display: flex; gap: 9px; align-items: center; width: 100%; padding: 5px 12px; border: 0; border-radius: 0; background: none; font-size: 13.5px; line-height: 1.25; text-align: left; }
+#piores-lista button:hover, #fim-piores button:hover { background: #fff; }
+#piores-lista small, #fim-piores small { display: block; color: var(--suave); font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; }
+#piores-lista i, #fim-piores i, .no[data-pior]::before { display: inline-grid; flex: none; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #b3261e; color: #fff; font-size: 13px; font-style: normal; font-weight: 700; }
+#legenda { display: flex; gap: 8px; align-items: center; margin: 0; padding: 6px 12px 9px; color: var(--suave); font-size: 12px; }
+#piores #lentidao { min-height: 32px; margin: 0 12px 10px; padding: 0 10px; font-size: 12.5px; }
+#legenda i { flex: 1; height: 7px; border-radius: 4px; background: linear-gradient(90deg, #1fae5f, #f6c31c, #e0281b); }
+.no[data-pior] { padding-left: 4px; border-color: #b3261e; background: #fff; color: var(--tinta); }
+.no[data-pior]:hover { background: #fff; }
+#nos .no[data-pior]::before { content: attr(data-pior); margin-right: 6px; }
+#fim-piores { margin: 0 0 14px; border-radius: 10px; background: #f4e8d2; overflow: hidden; }
+@media (max-width: 720px) { #piores { top: 164px; right: 12px; left: auto; } body:has(#piores:not([hidden])) #nota { top: 208px; } #rotas { z-index: 3; } }

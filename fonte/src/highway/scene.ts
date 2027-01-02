@@ -7,6 +7,7 @@ import {
 import { MapControls } from "three/examples/jsm/controls/MapControls.js";
 import { Path, rng, type V } from "./geo";
 import { BUILD, WORLD, type Cls, type Height, type Place } from "./levels";
+import { HeatMap } from "./heat";
 import { Mesher } from "./mesher";
 import { cutOf, flips, gapOf, halfOf, laneKey, lanesIn, lanesOut, LANE, laneAt, Net, oneWay, SPEC, type Arm, type Node, type Plan, type Route, type Snap, type Turn } from "./net";
 import { movements, type Movement } from "./tools/links";
@@ -254,6 +255,8 @@ export class View {
   private routes = new Mesh(undefined, new MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.95, side: DoubleSide, toneMapped: false }));
   private trail = new Mesh(undefined, new MeshBasicMaterial({ vertexColors: true, side: DoubleSide, toneMapped: false, depthTest: false }));
   private rail = new Mesh(undefined, new MeshBasicMaterial({ vertexColors: true, side: DoubleSide, toneMapped: false, depthTest: false }));
+  /** Cores da lentidão por cima das faixas. */
+  readonly heat = new HeatMap();
   private keys = new Set<string>();
   private fly: { target: Vector3; at: Vector3 } | null = null;
   private home0: { target: Vector3; at: Vector3 } | null = null;
@@ -328,7 +331,7 @@ export class View {
     this.grid.visible = false;
     this.scene.add(this.grid);
     this.routes.frustumCulled = false;
-    this.scene.add(this.roads, this.ghost, this.spot, this.control, this.routes, this.trail, this.rail, this.over3, this.model);
+    this.scene.add(this.roads, this.ghost, this.spot, this.control, this.routes, this.trail, this.rail, this.over3, this.model, this.heat.mesh);
     this.model.visible = this.model.frustumCulled = false;
     this.rail.visible = this.rail.frustumCulled = false;
     this.rail.renderOrder = 2;
