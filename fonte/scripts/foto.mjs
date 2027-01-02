@@ -30,6 +30,10 @@ const report = await page.evaluate(() => {
   for (let i = 0; i < 30 * 75; i++) game.step(1 / 30);
   view.refresh();
 
+  // Um primeiro quadro acende o sol do dia; dali em diante a foto escolhe a própria luz, sem chuva.
+  Object.defineProperty(game, "wet", { get: () => 0 });
+  view.render(performance.now());
+  view.weather.update = () => {};
   // Luz de fim de tarde.
   const Color = view.scene.background.constructor;
   const Texture = view.signs.pare.constructor;
