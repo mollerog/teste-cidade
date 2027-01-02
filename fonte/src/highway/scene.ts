@@ -13,7 +13,7 @@ import { movements, type Movement } from "./tools/links";
 import { routePath, shapeOf } from "./junction";
 import { ghostGeometry, poleSpot, roadGeometry, routeGeometry, tripGeometry, Y } from "./roads";
 import type { Brush } from "./sandbox";
-import { SIGN, type Car, type Traffic } from "./traffic";
+import { signAt, type Car, type Traffic } from "./traffic";
 import { plantTrees, townGeometry, treeGeometry, vehicleGeometry, type BodyKind, type Tree, type TreeKind } from "./town";
 
 const PAINTS = ["#f4f1ea", "#d8dadb", "#3b4046", "#b83227", "#2e5f94", "#e3b23a", "#5f7f5a", "#8a8f94"];
@@ -443,8 +443,8 @@ export class View {
   /** Pórtico com a placa, no ponto em que a fila faz perder. */
   private gantry(p: Place) {
     const path = new Path(p.line);
-    const at = path.at(SIGN);
-    const d = path.dir(SIGN);
+    const at = path.at(signAt(p.line));
+    const d = path.dir(signAt(p.line));
     const half = halfOf(p.cls) + 1.6;
     const g = new Group();
     g.position.set(at.x, 0, at.z);
