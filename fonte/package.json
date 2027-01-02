@@ -8,6 +8,7 @@
     "check": "vite build --ssr scripts/check-highway.ts --outDir node_modules/.check --logLevel warn && node node_modules/.check/check-highway.js",
     "check:tools": "vite build --ssr scripts/check-tools.ts --outDir node_modules/.check --logLevel warn && node node_modules/.check/check-tools.js",
     "check:maps": "vite build --ssr scripts/check-maps.ts --outDir node_modules/.check --logLevel warn && node node_modules/.check/check-maps.js facil && node node_modules/.check/check-maps.js medio && node node_modules/.check/check-maps.js dificil",
+    "check:missions": "vite build --ssr scripts/check-missions.ts --outDir node_modules/.check --logLevel warn && node node_modules/.check/check-missions.js facil && node node_modules/.check/check-missions.js medio && node node_modules/.check/check-missions.js dificil",
     "types": "tsc --noEmit -p ."
   },
   "dependencies": {

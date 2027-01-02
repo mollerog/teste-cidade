@@ -1,6 +1,7 @@
 import { add, bezier, cross, crossings, dist, dot, lerp, minRadius, neg, Path, right, unit, type V } from "./geo";
 import { routePath } from "./junction";
 import { branchOff, OPEN, type Side, type Strip } from "./tools/branch";
+import { Relief } from "./relief";
 import { BUILD, WORLD, type Base, type Cls, type Height, type Level } from "./levels";
 
 export const LANE = 3.3;
@@ -249,12 +250,14 @@ export class Net {
   private arms = new Map<number, Arm[]>();
   private paths = new Map<number, Path>();
   readonly river: Path;
+  readonly relief: Relief;
   /** Construções que não podem ser atravessadas. */
   blocks: Block[] = [];
 
   /** Com `scenery`, monta só as ruas do cenário, que não recebem obra nem trânsito. */
   constructor(readonly level: Level, readonly scenery = false) {
     this.river = new Path(bezierLine(level.river.line));
+    this.relief = new Relief(level);
     if (scenery) this.seedStreets();
     else {
       this.blocks = level.blocks;
@@ -626,7 +629,7 @@ export class Net {
   }
 
   inWater(p: V, pad = 0) {
-    return this.river.nearest(p).d < this.level.river.width / 2 + pad;
+    return p.z > (this.level.sea ?? Infinity) - pad || this.river.nearest(p).d < this.level.river.width / 2 + pad;
   }
 
   /** Rampa da via; obra salva quando a rampa era mais curta sobe no espaço que tem. */
@@ -1193,6 +1196,17 @@ export class Net {
         knots.push(hit.sa);
       }
     }
+    const { crossings: most } = this.level;
+    if (most !== undefined) {
+      const over = (p: Path) => crossings(p, this.river).length;
+      const mine = over(path);
+      if (mine && mine + [...this.edges.values()].reduce((sum, e) => sum + over(this.path(e)), 0) > most) return most === 1 ? "Só uma travessia é permitida no canal. Alargue a que já existe ou demola ela antes." : `Só ${most} travessias são permitidas na água.`;
+    }
+    if (!this.relief.flat) for (let s = 1; s < l; s += 2.5) {
+      if (this.hidden(path, level, s) || !this.relief.blocks(path.at(s), half)) continue;
+      this.snag = s;
+      return level < 0 ? "A boca do túnel cairia dentro da serra. Comece e termine mais longe dela." : "A serra só se atravessa por túnel.";
+    }
     // Saída rente, nova ou que já existia: ela se afasta da via devagar.
     const rente = [from, to].some((s, i) => s.kind === "edge" ? s.side : s.kind === "node" && !s.side && dist(path.at(i ? l : 0), s.p) > 0.5);
     for (let s = 1; s < l; s += 2.5) {
@@ -1308,6 +1322,7 @@ export class Net {
     if (Math.abs(c.x) + r > BUILD.x - 4 || Math.abs(c.z) + r > BUILD.z - 4) return "Fora da área de obra.";
     if (path.pts.some((p) => this.inWater(p, 6)) || this.inWater(c)) return "A rotatória precisa de terra firme.";
     if (this.blocks.some((b) => dist(b, c) < b.r + half + r)) return "Há construções no caminho.";
+    if (this.relief.blocks(c, half + r)) return "A rotatória não cabe na serra.";
     for (const n of this.nodes.values()) {
       if (n.deco) continue;
       const d = dist(n, c);

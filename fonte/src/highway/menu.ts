@@ -1,4 +1,6 @@
-import { DIFFICULTIES, LEVELS, levelId, saveKey, type Difficulty } from "./levels";
+import { DIFFICULTIES, levelId, saveKey, type Difficulty } from "./levels";
+
+import { MISSION_KEY, MISSIONS } from "./missions";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const NAME: Record<Difficulty, string> = { facil: "Fácil", medio: "Médio", dificil: "Difícil" };
@@ -20,14 +22,12 @@ function starsOf(id: string) {
 
 /** Abre a tela de início. `play` recebe o modo escolhido. */
 export function openMenu(play: (mode: Difficulty | "sandbox") => void) {
-  const mission = LEVELS[0];
-  const show = (panel: "modos" | "dificuldades", focus = true) => {
-    $("modos").hidden = panel !== "modos";
-    $("dificuldades").hidden = panel !== "dificuldades";
+  const show = (panel: "modos" | "missoes" | "dificuldades", focus = true) => {
+    for (const id of ["modos", "missoes", "dificuldades"]) $(id).hidden = panel !== id;
     if (focus) $(panel).querySelector<HTMLElement>(".via-placa")!.focus();
   };
 
-  $("dificuldades-lista").replaceChildren(...DIFFICULTIES.map((d) => {
+  const sizes = (mission: (typeof MISSIONS)[number]["level"]) => $("dificuldades-lista").replaceChildren(...DIFFICULTIES.map((d) => {
     const more = d === "facil" ? undefined : mission.more?.[d];
     const places = [...mission.places, ...(more?.places ?? [])];
     const gates = places.filter((p) => p.gate).length;
@@ -44,15 +44,46 @@ export function openMenu(play: (mode: Difficulty | "sandbox") => void) {
     const stars = b.querySelector("i")!;
     stars.textContent = `★ ${won}/${mission.days.length * 3}`;
     stars.setAttribute("aria-label", `${won} de ${mission.days.length * 3} estrelas`);
-    b.onclick = () => play(d);
+    b.onclick = () => {
+      try {
+        sessionStorage.setItem(MISSION_KEY, mission.id);
+      } catch {
+        // Sem armazenamento: abre a primeira missão.
+      }
+      play(d);
+    };
     return b;
   }));
 
-  $("campanha").onclick = () => show("dificuldades");
+  $("missoes-lista").replaceChildren(...MISSIONS.map(({ id, challenge, level }, i) => {
+    const total = level.days.length * 3 * DIFFICULTIES.length;
+    const won = DIFFICULTIES.reduce((sum, d) => sum + starsOf(levelId(id, d)), 0);
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "via-placa";
+    b.dataset.missao = id;
+    b.innerHTML = `<span><b></b><small></small></span><i></i>`;
+    b.querySelector("b")!.textContent = `${i + 1}. ${level.title}`;
+    b.querySelector("small")!.textContent = challenge;
+    const stars = b.querySelector("i")!;
+    stars.textContent = `★ ${won}/${total}`;
+    stars.setAttribute("aria-label", `${won} de ${total} estrelas`);
+    b.onclick = () => {
+      sizes(level);
+      $("dificuldades-titulo").textContent = `${level.title}: escolha o tamanho do mapa.`;
+      show("dificuldades");
+    };
+    return b;
+  }));
+
+  $("campanha").onclick = () => show("missoes");
+  $("missoes-voltar").onclick = () => show("modos");
   $("livre").onclick = () => play("sandbox");
-  $("menu-voltar").onclick = () => show("modos");
+  $("menu-voltar").onclick = () => show("missoes");
   addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !$("dificuldades").hidden) show("modos");
+    if (e.key !== "Escape") return;
+    if (!$("dificuldades").hidden) show("missoes");
+    else if (!$("missoes").hidden) show("modos");
   });
   show("modos", false);
   $("inicio").hidden = false;

@@ -7,6 +7,7 @@ import { buildInterchange } from "./interchange";
 import { openMenu } from "./menu";
 import { atGrade, laneNames, shapeOf } from "./junction";
 import { lanesIn, lanesOut, laneKey, rampOf, RISE, spanOf, TIMES, MAX_PHASES, Net, oneWay, SPEC, type Arm, type Mode, type Node, type Rule, type State } from "./net";
+import { MISSIONS, missionIndex } from "./missions";
 import { KEYS } from "./maps";
 import { sandboxPanels } from "./panels";
 import { sandboxLevel, SceneryHand, type Brush } from "./sandbox";
@@ -17,7 +18,7 @@ import { signAt, Traffic } from "./traffic";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const all = (q: string) => [...document.querySelectorAll<HTMLButtonElement>(q)];
-const level = PLAY === "sandbox" ? sandboxLevel() : LEVELS[0];
+const level = PLAY === "sandbox" ? sandboxLevel() : MISSIONS[missionIndex()].level;
 const net = new Net(level);
 const game = new Traffic(net, level);
 const jam = new Jam(net, game);
