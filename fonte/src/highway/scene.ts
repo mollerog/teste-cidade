@@ -8,7 +8,7 @@ import { MapControls } from "three/examples/jsm/controls/MapControls.js";
 import { Path, rng, type V } from "./geo";
 import { BUILD, WORLD, type Cls, type Height, type Place } from "./levels";
 import { Mesher } from "./mesher";
-import { gapOf, halfOf, laneKey, lanesIn, LANE, laneAt, Net, oneWay, SPEC, type Arm, type Node, type Plan, type Route, type Snap, type Turn } from "./net";
+import { flips, gapOf, halfOf, laneKey, lanesIn, LANE, laneAt, Net, oneWay, SPEC, type Arm, type Node, type Plan, type Route, type Snap, type Turn } from "./net";
 import { movements, type Movement } from "./tools/links";
 import { routePath, shapeOf } from "./junction";
 import { ghostGeometry, poleSpot, roadGeometry, routeGeometry, tripGeometry, Y } from "./roads";
@@ -733,18 +733,18 @@ export class View {
     const s = this.net.snap(p, from, this.aids.ligar);
     if (s.kind === "node") {
       const cls = this.tool.kind === "via" ? this.tool.cls : null;
-      const gates = cls ? this.net.gates(s.id, cls, !this.from) : [];
+      const gates = cls ? this.net.gates(s.id, cls, this.from ? flips(this.from) : undefined) : [];
       if (!cls || !gates.length) return this.hold(s, "na ponta da via");
-      const on = this.shift ? s : this.net.sided(s, p, cls, !this.from);
+      const on = this.shift ? s : this.net.sided(s, p, cls, flips(this.from), !this.from);
       const side = on.kind === "node" ? on.side : undefined;
-      this.gates(s.p, gates, side?.lane);
+      this.gates(s.p, gates, side);
       this.gated = s.id;
-      return this.hold(on, side ? (gates.length > 1 ? `na faixa ${side.lane ? "de fora" : "de dentro"} da ponta` : "nas faixas deste sentido") : "no centro da ponta");
+      return this.hold(on, side ? (gates.filter((g) => g.side.k === side.k).length > 1 ? `na faixa ${side.lane ? "de fora" : "de dentro"}` : "na ponta") + (side.k > 0 ? ", saindo dela" : ", chegando nela") : "no centro da ponta");
     }
     if (s.kind === "edge") {
       const cls = this.tool.kind === "via" ? this.tool.cls : null;
       if (cls && oneWay(cls) && !this.net.edges.get(s.id)!.ring) {
-        const on = this.shift ? s : this.net.sided(s, p, cls, !this.from);
+        const on = this.shift ? s : this.net.sided(s, p, cls, !this.from || flips(this.from));
         this.choices(on, cls);
         if (on.kind === "edge" && on.side) {
           const n = SPEC[this.net.edges.get(s.id)!.cls].lanes[on.side.k > 0 ? 0 : 1];
@@ -798,7 +798,7 @@ export class View {
     const { lanes } = SPEC[e.cls];
     for (const k of [1, -1] as const) {
       const n = lanes[k > 0 ? 0 : 1];
-      for (let l = Math.max(0, n - (this.from ? 1 : SPEC[cls].lanes[0])); l < n; l++) {
+      for (let l = Math.max(0, n - (this.from && !flips(this.from) ? 1 : SPEC[cls].lanes[0])); l < n; l++) {
         const lat = k * laneAt(e.cls, l);
         const on = s.side?.k === k && s.side.lane === l;
         round(lat, on ? 2 : 1.45, 0.66, on ? "#1fa37a" : "#14201f");
@@ -820,14 +820,16 @@ export class View {
   /** Ponta com os lugares à mostra: o anel dela some para não cobrir. */
   private gated = 0;
   /** O mesmo na ponta da via: um ponto por faixa e o losango no centro. */
-  private gates(c: V, list: { side: { k: number; lane: number }; p: V }[], on?: number) {
+  private gates(c: V, list: { side: { k: number; lane: number }; p: V; d: V }[], on?: { k: number; lane: number }) {
     const m = new Mesher();
     const round = (o: V, rad: number, y: number, color: string, n = 20) => m.poly(Array.from({ length: n }, (_, i) => ({ x: o.x + Math.cos((i / n) * Math.PI * 2) * rad, z: o.z + Math.sin((i / n) * Math.PI * 2) * rad })), y, color);
     round(c, on === undefined ? 1.9 : 1.1, 0.66, on === undefined ? "#1fa37a" : "#14201f", 4);
     for (const g of list) if (Math.hypot(g.p.x - c.x, g.p.z - c.z) > 0.5) {
-      const now = g.side.lane === on;
+      const now = g.side.lane === on?.lane && g.side.k === on.k;
       round(g.p, now ? 2 : 1.45, 0.66, now ? "#1fa37a" : "#14201f");
-      round(g.p, now ? 0.9 : 0.6, 0.7, "#ffffff");
+      const [z, r] = [now ? 1.1 : 0.8, { x: -g.d.z, z: g.d.x }];
+      const spot = (f: number, w: number) => ({ x: g.p.x + g.d.x * f * z + r.x * w * z, z: g.p.z + g.d.z * f * z + r.z * w * z });
+      for (const w of [-1, 1]) m.ribbon([spot(-0.5, w), spot(0.6, 0)], -0.24, 0.24, 0.7, "#ffffff");
     }
     this.rail.geometry.dispose();
     this.rail.geometry = m.build();

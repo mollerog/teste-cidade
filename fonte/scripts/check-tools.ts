@@ -278,6 +278,14 @@ const pick = (net: Net, x: number, z: number, X: number, Z: number, min: number)
   const b = build(road);
   const [q1, q2] = [go(b, "avenida-unica", true, 0, { x: -10, z: -14 }), go(b, "avenida-unica", false, 0, { x: -10, z: -45 })];
   check("avenida se reparte em duas vias de duas faixas", q1.ok && q2.ok && b.routesAt(q2.n).length === 4 && !shapeOf(b, q2.n).pairs.length, [q1.why, q2.why, b.routesAt(q2.n).length]);
+  const f = build(road);
+  for (const [lane, x, z] of [[0, -10, -42], [1, -20, -52]]) {
+    const tip = f.snap({ x: -50, z: -30 }) as Snap & { kind: "node" };
+    const on = f.sided(tip, f.gates(tip.id, "rua-unica", false)[lane].p, "rua-unica", true, true);
+    const plan = f.plan(on, { kind: "free", p: { x, z } }, "rua-unica", 0);
+    const end = plan.pts[plan.pts.length - 1];
+    check(`começar na contramão, faixa ${lane + 1}, faz a via chegar na ponta`, f.build(plan) && Math.hypot(end.x + 50, end.z + 30) < 7, plan.why);
+  }
   const keep = b.save(); b.load(keep);
   check("salvar e abrir mantém a ponta repartida", b.routesAt(b.nodes.get(q2.n.id)!).length === 4 && !b.unsound());
   // A avenida do leste vira duas vias separadas e volta a se juntar.
