@@ -1,6 +1,6 @@
 import { add, crossings, dist, dot, Path, type V } from "../geo";
 import type { Cls, Height } from "../levels";
-import { armKey, Net, oneWay, signature, type Node, type Snap } from "../net";
+import { armKey, Net, oneWay, signature, SPEC, type Node, type Snap } from "../net";
 
 type Arms = { key: string; dir: V }[];
 /** Pedaço da obra copiado, com o centro em (0, 0). */
@@ -51,7 +51,7 @@ export function turnClip(clip: Clip, rad: number) {
 export function flipClip(clip: Clip, axis: "x" | "z"): Clip {
   const c = change(clip, (p) => ({ ...p, [axis]: -p[axis] }), !clip.mirrored);
   // O trânsito continua pela direita, então alça, rotatória e mão única trocam de sentido.
-  return { ...c, edges: c.edges.map((e) => (oneWay(e.cls) ? { ...e, pts: [...e.pts].reverse() } : e)) };
+  return { ...c, edges: c.edges.map((e) => (SPEC[e.cls].lanes[0] !== SPEC[e.cls].lanes[1] ? { ...e, pts: [...e.pts].reverse() } : e)) };
 }
 
 /** Encosta a ponta solta mais próxima numa via ou ponta que já existe. */

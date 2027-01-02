@@ -858,14 +858,14 @@ function leftAction(): string {
   if (n) return view.sheet.tab === "rotas" && view.sheet.lane && building ? "Escolha uma saída" : "";
   if (!building) return "";
   const { tool } = view;
-  if (view.hand) return view.over === "via" ? view.hand.tip : "";
+  if (view.hand) return view.over === "via" ? view.hand.tip + (view.hand.tip && view.hand === view.widener && !view.hand.busy ? ". Arraste para mais (Shift: não encaixar)" : "") : "";
   if (tool.kind === "trocar") return view.over === "via" ? swapText() : "";
   if (tool.kind !== "via") return "";
   if (tool.draw === "rotatoria" && !view.from) return "Marcar o centro";
   if (!view.from) return view.snapped ? `Começar ${view.snapped}` : "";
   if (tool.draw === "arco" && !view.bend) return "Marcar o canto";
   const p = view.planned;
-  return p ? (p.ok ? `${p.ring ? `Raio ${p.ring.r} m. ` : ""}Construir por ${money(p.cost)}${view.snapped ? `, ${view.snapped}` : ""}` : p.why) : "";
+  return p ? (p.ok ? `${p.ring ? `Raio ${p.ring.r} m. ` : ""}Construir por ${money(p.cost)}${p.strips?.length ? " com a faixa nova" : ""}${view.snapped ? `, ${view.snapped}` : ""}` : p.why) : "";
 }
 
 function pointerAids() {
@@ -931,6 +931,7 @@ function grip() {
     : tool.kind === "copiar" ? new CopyHand(view, net, hooks) : null;
   was?.cancel();
 }
+view.widener = new StretchHand(view, net, hooks, 1);
 const press = (b: HTMLElement, on: boolean) => b.setAttribute("aria-pressed", String(on));
 function draw() {
   const p = game.phase;

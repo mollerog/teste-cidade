@@ -4,6 +4,7 @@ import { Net, SPEC } from "../src/highway/net";
 import { copyEdges, flipClip, paste, turnClip } from "../src/highway/tools/clip";
 import { allowReturns, choices, cutRoutes, jammed, keepLanes, movements, reserve, resetRoutes, returns, setMovement, signOf, turnSign } from "../src/highway/tools/links";
 import { attempt, changeLanes, demolish, runOf, stretchOf } from "../src/highway/tools/stretch";
+import { shapeOf } from "../src/highway/junction";
 import { Traffic } from "../src/highway/traffic";
 
 const level = LEVELS[0];
@@ -204,6 +205,58 @@ const pick = (net: Net, x: number, z: number, X: number, Z: number, min: number)
   }
   check("misturas de regras não batem nem travam", !bad.length, bad);
   console.log("     menor número de viagens entre as misturas:", low);
+}
+
+// ---- Saída e entrada por um lado só ----
+{
+  const road: Step[] = [[-145, -80, -32, -64, "avenida"]];
+  const side = (cls: Cls, lat: number, leaving = true, base = road) => {
+    const net = build(base);
+    const e = at(net, -86, -71);
+    const path = net.path(e);
+    const s = path.nearest({ x: -86, z: -71 }).s;
+    const spot = (d: number, l: number) => { const t = path.dir(s + d); const c = path.at(s + d); return { x: c.x - t.z * l, z: c.z + t.x * l }; };
+    const p = spot(0, lat);
+    const on = net.sided(net.snap(p), p, cls, leaving);
+    const far = { kind: "free" as const, p: spot((leaving ? 42 : -42) * Math.sign(lat || 1), Math.sign(lat || 1) * (lat < 0 ? 26 : 45)) };
+    const before = net.spent;
+    const plan = leaving ? net.plan(on, far, cls, 0) : net.plan(far, on, cls, 0);
+    const done = net.build(plan);
+    return { net, plan, done, on, added: net.spent - before, n: [...net.nodes.values()].find((x) => net.isJunction(x)) };
+  };
+  const turns = (r: ReturnType<typeof side>) => !r.n ? -1 : r.net.routesAt(r.n!).filter((x) => x.turn !== "reto").length;
+  const one = side("rua-unica", 5);
+  check("saída de um lado só constrói", one.done, one.plan.why);
+  check("quem vem no outro sentido não entra nela", turns(one) === 1 && shapeOf(one.net, one.n!).pairs.length === 0, [one.plan.why, turns(one)]);
+  const mid = side("rua-unica", 0);
+  check("no centro nasce o cruzamento completo", mid.done && turns(mid) > 1 && shapeOf(mid.net, mid.n!).pairs.length > 0, mid.plan.why);
+  const two = side("avenida-unica", 5);
+  check("saída de duas faixas abre uma faixa antes", two.done && [...two.net.edges.values()].some((e) => e.cls === "avenida~3-2") && shapeOf(two.net, two.n!).pairs.length === 0 && two.plan.strips!.length === 1, two.plan.why);
+  check("o preço mostrado já inclui a faixa nova", Math.abs(two.added - two.plan.cost) <= 1, [two.added, two.plan.cost]);
+  const inner = side("avenida-unica", 2.4);
+  check("da faixa de dentro, as duas já existem", inner.done && shapeOf(inner.net, inner.n!).pairs.length === 0 && !inner.plan.strips!.length && mine(inner.net).every((e) => !e.cls.includes("~")), inner.plan.why);
+  const three = side("avenida-tripla", 2.4);
+  check("três faixas saem a partir da faixa de dentro", three.done && shapeOf(three.net, three.n!).pairs.length === 0 && three.plan.strips!.length === 1, three.plan.why);
+  const many = side("avenida-tripla", 5);
+  check("três faixas da faixa de fora explica o limite", !many.done && many.plan.why.includes("limite"), many.plan.why);
+  const back = side("avenida-unica", -5);
+  check("no sentido contrário também", back.done && back.plan.strips!.length === 1, back.plan.why);
+  const into = side("avenida-unica", 5, false);
+  check("entrada de duas faixas abre uma faixa depois", into.done && shapeOf(into.net, into.n!).soft && into.plan.strips!.length === 1, into.plan.why);
+  const wide = side("avenida-unica", 5, true, [[-145, -80, -32, -64, "rodovia"]]);
+  check("funciona na rodovia", wide.done, wide.plan.why);
+  // Trânsito de verdade: quem vem do oeste desce por uma alça de duas faixas, sem passar no cruzamento.
+  for (const cls of ["rua-unica", "avenida-unica"] as Cls[]) {
+    const net = build(T);
+    const snap = (x: number, z: number, leaving: boolean) => net.sided(net.snap({ x, z }), { x, z }, cls, leaving);
+    const plan = net.plan(snap(-95, -41, true), snap(-35, 62, false), cls, 0);
+    const ok = net.build(plan);
+    const sides = [plan.from, plan.to].every((x) => x.kind === "edge" && x.side);
+    const lit = (m: Net) => { net.preset.call(m, [...m.nodes.values()].find((x) => m.isJunction(x) && Math.abs(x.x + 30) < 4 && x.z < 0)!, "semaforo"); return m; };
+    const [plain, r] = [run(lit(build(T)), 1), run(lit(net), 1)];
+    check(`trânsito usa a alça de ${cls} sem bater`, ok && sides && !r.crash && r.t.served >= plain.t.served, [plan.why, sides, r.crash]);
+    console.log("     com alça:", r.t.phase, r.t.served, r.t.meanWait.toFixed(1), "| sem:", plain.t.phase, plain.t.served, plain.t.meanWait.toFixed(1));
+  }
 }
 
 // ---- Copiar ----

@@ -1,8 +1,8 @@
 import { add, arc, cross, dist, neg, Path, right, type V } from "./geo";
 import { BUILD, type Cls } from "./levels";
-import { armDivide, axisOf, shapeOf } from "./junction";
+import { axisOf, shapeOf } from "./junction";
 import { Mesher } from "./mesher";
-import { divideAt, gapOf, halfOf, isFast, LANE, laneKey, lanesIn, laneAt, Net, oneWay, PORTAL, SPEC, type Arm, type Edge, type Node, type Plan } from "./net";
+import { gapOf, halfOf, sidesOf, isFast, LANE, laneKey, lanesIn, lanesOut, laneAt, Net, oneWay, PORTAL, SPEC, type Arm, type Edge, type Node, type Plan } from "./net";
 
 const C = {
   walk: "#c9bda6", shoulder: "#b9ae97", kerb: "#e6dcc8", road: "#474a50", fast: "#3f4349", white: "#f2eee2", yellow: "#f0b62e",
@@ -102,22 +102,45 @@ function elbow(m: Mesher, n: Node, arms: Arm[]) {
     const rim = path.pts.map((p, i) => {
       // Nas pontas vale o rumo exato da via, para não sobrar fresta na emenda.
       const r = right(i === 0 ? neg(a.out.dir(a.setback)) : i === path.pts.length - 1 ? b.out.dir(b.setback) : path.dir(path.cum[i]));
-      const w = a.half + ((b.half - a.half) * i) / (path.pts.length - 1) + grow;
-      return [add(p, r, -w), add(p, r, w)];
+      const t = i / (path.pts.length - 1);
+      const ease = t * t * (3 - 2 * t);
+      return [add(p, r, -(a.right + (b.left - a.right) * ease) - grow), add(p, r, a.left + (b.right - a.left) * ease + grow)];
     });
     for (let i = 1; i < rim.length; i++) m.poly([rim[i - 1][0], rim[i - 1][1], rim[i][1], rim[i][0]], y, color);
   }
-  const same = a.edge.cls === b.edge.cls && (a.atA !== b.atA || (!oneWay(a.edge.cls) && !divideAt(a.edge.cls)));
-  if (!same || n.custom) return false;
+  const same = a.edge.cls === b.edge.cls && (a.atA !== b.atA || SPEC[a.edge.cls].lanes[0] === SPEC[a.edge.cls].lanes[1]);
+  if (!same || n.custom) {
+    if (!n.deco) guides(m, path, a, b);
+    return false;
+  }
   lanes(new Deck(m, path, () => 0, 1), a.edge.cls, 0, path.length, 0, path.length);
   return true;
+}
+
+/** Linhas das faixas que seguem de uma via para a outra, com a faixa a mais abrindo ou fechando no meio. */
+function guides(m: Mesher, path: Path, a: Arm, b: Arm) {
+  const ease = (s: number) => { const t = s / path.length; return t * t * (3 - 2 * t); };
+  const along = (p: number, q: number) => new Path(path.pts.map((v, i) => add(v, right(path.dir(path.cum[i])), p + (q - p) * ease(path.cum[i]))));
+  // De um lado os carros vão de `a` para `b`; do outro, voltam.
+  for (const [k, here, there] of [[1, lanesIn(a), lanesOut(b)], [-1, lanesOut(a), lanesIn(b)]] as const) {
+    if (!here || !there) continue;
+    for (let l = 1; l < Math.min(here, there) + +(here !== there); l++) {
+      const [p, q] = [a, b].map((x) => k * (laneAt(x.edge.cls, l) - LANE / 2));
+      const line = along(p, q);
+      for (let s = 0.5; s + 1 < line.length; s += 7.5) m.ribbon(line.cut(s, Math.min(line.length, s + 3)), -0.075, 0.075, Y.mark, C.white);
+    }
+  }
+  if (oneWay(a.edge.cls) && oneWay(b.edge.cls) && a.atA !== b.atA) {
+    const [p, q] = a.atA ? [a.left, b.right] : [-a.right, -b.left];
+    m.ribbon(along(p - Math.sign(p) * 0.25, q - Math.sign(q) * 0.25).pts, -0.08, 0.08, Y.mark, C.yellow);
+  }
 }
 
 /** Piso do encontro das vias, com as esquinas arredondadas. */
 function junction(m: Mesher, n: Node, arms: Arm[]) {
   const centre = { x: n.x, z: n.z };
   for (const [grow, y, pick] of [[WALK, Y.walk, verge], [0.28, Y.kerb, () => C.kerb], [0, Y.road, tone]] as const) {
-    const side = (a: Arm, k: number) => add(a.out.at(a.setback), right(a.out.dir(a.setback)), k * (a.half + grow));
+    const side = (a: Arm, k: number) => add(a.out.at(a.setback), right(a.out.dir(a.setback)), k * ((k > 0 ? a.right : a.left) + grow));
     const rim: V[] = [];
     if (arms.length === 1) {
       const a = arms[0];
@@ -126,7 +149,7 @@ function junction(m: Mesher, n: Node, arms: Arm[]) {
       for (let i = 1; i < 10; i++) {
         const t = back - Math.PI / 2 + (i / 10) * Math.PI;
         // Ponta quase reta, para um corte curto aparecer como corte.
-        const [out, lat] = [Math.cos(t - back) * (0.8 + grow * 0.6), Math.sin(t - back) * (a.half + grow)];
+        const [out, lat] = [Math.cos(t - back) * (0.8 + grow * 0.6), Math.sin(t - back) * ((t < back ? a.right : a.left) + grow)];
         rim.push({ x: n.x - a.dir.x * out + a.dir.z * lat, z: n.z - a.dir.z * out - a.dir.x * lat });
       }
     } else {
@@ -157,20 +180,19 @@ function junction(m: Mesher, n: Node, arms: Arm[]) {
 function crossMarks(m: Mesher, net: Net, n: Node, arms: Arm[]) {
   const shape = n.deco ? null : shapeOf(net, n);
   for (const a of arms) {
-    const w = a.half;
     const b = a.setback;
     const { cls } = a.edge;
     const keys = Array.from({ length: lanesIn(a) }, (_, l) => laneKey(a, l));
     // A faixa de pedestre só existe onde alguém precisa parar.
     const stops = keys.map((k) => !shape || n.mode === "semaforo" || shape.busy.has(k));
     if (a.out.length < b + 9) continue;
-    if (stops.some(Boolean) && !a.edge.ring) for (let l = -w + 0.35; l < w - 0.4; l += 1.05) {
-      if (Math.abs(l + 0.27 - armDivide(a)) > SPEC[cls].median) patch(m, a.out, b + 0.9, b + 3.7, l, l + 0.55, C.white);
+    if (stops.some(Boolean) && !a.edge.ring) for (let l = -a.left + 0.35; l < a.right - 0.4; l += 1.05) {
+      if (Math.abs(l + 0.27) > SPEC[cls].median) patch(m, a.out, b + 0.9, b + 3.7, l, l + 0.55, C.white);
     }
     if (!shape) continue;
     const line = b + gapOf(a.edge) + net.stopOf(n.id, a).back;
     keys.forEach((key, lane) => {
-      const mid = laneAt(cls, lane, a.atA);
+      const mid = laneAt(cls, lane);
       const turns = new Set(shape.routes.filter((k) => k.key === key).map((k) => k.turn as string));
       // Quem chega anda à esquerda de quem sai.
       if (stops[lane]) patch(m, a.out, line, line + 0.45, -mid - LANE / 2 + 0.12, -mid + LANE / 2 - 0.12, C.white);
@@ -193,7 +215,7 @@ function jointMarks(m: Mesher, net: Net, n: Node, arms: Arm[]) {
   axes(m, shape.through);
   for (const a of arms) for (let l = 0; l < lanesIn(a); l++) {
     if (shape.routes.some((r) => r.key === laneKey(a, l)) || a.out.length < a.setback + 14) continue;
-    const mid = laneAt(a.edge.cls, l, a.atA);
+    const mid = laneAt(a.edge.cls, l);
     for (let d = a.setback + 2; d < a.setback + 11; d += 1.8) patch(m, a.out, d, d + 0.6, -mid - LANE / 2 + 0.3, -mid + LANE / 2 - 0.3, C.yellow);
   }
 }
@@ -207,9 +229,8 @@ function axes(m: Mesher, through: [Arm, Arm][]) {
     else for (const k of [-0.2, 0.2]) d.band(0, axis.length, k - 0.08, k + 0.08, Y.mark, C.yellow);
     for (const arm of [a, b]) {
       const c = new Deck(m, arm.out, () => 0, 2);
-      const o = armDivide(arm);
-      if (SPEC[arm.edge.cls].median) divider(c, arm.setback, Math.min(arm.out.length, arm.setback + gapOf(arm.edge) + 0.5), arm.edge.cls, o);
-      else for (const k of [o - 0.2, o + 0.2]) c.band(arm.setback, Math.min(arm.out.length, arm.setback + gapOf(arm.edge) + 0.5), k - 0.08, k + 0.08, Y.mark, C.yellow);
+      if (SPEC[arm.edge.cls].median) divider(c, arm.setback, Math.min(arm.out.length, arm.setback + gapOf(arm.edge) + 0.5), arm.edge.cls);
+      else for (const k of [-0.2, 0.2]) c.band(arm.setback, Math.min(arm.out.length, arm.setback + gapOf(arm.edge) + 0.5), k - 0.08, k + 0.08, Y.mark, C.yellow);
     }
   }
 }
@@ -259,24 +280,23 @@ function divider(d: Deck, s0: number, s1: number, cls: Cls, at = 0) {
 /** Pintura de faixas, conforme o tipo da via. */
 function lanes(d: Deck, cls: Cls, a: number, b: number, m0: number, m1: number) {
   const { lanes: [go, back], median } = SPEC[cls];
-  const half = halfOf(cls);
+  const [left, side] = sidesOf(cls);
   const line = (lat: number, s0: number, s1: number, color: string) => d.band(s0, s1, lat - 0.08, lat + 0.08, Y.mark, color);
   if (back) {
-    const o = divideAt(cls);
     if (median) {
-      divider(d, m0, m1, cls, o);
-      for (const k of [-1, 1]) line(o + k * (median - 0.2), m0, m1, C.yellow);
-    } else if (go + back === 2) d.dashes(m0, m1, o, 0.16, 2.4, 2.4, C.yellow);
-    else for (const k of [-0.2, 0.2]) line(o + k, m0, m1, C.yellow);
-    for (let i = 1; i < go; i++) d.dashes(m0, m1, o + median + LANE * i, 0.15, 3, 4.5, C.white);
-    for (let i = 1; i < back; i++) d.dashes(m0, m1, o - median - LANE * i, 0.15, 3, 4.5, C.white);
+      divider(d, m0, m1, cls);
+      for (const k of [-1, 1]) line(k * (median - 0.2), m0, m1, C.yellow);
+    } else if (go + back === 2) d.dashes(m0, m1, 0, 0.16, 2.4, 2.4, C.yellow);
+    else for (const k of [-0.2, 0.2]) line(k, m0, m1, C.yellow);
+    for (let i = 1; i < go; i++) d.dashes(m0, m1, median + LANE * i, 0.15, 3, 4.5, C.white);
+    for (let i = 1; i < back; i++) d.dashes(m0, m1, -median - LANE * i, 0.15, 3, 4.5, C.white);
   } else {
     // Mão única: linha amarela à esquerda de quem anda e setas de sentido.
-    line(-half + 0.25, a, b, C.yellow);
-    for (let i = 1; i < go; i++) d.dashes(m0, m1, -half + LANE * i, 0.15, 3, 4.5, C.white);
+    line(-left + 0.25, a, b, C.yellow);
+    for (let i = 1; i < go; i++) d.dashes(m0, m1, -left + LANE * i, 0.15, 3, 4.5, C.white);
     for (let s = m0 + 14; s < m1 - 12; s += 34) for (let i = 0; i < go; i++) d.arrow(s, laneAt(cls, i));
   }
-  if (isFast(cls)) for (const k of back ? [-1, 1] : [1]) line(k * (half - 0.2), a, b, C.white);
+  if (isFast(cls)) for (const k of back ? [-left + 0.2, side - 0.2] : [side - 0.2]) line(k, a, b, C.white);
 }
 
 function road(m: Mesher, net: Net, e: Edge) {
@@ -287,33 +307,35 @@ function road(m: Mesher, net: Net, e: Edge) {
   // Fora da área de obra quem desenha esta pista é o cenário.
   if (root.place) while (Math.abs(path.at(s0).x) > BUILD.x || Math.abs(path.at(s0).z) > BUILD.z) s0 += 0.25;
   const half = halfOf(e.cls);
+  const [left, side] = sidesOf(e.cls);
   const d = new Deck(m, path, (s) => net.heightAt(path, e.level, s), net.scenery ? 7 : e.pts.length < 3 && e.level === 0 ? 4 : 2.5);
   const spans: [number, number][] = e.level < 0 ? [[s0, PORTAL + 1], [path.length - PORTAL - 1, s1]] : [[s0, s1]];
   for (const [a, b] of spans) {
     if (b <= a) continue;
-    d.band(a, b, -half - WALK, half + WALK, Y.walk, verge(e.cls));
-    d.band(a, b, -half - 0.28, half + 0.28, Y.kerb, C.kerb);
-    d.band(a, b, -half, half, Y.road, tone(e.cls));
+    d.band(a, b, -left - WALK, side + WALK, Y.walk, verge(e.cls));
+    d.band(a, b, -left - 0.28, side + 0.28, Y.kerb, C.kerb);
+    d.band(a, b, -left, side, Y.road, tone(e.cls));
     const [m0, m1] = [a + (s0 === a && net.armsOf(e.a).length > 2 ? gapOf(e) + 0.5 : 0), b - (s1 === b && net.armsOf(e.b).length > 2 ? gapOf(e) + 0.5 : 0)];
     if (m1 - m0 < 2) continue;
     lanes(d, e.cls, a, b, m0, m1);
   }
   if (e.level < 0) for (const atA of [true, false]) portal(m, path, atA, half);
-  else raise(m, net, e, d, s0, s1, half);
+  else raise(m, net, e, d, s0, s1);
   return m;
 }
 
 /** Laterais, guarda-corpo e pilares de tudo que sobe do chão. */
-function raise(m: Mesher, net: Net, e: Edge, d: Deck, s0: number, s1: number, half: number) {
+function raise(m: Mesher, net: Net, e: Edge, d: Deck, s0: number, s1: number) {
   const { path } = d;
-  const w = half + WALK;
+  const [left, side] = sidesOf(e.cls);
+  const half = (left + side) / 2;
   let from = -1;
   for (let s = s0; s <= s1 + 2; s += 2) {
     const up = s <= s1 && d.rise(s) > 0.12;
     if (up && from < 0) from = s;
     if (up || from < 0) continue;
     const to = Math.min(s1, s);
-    for (const k of [-w, w]) {
+    for (const k of [-left - WALK, side + WALK]) {
       // Aterro até certa altura; dali em diante, só a laje.
       const wet = (x: number) => net.inWater(path.at(x), 1);
       let a = from;
@@ -330,7 +352,7 @@ function raise(m: Mesher, net: Net, e: Edge, d: Deck, s0: number, s1: number, ha
     from = -1;
   }
   for (let s = s0 + 6; s < s1 - 6; s += e.level > 0 ? 12 : 9) {
-    const p = path.at(s);
+    const p = add(path.at(s), right(path.dir(s)), (side - left) / 2);
     const h = d.rise(s);
     if (h < 2.9 && !net.inWater(p, 0)) continue;
     const others = [...net.edges.values()].filter((o) => o !== e && o.level >= 0);
@@ -388,6 +410,25 @@ export function roadGeometry(net: Net) {
   return m.build();
 }
 
+/** Metros em que a faixa a mais abre ou fecha. */
+export const TAPER = 18;
+/** Faixa a mais por cima do asfalto, entre dois afastamentos do eixo, afunilada nas pontas que abrem ou fecham. */
+export function taper(m: Mesher, path: Path, from: number, to: number, open: boolean, close: boolean, color: string) {
+  const n = Math.max(2, Math.ceil(path.length / 1.5));
+  const t = (x: number) => { const k = Math.max(0, Math.min(1, x / TAPER)); return k * k * (3 - 2 * k); };
+  const row = Array.from({ length: n + 1 }, (_, i) => {
+    const s = (path.length * i) / n;
+    const w = Math.min(open ? t(s) : 1, close ? t(path.length - s) : 1);
+    const r = right(path.dir(s));
+    return [add(path.at(s), r, from), add(path.at(s), r, from + (to - from) * w)];
+  });
+  for (let i = 1; i <= n; i++) {
+    m.poly([row[i - 1][0], row[i - 1][1], row[i][1], row[i][0]], 0.53, color);
+    const [a, b] = [row[i - 1][1], row[i][1]];
+    m.ribbon([a, b], -0.2, 0.2, 0.56, "#fff6dd");
+  }
+}
+
 /** Desenho transparente da via que o jogador está puxando. */
 export function ghostGeometry(net: Net, plan: Plan) {
   const m = new Mesher();
@@ -395,10 +436,22 @@ export function ghostGeometry(net: Net, plan: Plan) {
   const half = halfOf(plan.cls);
   const d = new Deck(m, path, (s) => Math.max(0, net.heightAt(path, plan.level, s)), plan.ring ? 1 : 2.5);
   const c0 = plan.ok ? "#1fa37a" : "#e0392b";
+  for (const s of plan.strips ?? []) taper(m, new Path(s.pts), s.from, s.to, s.open, s.close, c0);
+  const [left, side] = sidesOf(plan.cls);
   const spans: [number, number][] = plan.level < 0 && path.length > PORTAL * 2 + 2 ? [[0, PORTAL], [path.length - PORTAL, path.length]] : [[0, path.length]];
+  // Encaixada num lado só, a prévia começa na faixa escolhida, e não no eixo da outra via.
+  const skip = (s: Plan["from"], at: (d: number) => V) => {
+    if (s.kind !== "edge" || !s.side || !net.edges.has(s.id)) return 0;
+    const e = net.edges.get(s.id)!;
+    let d = 0;
+    while (d < 20 && net.path(e).nearest(at(d)).d < laneAt(e.cls, s.side.lane)) d += 0.5;
+    return d;
+  };
+  spans[0][0] += skip(plan.from, (x) => path.at(x));
+  spans[spans.length - 1][1] -= skip(plan.to, (x) => path.at(path.length - x));
   for (const [a, b] of spans) {
-    d.band(a, b, -half, half, 0.5, c0);
-    for (const k of [-half - 0.25, half + 0.25]) d.band(a, b, k - 0.25, k + 0.25, 0.52, "#fff6dd");
+    d.band(a, b, -left, side, 0.5, c0);
+    for (const k of [-left - 0.25, side + 0.25]) d.band(a, b, k - 0.25, k + 0.25, 0.52, "#fff6dd");
   }
   if (oneWay(plan.cls)) for (let s = 8; s < path.length - 6; s += 16) d.arrow(s, 0, "#ffffff", 0.56);
   if (spans.length > 1) d.dashes(PORTAL, path.length - PORTAL, 0, half * 1.2, 3, 2.5, c0);

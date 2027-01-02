@@ -8,7 +8,7 @@ import { MapControls } from "three/examples/jsm/controls/MapControls.js";
 import { Path, rng, type V } from "./geo";
 import { BUILD, WORLD, type Cls, type Height, type Place } from "./levels";
 import { Mesher } from "./mesher";
-import { gapOf, halfOf, laneKey, lanesIn, LANE, laneAt, Net, type Arm, type Node, type Plan, type Route, type Snap, type Turn } from "./net";
+import { gapOf, halfOf, laneKey, lanesIn, LANE, laneAt, Net, oneWay, SPEC, type Arm, type Node, type Plan, type Route, type Snap, type Turn } from "./net";
 import { movements, type Movement } from "./tools/links";
 import { routePath, shapeOf } from "./junction";
 import { ghostGeometry, poleSpot, roadGeometry, routeGeometry, tripGeometry, Y } from "./roads";
@@ -192,6 +192,9 @@ export class View {
   readonly controls: MapControls;
   tool: Tool = { kind: "via", cls: "avenida", level: 0, draw: "curva" };
   hand: Hand | null = null;
+  /** Ferramenta emprestada pelo Construir quando o mouse está na beira de uma via: ela ganha uma faixa. */
+  widener: (Hand & { beside(p: V): boolean }) | null = null;
+  private shift = false;
   /** Ajudas de encaixe. */
   aids = { ligar: true, guias: true, angulo: false, grade: false, emendar: true };
   /** Em que o ponto sob o mouse encaixou, em palavras; vazio quando está solto. */
@@ -338,6 +341,7 @@ export class View {
       if (e.isPrimary && e.button === 0) this.down = { x: e.clientX, y: e.clientY, touch: e.pointerType === "touch" };
       // Com dois dedos é câmera, não obra.
       if (!e.isPrimary) this.down = null;
+      if (e.isPrimary && e.button === 0) this.lend(this.at(e), e);
       if (this.down && this.handy) this.hand!.down?.(e, this.at(e));
       else if (!e.isPrimary && this.hand?.grabs) this.hand.cancel();
     });
@@ -374,6 +378,17 @@ export class View {
   /** A ferramenta atual cuida do mouse? */
   private get handy() {
     return !!this.hand && this.game.phase === "obra" && this.selected === null;
+  }
+
+  /** No Construir, a beira de uma via pronta põe faixa nela. No toque não há prévia, então lá isso fica só na ferramenta Faixas. */
+  private lend(p: V | null, e: PointerEvent) {
+    const w = this.widener;
+    if (!w || this.tool.kind !== "via" || w.busy) return;
+    const free = this.game.phase === "obra" && this.selected === null && !this.from && this.tool.draw !== "rotatoria" && this.tool.level === 0;
+    const on = !!p && free && this.aids.ligar && e.pointerType !== "touch" && !e.shiftKey && (e.type === "pointerdown" || !e.buttons) && !this.junctionAt(p) && w.beside(p);
+    if (on === (this.hand === w)) return;
+    if (!on) w.cancel();
+    this.hand = on ? w : null;
   }
 
   paintOver(m: Mesher | null) {
@@ -507,7 +522,7 @@ export class View {
     const p = arm.out.at(d);
     const t = arm.out.dir(d);
     const spot = (l: number) => {
-      const k = laneAt(arm.edge.cls, l, arm.atA !== out) * (out ? 1 : -1);
+      const k = laneAt(arm.edge.cls, l) * (out ? 1 : -1);
       return this.project(p.x - t.z * k, 0.4, p.z + t.x * k);
     };
     const here = spot(lane);
@@ -526,7 +541,7 @@ export class View {
     const d = arm.setback + gapOf(arm.edge) + this.net.stopOf(n.id, arm).back;
     const p = arm.out.at(d);
     const t = arm.out.dir(d);
-    const k = -laneAt(arm.edge.cls, lane, arm.atA);
+    const k = -laneAt(arm.edge.cls, lane);
     return this.project(p.x - t.z * k - t.x * 14, 0.4, p.z + t.x * k - t.z * 14);
   }
 
@@ -537,18 +552,18 @@ export class View {
       // Na tela estreita ela fica ao lado da via, para não sair da tela.
       const s = arm.setback + 6;
       const [c, u] = [arm.out.at(s), arm.out.dir(s)];
-      return this.project(c.x - u.z * (arm.half + 5), 0.4, c.z + u.x * (arm.half + 5));
+      return this.project(c.x - u.z * (arm.right + 5), 0.4, c.z + u.x * (arm.right + 5));
     }
     const d = Math.min(arm.out.length, arm.setback + gapOf(arm.edge) + this.net.stopOf(n.id, arm).back + 7 + lanes * 3.4);
     const p = arm.out.at(d);
     const t = arm.out.dir(d);
-    const k = -laneAt(arm.edge.cls, (lanes - 1) / 2, arm.atA);
+    const k = -laneAt(arm.edge.cls, (lanes - 1) / 2);
     return this.project(p.x - t.z * k, 0.4, p.z + t.x * k);
   }
 
   polePoint(n: Node, arm: Arm) {
     const { p, t, left } = poleSpot(this.net, n, arm);
-    const k = (arm.half + 1.6) * (left ? -1 : 1);
+    const k = left ? -arm.right - 1.6 : arm.left + 1.6;
     return this.project(p.x + t.z * k, 1, p.z - t.x * k);
   }
 
@@ -616,6 +631,8 @@ export class View {
 
   private move(e: PointerEvent) {
     const p = this.at(e);
+    this.shift = e.shiftKey;
+    this.lend(p, e);
     this.over = null;
     this.snapped = "";
     this.rail.visible = false;
@@ -634,6 +651,7 @@ export class View {
     }
     this.controls.enablePan = !(this.down?.touch && this.from) && !this.hand?.grabs;
     if (this.hand) {
+      this.spot.visible = false;
       this.over = this.hand.move(p, e) ? "via" : null;
       this.canvas.style.cursor = this.hand.grabs ? "crosshair" : this.over ? "pointer" : "grab";
       return;
@@ -655,7 +673,7 @@ export class View {
     const s = this.aim(p);
     this.canvas.style.cursor = s.kind === "free" && !this.from ? "grab" : "crosshair";
     this.over = s.kind === "free" ? "chao" : "ponto";
-    this.spot.visible = !!this.snapped;
+    this.spot.visible = !!this.snapped && !this.rail.visible;
     this.spot.position.set(s.p.x, 0.6, s.p.z);
     if (this.from) this.sketch(s);
   }
@@ -670,6 +688,17 @@ export class View {
     const s = this.net.snap(p, from, this.aids.ligar);
     if (s.kind === "node") return this.hold(s, "na ponta da via");
     if (s.kind === "edge") {
+      const cls = this.tool.kind === "via" ? this.tool.cls : null;
+      if (cls && oneWay(cls) && !this.net.edges.get(s.id)!.ring) {
+        const on = this.shift ? s : this.net.sided(s, p, cls, !this.from);
+        this.choices(on, cls);
+        if (on.kind === "edge" && on.side) {
+          const n = SPEC[this.net.edges.get(s.id)!.cls].lanes[on.side.k > 0 ? 0 : 1];
+          const which = n < 2 ? "" : on.side.lane === n - 1 ? "na faixa de fora, " : on.side.lane ? "na faixa do meio, " : "na faixa de dentro, ";
+          return this.hold(on, `${which}só deste sentido${matchMedia("(pointer: coarse)").matches ? "" : " (Shift: centro)"}`);
+        }
+        return this.hold(on, "no centro, com cruzamento completo");
+      }
       // Com o ângulo ligado, a reta procura a chegada em ângulo reto.
       const flat = this.aids.angulo && origin && draw !== "curva" ? this.net.square(origin, s) : null;
       return flat ? this.hold(flat, "em ângulo reto com a via") : this.hold(s, "na via");
@@ -703,6 +732,37 @@ export class View {
     return s;
   }
 
+  /** Uma seta por faixa em que a via pode encaixar e um losango no centro; a escolhida fica cheia. */
+  private choices(s: Snap, cls: Cls) {
+    if (s.kind !== "edge") return;
+    const e = this.net.edges.get(s.id)!;
+    const t = this.net.path(e).dir(s.s);
+    const r = { x: -t.z, z: t.x };
+    const m = new Mesher();
+    const at = (lat: number, fw: number, side: number) => ({ x: s.p.x + r.x * (lat + side) + t.x * fw, z: s.p.z + r.z * (lat + side) + t.z * fw });
+    const round = (lat: number, rad: number, y: number, color: string) => m.poly(Array.from({ length: 20 }, (_, i) => at(lat, Math.cos((i / 10) * Math.PI) * rad, Math.sin((i / 10) * Math.PI) * rad)), y, color);
+    const { lanes } = SPEC[e.cls];
+    for (const k of [1, -1] as const) {
+      const n = lanes[k > 0 ? 0 : 1];
+      for (let l = Math.max(0, n - (this.from ? 1 : SPEC[cls].lanes[0])); l < n; l++) {
+        const lat = k * laneAt(e.cls, l);
+        const on = s.side?.k === k && s.side.lane === l;
+        round(lat, on ? 2 : 1.45, 0.66, on ? "#1fa37a" : "#14201f");
+        const big = on ? 1.1 : 0.8;
+        for (const w of [-1, 1]) m.ribbon([at(lat, -0.5 * big * k, w * big), at(lat, 0.6 * big * k, 0)], -0.24, 0.24, 0.7, "#ffffff");
+      }
+    }
+    if (lanes[1]) {
+      const on = !s.side;
+      const d = on ? 1.9 : 1.1;
+      m.poly([at(0, d, 0), at(0, 0, d), at(0, -d, 0), at(0, 0, -d)], 0.72, on ? "#1fa37a" : "#14201f");
+      m.poly([at(0, d * 0.5, 0), at(0, 0, d * 0.5), at(0, -d * 0.5, 0), at(0, 0, -d * 0.5)], 0.74, "#ffffff");
+    }
+    this.rail.geometry.dispose();
+    this.rail.geometry = m.build();
+    this.rail.visible = true;
+  }
+
   private hold(s: Snap, name: string) {
     this.snapped = name;
     return s;
@@ -729,6 +789,7 @@ export class View {
     this.controls.enablePan = !this.hand?.grabs;
     const p = this.at(e);
     if (!p) return;
+    this.shift = e.shiftKey;
     // Clicar num cruzamento abre a edição, a não ser que uma via esteja sendo puxada.
     const ringing = this.tool.kind === "via" && this.tool.draw === "rotatoria" && this.game.phase === "obra" && this.selected === null;
     if (!this.from && !ringing && (this.tool.kind === "via" || this.tool.kind === "nada" || this.game.phase !== "obra")) {
@@ -856,13 +917,13 @@ export class View {
   private post(n: Node, arm: Arm, rules: string[], moves: Movement[]) {
     const { p, t, d, left } = poleSpot(this.net, n, arm);
     const side = left ? -1 : 1;
-    const base = (arm.half + 1.3) * side;
+    const base = left ? -arm.right - 1.3 : arm.left + 1.3;
     // x local cresce para a direita de quem chega; o poste olha para quem chega.
     const post = new Group();
     post.position.set(p.x + t.z * base, 0, p.z - t.x * base);
     post.rotation.y = Math.atan2(t.x, t.z);
     const light = n.mode === "semaforo";
-    const lanes = Array.from({ length: lanesIn(arm) }, (_, l) => laneAt(arm.edge.cls, l, arm.atA));
+    const lanes = Array.from({ length: lanesIn(arm) }, (_, l) => laneAt(arm.edge.cls, l));
     // Afastamento de cada faixa medido a partir do poste.
     const over = lanes.map((l) => l - base);
     const lit = over.map((_, l) => !light || this.net.litLane(n, laneKey(arm, l)));
