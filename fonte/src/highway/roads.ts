@@ -2,7 +2,7 @@ import { add, arc, bezier, cross, dist, dot, neg, Path, right, type V } from "./
 import { BUILD, type Cls } from "./levels";
 import { axisOf, shapeOf } from "./junction";
 import { Mesher } from "./mesher";
-import { cutOf, gapOf, halfOf, sidesOf, isFast, LANE, laneKey, lanesIn, lanesOut, laneAt, laneShift, Net, oneWay, PORTAL, SPEC, type Arm, type Edge, type Node, type Plan, type Spur } from "./net";
+import { cutOf, gapOf, halfOf, sidesOf, isFast, LANE, laneKey, lanesIn, lanesOut, laneAt, Net, oneWay, PORTAL, SPEC, spurFrame, type Arm, type Edge, type Node, type Plan, type Spur, laneShift } from "./net";
 
 const C = {
   walk: "#c9bda6", shoulder: "#b9ae97", kerb: "#e6dcc8", road: "#474a50", fast: "#3f4349", white: "#f2eee2", yellow: "#f0b62e",
@@ -93,7 +93,7 @@ function arrow(m: Mesher, out: Path, d: number, lat: number, turns: Set<string>)
 }
 
 /** Emenda ou cotovelo entre duas vias: um arco só, com as bordas paralelas ao eixo. */
-function elbow(m: Mesher, n: Node, arms: Arm[], plain = false) {
+function elbow(m: Mesher, n: Node, arms: Arm[], plain = false, f?: V) {
   // O arco anda no sentido em que a via foi desenhada, para as faixas caírem do lado certo.
   const [a, b] = !arms[0].atA || arms[1].atA ? arms : [arms[1], arms[0]];
   const path = new Path(arc(a.out.at(a.setback), neg(a.out.dir(a.setback)), b.out.at(b.setback), b.out.dir(b.setback)));
@@ -113,7 +113,10 @@ function elbow(m: Mesher, n: Node, arms: Arm[], plain = false) {
     if (!n.deco) guides(m, path, a, b);
     return false;
   }
-  lanes(new Deck(m, path, () => 0, 1), a.edge.cls, 0, path.length, 0, path.length);
+  const l = path.length;
+  // `f`: uma via sai daqui pela direita desse rumo, e a borda desse lado fica com ela.
+  const open = f && (dot(path.dir(l / 2), f) > 0 ? 1 : 0);
+  lanes(new Deck(m, path, () => 0, 1), a.edge.cls, 0, l, 0, l, 0, l, [0, 1].map((k) => (k === open ? [0, 0] : [0, l]) as [number, number]));
   return true;
 }
 
@@ -139,50 +142,94 @@ function guides(m: Mesher, path: Path, a: Arm, b: Arm) {
   }
 }
 
+/** Da borda do asfalto até a linha pintada, na via nova e na principal. */
+const INSET = 0.22;
+
+/** O bico da saída lateral: a borda de cada via e onde as duas linhas pintadas se encontram. */
+function goreOf(net: Net, spur: Spur) {
+  const { kid, along, other, f, leaving } = spur;
+  const { at, across } = spurFrame(net, spur);
+  const e = dot(along.dir, f) > 0 ? along.right : along.left;
+  const inn = leaving ? -kid.left : kid.right;
+  const rim = (s: number, side = inn) => add(kid.out.at(s), right(kid.out.dir(s)), side);
+  const nose = kid.spur!.inner;
+  const back = (from: number, wide: (s: number) => number) => { let s = from; while (s > 0 && wide(s) > 0) s -= 0.25; return Math.max(0, s); };
+  // As linhas se encontram antes de o asfalto das duas vias se separar.
+  const split = back(nose, (s) => across(rim(s)).y - e);
+  // Na faixa própria as duas já nascem juntas, na divisa, e só depois se afastam dela.
+  const own = split < 0.5;
+  const inset = (d: number) => INSET * (own ? Math.min(1, Math.max(0, d / 6)) : 1);
+  const line = (s: number) => rim(s, inn + (leaving ? 1 : -1) * inset(s));
+  const edge = (x: number) => e - inset(x);
+  const tip = own ? 0 : back(nose, (s) => across(line(s)).y - edge(nose));
+  // Canto de fora: a borda larga da via principal termina em `turn` e a da via nova começa em `join`.
+  const wide = dot(other.dir, f) > 0 ? other.right : other.left;
+  const out = leaving ? kid.right : -kid.left;
+  const corner = across(rim(kid.spur!.outer, out)).x;
+  // Quanto mais virada a saída, mais aberto o canto, para o carro não subir na calçada.
+  const leg = Math.max(4, 6 * Math.tan(Math.min(2, net.bendOf(spur)) / 2));
+  return { e, inn, rim, line, edge, nose, split, tip, at, across, wide, out, corner, turn: corner - leg, join: Math.min(kid.out.length, kid.spur!.outer + leg) };
+}
+
 /** Saída ou entrada lateral: a via principal segue inteira e a nova se solta dela, com um bico pintado entre as duas. */
 function spurred(m: Mesher, net: Net, n: Node, { kid, along, other, f, leaving }: Spur, whole = true) {
   if (whole) {
-    if (!elbow(m, n, [other, along], true) && !oneWay(along.edge.cls)) axes(m, [[other, along]]);
+    if (!elbow(m, n, [other, along], true, isFast(kid.edge.cls) ? f : undefined) && !oneWay(along.edge.cls)) axes(m, [[other, along]]);
   }
-  const r = right(f);
-  // Coordenadas no rumo da via: x para a frente, y para fora.
-  const way = leaving ? 1 : -1;
-  const at = (x: number, y: number) => add(add(n, f, x * way), r, y);
-  const rim = (s: number, side: number) => add(kid.out.at(s), right(kid.out.dir(s)), side);
-  const x = (p: V) => ((p.x - n.x) * f.x + (p.z - n.z) * f.z) * way;
-  const edge = (a: Arm) => (dot(a.dir, f) > 0 ? a.right : a.left);
-  const [out, inn] = leaving ? [kid.right, -kid.left] : [-kid.left, kid.right];
-  const { outer, inner } = kid.spur!;
+  const { at, across, rim, inn, e: near, line, edge, nose, split, tip, wide, out, corner, turn, join } = goreOf(net, { kid, along, other, f, leaving });
+  const x = (p: V) => across(p).x;
   const cls = kid.edge.cls;
   // Canto de fora, arredondado.
+  const bend = (grow: number) => {
+    const c = at(corner, wide + grow);
+    const [p, q] = [at(turn, wide + grow), rim(join, out + Math.sign(out) * grow)];
+    return Array.from({ length: 9 }, (_, i) => { const u = i / 8; return { x: (1 - u) ** 2 * p.x + 2 * u * (1 - u) * c.x + u * u * q.x, z: (1 - u) ** 2 * p.z + 2 * u * (1 - u) * c.z + u * u * q.z }; });
+  };
   for (const [grow, y, color] of [[WALK, Y.walk, verge(cls)], [0.28, Y.kerb, C.kerb], [0, Y.road, tone(cls)]] as const) {
-    const e = edge(other) + grow;
-    const c = at(x(rim(outer, out)), e);
-    const [p, q] = [at(x(c) - 4, e), rim(Math.min(kid.out.length, outer + 4), out + Math.sign(out) * grow)];
-    const curve = Array.from({ length: 9 }, (_, i) => { const u = i / 8; return { x: (1 - u) ** 2 * p.x + 2 * u * (1 - u) * c.x + u * u * q.x, z: (1 - u) ** 2 * p.z + 2 * u * (1 - u) * c.z + u * u * q.z }; });
-    const core = at(x(c), edge(other) - 0.5);
+    const curve = bend(grow);
+    const core = at(corner, wide - 0.5);
     for (let i = 1; i < curve.length; i++) m.poly([core, curve[i - 1], curve[i]], y, color);
   }
   // Faixa extra que vira a saída: o asfalto dela segue inteiro até a via nova.
-  if (edge(other) > edge(along) + 1) m.poly([at(-3, edge(other) - LANE), at(-3, edge(other)), rim(outer + 2, out), rim(outer + 2, inn)], Y.road, tone(cls));
+  if (wide > near + 1) m.poly([at(-3, wide - LANE), at(-3, wide), rim(kid.spur!.outer + 2, out), rim(kid.spur!.outer + 2, inn)], Y.road, tone(cls));
   // Bico entre as duas, até a folga da calçada.
-  const e = edge(along);
-  const gap = (s: number) => { const p = rim(s, inn); return (p.x - n.x) * r.x + (p.z - n.z) * r.z - e; };
-  let s0 = inner;
-  while (s0 > 0 && gap(s0) > 0) s0 -= 0.25;
-  const steps = Math.max(1, Math.ceil((inner - s0) / 1));
-  const foot = (s: number) => at(x(rim(s, inn)), e);
+  const steps = Math.max(1, Math.ceil(nose - split));
+  const foot = (s: number, over = 0) => at(x(rim(s, inn)), near - over);
+  // Um palmo por cima de cada asfalto, para a guia de baixo não aparecer na emenda.
+  const lap = (s: number) => rim(s, inn + Math.sign(out - inn) * 0.12);
   for (let i = 1; i <= steps; i++) {
-    const [u, v] = [s0 + ((inner - s0) * (i - 1)) / steps, s0 + ((inner - s0) * i) / steps];
-    m.poly([foot(u), rim(u, inn), rim(v, inn), foot(v)], Y.road, tone(cls));
+    const [u, v] = [split + ((nose - split) * (i - 1)) / steps, split + ((nose - split) * i) / steps];
+    m.poly([foot(u, 0.12), lap(u), lap(v), foot(v, 0.12)], Y.road, tone(cls));
   }
-  m.poly([foot(inner), rim(inner, inn), rim(inner + 0.3, inn), at(x(foot(inner)) + 0.3, e)], Y.kerb, C.kerb);
-  for (const u of [0.55, 0.95]) {
-    const s = s0 + (inner - s0) * u;
-    const [p, q] = [foot(s), rim(s, inn)];
-    const tip = at((x(p) + x(q)) / 2 - dist(p, q) * 0.7, e + gap(s) / 2);
-    m.ribbon([p, tip], -0.09, 0.09, Y.mark, C.white);
-    m.ribbon([tip, q], -0.09, 0.09, Y.mark, C.white);
+  m.poly([foot(nose), rim(nose, inn), rim(nose + 0.3, inn), at(x(foot(nose)) + 0.3, near)], Y.kerb, C.kerb);
+  // As duas linhas cheias que fecham o bico; a da via principal segue um pouco além da calçada.
+  const row = (from: number, to: number, spot: (k: number) => V) => { const n = Math.max(1, Math.ceil(Math.abs(to - from))); return Array.from({ length: n + 1 }, (_, i) => spot(from + ((to - from) * i) / n)); };
+  const thin = isFast(cls) ? 0.08 : 0.1;
+  const stroke = (pts: V[], w = thin) => m.ribbon(pts, -w, w, Y.mark, C.white);
+  const [x0, x1] = [x(line(tip)), x(line(nose))];
+  // Ela para antes do próximo cruzamento, mas passa por uma saída do outro lado da via.
+  const ahead = net.nodes.get(along.atA ? along.edge.b : along.edge.a)!;
+  const next = net.spurAt(ahead);
+  const long = along.out.length;
+  const room = next ? (dot(next.f, f) < 0 ? Infinity : long - 6) : net.armsOf(ahead.id).length === 2 ? Infinity : long - 12;
+  stroke(row(tip, nose, line));
+  stroke(row(x0, Math.max(x1, Math.min(x1 + 8, room)), (k) => at(k, edge(k))));
+  // Com faixa própria para a via nova, a divisa dela já vem cheia antes do bico.
+  if (wide - near > kid.left + kid.right - 1) stroke(row(Math.max(x0 - 16, -other.out.length + 2), x0, (k) => at(k, near)));
+  // Na rodovia, a linha de fora acompanha o canto em vez de atravessar a boca da saída.
+  if (isFast(cls) && isFast(along.edge.cls)) {
+    if (turn > 0) stroke(row(0, turn, (k) => at(k, wide - INSET)));
+    stroke(bend(-INSET));
+  }
+  // Setas do bico, do nariz para a ponta, enquanto couberem entre as linhas.
+  for (let s = nose - 0.7; s > tip; s -= 2.4) {
+    const [p, q] = [line(s), line(s + 0.35)];
+    const { x: k, y } = across(p);
+    const gap = y - edge(k);
+    if (gap < 0.8) break;
+    const [a, b] = [0, 0.35].map((d) => at(k + d - gap * 0.6, edge(k) + gap / 2));
+    m.poly([at(k, edge(k)), a, b, at(k + 0.35, edge(k))], Y.mark, C.white);
+    m.poly([a, p, q, b], Y.mark, C.white);
   }
   // Quem entra e espera tem uma linha tracejada; com semáforo, a linha é cheia.
   const shape = shapeOf(net, n);
@@ -340,7 +387,7 @@ function divider(d: Deck, s0: number, s1: number, cls: Cls, at = 0) {
 }
 
 /** Pintura de faixas, conforme o tipo da via. */
-function lanes(d: Deck, cls: Cls, a: number, b: number, m0: number, m1: number) {
+function lanes(d: Deck, cls: Cls, a: number, b: number, m0: number, m1: number, y0 = a, y1 = b, rims: [number, number][] = [[a, b], [a, b]]) {
   const { lanes: [go, back], median } = SPEC[cls];
   const [left, side] = sidesOf(cls);
   const line = (lat: number, s0: number, s1: number, color: string) => d.band(s0, s1, lat - 0.08, lat + 0.08, Y.mark, color);
@@ -354,11 +401,11 @@ function lanes(d: Deck, cls: Cls, a: number, b: number, m0: number, m1: number) 
     for (let i = 1; i < back; i++) d.dashes(m0, m1, -median - LANE * i, 0.15, 3, 4.5, C.white);
   } else {
     // Mão única: linha amarela à esquerda de quem anda e setas de sentido.
-    line(-left + 0.25, a, b, C.yellow);
+    if (y1 > y0) line(-left + INSET, y0, y1, C.yellow);
     for (let i = 1; i < go; i++) d.dashes(m0, m1, -left + LANE * i, 0.15, 3, 4.5, C.white);
     for (let s = m0 + 14; s < m1 - 12; s += 34) for (let i = 0; i < go; i++) d.arrow(s, laneAt(cls, i));
   }
-  if (isFast(cls)) for (const k of back ? [-left + 0.2, side - 0.2] : [side - 0.2]) line(k, a, b, C.white);
+  if (isFast(cls)) for (const k of back ? [0, 1] : [1]) if (rims[k][1] > rims[k][0]) line(k ? side - INSET : INSET - left, ...rims[k], C.white);
 }
 
 function road(m: Mesher, net: Net, e: Edge) {
@@ -388,7 +435,21 @@ function road(m: Mesher, net: Net, e: Edge) {
     d.band(p ? 0 : a, q ? path.length : b, -left, side, Y.road, tone(e.cls));
     const [m0, m1] = [a + (s0 === a && net.armsOf(e.a).length > 2 ? (gapOf(net.armsOf(e.a).find((x) => x.edge === e && x.atA)!) && gapOf(net.armsOf(e.a).find((x) => x.edge === e && x.atA)!) + 0.5) : 0), b - (s1 === b && net.armsOf(e.b).length > 2 ? (gapOf(net.armsOf(e.b).find((x) => x.edge === e && !x.atA)!) && gapOf(net.armsOf(e.b).find((x) => x.edge === e && !x.atA)!) + 0.5) : 0)];
     if (m1 - m0 < 2) continue;
-    lanes(d, e.cls, a, b, m0, m1);
+    // Linha de borda: falha onde outra via sai ou entra; nesta, começa depois do canto.
+    const rims: [number, number][] = [[a, b], [a, b]];
+    if (isFast(e.cls)) for (const atA of [true, false]) {
+      if (atA ? s0 !== a : s1 !== b) continue;
+      const spur = net.spurAt(net.nodes.get(atA ? e.a : e.b)!);
+      if (!spur) continue;
+      const g = goreOf(net, spur);
+      const arm = [spur.kid, spur.along, spur.other].find((x) => x.edge === e && x.atA === atA)!;
+      if (!isFast(spur.kid.edge.cls) || !isFast(spur.along.edge.cls)) continue;
+      const from = arm === spur.kid ? g.join : arm === spur.along ? g.across(g.line(g.tip)).x : Math.max(0, -g.turn);
+      const k = arm === spur.kid || dot(arm.dir, spur.f) > 0 === atA ? 1 : 0;
+      rims[k][atA ? 0 : 1] = atA ? from : path.length - from;
+    }
+    // No bico, a linha amarela da via nova dá lugar à branca.
+    lanes(d, e.cls, a, b, m0, m1, p ? p.inner : a, q ? path.length - q.inner : b, rims);
   }
   if (e.level < 0) for (const atA of [true, false]) portal(m, path, atA, half);
   else raise(m, net, e, d, s0, s1);

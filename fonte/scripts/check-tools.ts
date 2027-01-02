@@ -4,7 +4,8 @@ import { laneAt, Net, SPEC, type Snap } from "../src/highway/net";
 import { copyEdges, flipClip, paste, turnClip } from "../src/highway/tools/clip";
 import { allowReturns, choices, cutRoutes, jammed, keepLanes, movements, reserve, resetRoutes, returns, setMovement, signOf, turnSign } from "../src/highway/tools/links";
 import { attempt, changeLanes, demolish, demolishLane, laneUnder, runOf, stretchOf } from "../src/highway/tools/stretch";
-import { shapeOf } from "../src/highway/junction";
+import { routePath, shapeOf } from "../src/highway/junction";
+import { minRadius } from "../src/highway/geo";
 import { Traffic } from "../src/highway/traffic";
 
 const level = LEVELS[0];
@@ -365,15 +366,31 @@ const pick = (net: Net, x: number, z: number, X: number, Z: number, min: number)
   };
   for (const [name, lat, extra] of LANES) for (const draw of ["reta", "curva"] as const) {
     const bad: string[] = [];
-    for (const cls of ["avenida", "avenida-canteiro"] as Cls[]) for (const k of lat ? [1, -1] : [1]) for (let deg = lat ? 15 : 25; deg <= (draw === "reta" ? 155 : lat ? 85 : 135); deg += 10) {
+    for (const cls of ["avenida", "avenida-canteiro"] as Cls[]) for (const k of lat ? [1, -1] : [1]) for (let deg = lat ? 15 : 25; deg <= (draw === "reta" ? 105 : lat ? 85 : 135); deg += 10) {
       const net = road(cls, extra);
       const r = branch(net, k * lat, deg, draw);
       const kid = r.n && net.armsOf(r.n.id).find((a) => a.edge.cls === "avenida-unica");
+      const tight = r.n ? Math.min(...net.routesAt(r.n).filter((x) => x.to === kid).map((x) => minRadius(routePath(net, r.n!, x).pts))) : 0;
+      if (r.ok && tight < 5) bad.push(`${cls} ${k * deg}°: curva de ${tight.toFixed(1)} m`);
       const used = new Set(r.n ? net.routesAt(r.n).filter((x) => x.to === kid).map((x) => x.outLane) : []);
       if (!r.ok || net.unsound() || used.size !== 2) bad.push(`${cls} ${k * deg}°: ${r.plan.why || net.unsound() || `${used.size} faixas ligadas`}`);
     }
     check(`derivação de 2 vias, ${name}, ${draw}, em todos os ângulos`, !bad.length, bad);
   }
+  const sharp = LANES.flatMap(([name, lat, extra]) => [120, 140, 160].map((deg) => [name, deg, branch(road("avenida-canteiro", extra), lat, deg, "reta")] as const)).filter(([, , r]) => r.ok || !r.plan.why.includes("fechado demais"));
+  check("mais virada do que um carro consegue, não constrói", !sharp.length, sharp.map(([name, deg, r]) => `${name} ${deg}° ${r.plan.why}`));
+  const into = [40, 70, 100, 130].map((deg) => {
+    const net = road("avenida-canteiro");
+    const path = net.path(at(net, -84, -43.9));
+    const { s } = path.nearest({ x: -84, z: -43.9 });
+    const [c, t, a] = [path.at(s), path.dir(s), (deg * Math.PI) / 180];
+    const spot = (f: number, l: number) => ({ x: c.x + t.x * f - t.z * l, z: c.z + t.z * f + t.x * l });
+    const plan = net.plan({ kind: "free", p: spot(-Math.cos(a) * 38, 6.7 + Math.sin(a) * 38) }, net.sided(net.snap(spot(0, 6.7)), spot(0, 6.7), "avenida-unica", false), "avenida-unica", 0, "reta");
+    if (!net.build(plan)) return plan.why.includes("fechado demais") ? 0 : -1;
+    const n = [...net.nodes.values()].find((x) => net.isJunction(x))!;
+    return Math.min(...net.routesAt(n).map((x) => minRadius(routePath(net, n, x).pts)));
+  });
+  check("a entrada segue o mesmo limite", into.slice(0, 3).every((x) => x >= 5) && into[3] === 0, into);
   const arms = (deg: number) => { const net = road("avenida-canteiro"); const { n } = branch(net, 3.3, deg, "reta"); return net.routesAt(n!).map((r) => `${r.lane}${r.turn}`); };
   const [thin, open] = [arms(27), arms(60)];
   check("da faixa de dentro, as duas faixas seguem reto ou viram", ["0reto", "1reto", "0direita", "1direita"].every((x) => thin.includes(x) && open.includes(x)), [thin, open]);

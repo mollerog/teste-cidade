@@ -12,6 +12,11 @@ export function routePath(net: Net, n: Node, r: Route) {
   const db = r.to.out.dir(cutOf(r.to, false));
   // Numa emenda ou cotovelo, a faixa acompanha o arco do asfalto.
   if (!net.isJunction(n) && r.from !== r.to) return new Path(arc(a, da, b, db));
+  // Saída e entrada por faixa: um arco só, com a curva igual do começo ao fim.
+  if (r.turn === "direita" && (n.open || net.spurAt(n))) {
+    const line = arc(a, da, b, db);
+    return new Path(back > 0 ? [...lead.slice(0, -1), ...line] : line);
+  }
   const k = r.from === r.to ? Math.max(6, dist(a, b) * 0.67) : dist(a, b) * (r.turn === "reto" ? 0.35 : 0.5);
   const curve = bezier(a, { x: a.x + da.x * k, z: a.z + da.z * k }, { x: b.x - db.x * k, z: b.z - db.z * k }, b, 18);
   return new Path(back > 0 ? [...lead.slice(0, -1), ...curve] : curve);
