@@ -1,3 +1,4 @@
+import { RAIL } from "./rails";
 import { Color, Vector3, type BufferGeometry } from "three";
 import { add, dist, Path, right, rng, type V } from "./geo";
 import { beach, downtown, port, ridges, sea, themed, wetlands } from "./landmarks";
@@ -324,6 +325,11 @@ export function townGeometry(level: Level, net: Net) {
     ground(m, level);
     return { geometry: m.build(), taken };
   }
+  // A faixa do trem fica livre de casas.
+  for (const rail of net.rails) for (let s = 0; s <= rail.length; s += 6) {
+    const p = rail.at(s);
+    keep(p.x, p.z, 6);
+  }
   if (level.theme) themed(m, level, keep);
   else {
     const mark = (build: (m: Mesher, x: number, z: number, turn: number) => void, x: number, z: number, rad: number) => {
@@ -412,6 +418,7 @@ function ground(m: Mesher, level: Level) {
   }
 
   if (level.sea !== undefined) sea(m, level.sea);
+  for (const rail of level.rails ?? []) tracks(m, new Path(rail.line));
 
   // Divisa da área de obra, tracejada.
   const c = { x: BUILD.x, z: BUILD.z };
@@ -445,7 +452,24 @@ function ground(m: Mesher, level: Level) {
     const q: P3[] = [[s * (bx + 0.06), -2.4, p.z - w * s * -1], [s * (bx + 0.06), -2.4, p.z - w * s], [s * (bx + 0.06), 0.08, p.z - w * s], [s * (bx + 0.06), 0.08, p.z + w * s]];
     m.quad(q[0], q[1], q[2], q[3], "#34544f");
   }
-  if (!level.theme || level.theme === "litoral") hills(m, level);
+  if (!level.theme || level.theme === "litoral" || level.theme === "ouro") hills(m, level);
+}
+
+/** Leito de brita, dormentes e os dois trilhos, de uma beira à outra da maquete. */
+function tracks(m: Mesher, full: Path) {
+  const inside = (s: number) => Math.abs(full.at(s).x) <= WORLD.x && Math.abs(full.at(s).z) <= WORLD.z;
+  let [a, b] = [0, full.length];
+  while (a < b && !inside(a)) a += 0.5;
+  while (b > a && !inside(b)) b -= 0.5;
+  const line = full.cut(a, b);
+  m.ribbon(line, -RAIL.half, RAIL.half, 0.085, "#8d8478");
+  const path = new Path(line);
+  for (let s = 1; s < path.length - 1; s += 2.2) m.ribbon(path.cut(s, s + 0.9), -1.9, 1.9, 0.12, "#5d4734");
+  // Os trilhos ficam um fio acima do asfalto, para aparecerem nas travessias.
+  for (const k of [-0.9, 0.9]) {
+    m.ribbon(line, k - 0.17, k + 0.17, 0.27, "#4d5254");
+    m.ribbon(line, k - 0.07, k + 0.07, 0.29, "#c9cfd1");
+  }
 }
 
 /** Serra ao norte, atrás de Osasco e Guarulhos. */
@@ -456,7 +480,7 @@ function hills(m: Mesher, level: Level) {
   for (let i = 1; i * 68 <= PUSH.x * 2; i++) peaks.push([62 - PUSH.x + i * 68, -236 - PUSH.z - (i % 2) * 6, 42 + (i % 3) * 5, 20 + ((i * 7) % 15)]);
   const end = 110 + PUSH.x;
   // A serra abre um vale onde passa estrada ou há rua.
-  const valley = [...level.places.map((p) => new Path(p.line)), ...level.streets.map((s) => new Path([s.from, s.to])), new Path(level.river.line)];
+  const valley = [...(level.rails ?? []).map((r) => new Path(r.line)), ...level.places.map((p) => new Path(p.line)), ...level.streets.map((s) => new Path([s.from, s.to])), new Path(level.river.line)];
   const h = (x: number, z: number) => {
     let y = 0;
     for (const [px, pz, rad, top] of peaks) {
@@ -568,7 +592,7 @@ export function plantTrees(taken: Spot[], net: Net): Tree[] {
     const wild = net.relief.at({ x, z }) > 1;
     const grove = Math.sin(x * 0.05 + 2) + Math.cos(z * 0.07 - x * 0.02);
     if (!wild && grove < (inside ? 0.9 : 0.25) && r() > (inside ? 0.1 : 0.3)) continue;
-    if (((!net.level.theme || net.level.theme === "litoral") && onHill(x, z)) || net.level.reserves?.some((a) => dist(a, { x, z }) < a.r + 2) || net.inWater({ x, z }, 5)) continue;
+    if (((!net.level.theme || net.level.theme === "litoral" || net.level.theme === "ouro") && onHill(x, z)) || net.rails.some((r) => r.nearest({ x, z }).d < 6) || net.level.reserves?.some((a) => dist(a, { x, z }) < a.r + 2) || net.inWater({ x, z }, 5)) continue;
     if (taken.some((t) => Math.hypot(t.x - x, t.z - z) < t.r + 1.5)) continue;
     if (out.some((t) => dist(t, { x, z }) < 3.8)) continue;
     if (roads.some((e) => e.path.nearest({ x, z }).d < e.pad)) continue;
