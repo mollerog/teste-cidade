@@ -143,6 +143,30 @@ export type State = { nodes: Node[]; edges: Edge[]; next: number };
 export type Arm = { edge: Edge; atA: boolean; out: Path; dir: V; half: number; /** Do eixo às bordas, à esquerda e à direita de quem sai. */ left: number; right: number; setback: number; /** Numa saída lateral só um dos sentidos recua mais do que o asfalto. */ clear?: { in?: number; out?: number }; /** Da linha de parada até o cruzamento. */ gap: number; angle: number; /** Saída ou entrada lateral: de onde a calçada de cada lado existe, e se ela chega a se separar da via. */ spur?: { outer: number; inner: number; apart: boolean } };
 /** Saída ou entrada lateral: quem chega, quem segue ao lado dela e a própria via nova; `f` é o rumo dos carros. */
 export type Spur = { kid: Arm; along: Arm; other: Arm; f: V; leaving: boolean };
+/** Régua da saída lateral, que acompanha a curva da via principal: x para a frente, no lado da via nova, e y para fora. */
+export function spurFrame(net: Net, { along, other, leaving }: Spur) {
+  const [next, back] = [net.reach(along), net.reach(other)];
+  const way = leaving ? 1 : -1;
+  const axis = (x: number) => {
+    const [path, k] = x < 0 ? [back, -1] : [next, 1];
+    const s = Math.abs(x);
+    const t = path.dir(Math.min(s, path.length));
+    const d = { x: t.x * k, z: t.z * k };
+    return { p: add(path.at(s), t, Math.max(0, s - path.length)), d, r: right({ x: d.x * way, z: d.z * way }) };
+  };
+  return {
+    at: (x: number, y: number): V => { const { p, r } = axis(x); return add(p, r, y); },
+    across: (p: V) => {
+      const [a, b] = [next.nearest(p), back.nearest(p)];
+      let x = a.d <= b.d ? a.s : -b.s;
+      const { p: q, d, r } = axis(x);
+      const off = { x: p.x - q.x, z: p.z - q.z };
+      // Depois do fim da via, a régua segue reta.
+      if (x === next.length || x === -back.length) x += dot(off, d);
+      return { x, y: dot(off, r) };
+    },
+  };
+}
 export type Turn = "reto" | "direita" | "esquerda";
 type Move = { from: Arm; to: Arm; turn: Turn; lane: number; outLanes: number[] };
 /** Uma faixa de chegada ligada a uma faixa de saída. */
@@ -360,6 +384,21 @@ export class Net {
     return this.arms.get(id) ?? [];
   }
 
+  /** O caminho do braço, seguindo pela mesma via quando ela foi só dividida logo adiante. */
+  reach(arm: Arm): Path {
+    let path = arm.out;
+    for (let i = 0; i < 4 && path.length < 45; i++) {
+      const id = arm.atA ? arm.edge.b : arm.edge.a;
+      const end = path.at(path.length);
+      const ahead = path.dir(path.length);
+      const [on] = this.armsOf(id).filter((a) => a.edge !== arm.edge && dist(a.out.at(0), end) < 0.5 && dot(a.dir, ahead) > 0.97).sort((a, b) => dot(b.dir, ahead) - dot(a.dir, ahead));
+      if (!on) break;
+      path = new Path([...path.pts, ...on.out.pts.slice(1)]);
+      arm = on;
+    }
+    return path;
+  }
+
   /** Cruzamento que o jogador controla. */
   isJunction(n: Node) {
     return !n.deco && this.armsOf(n.id).length > 2;
@@ -476,8 +515,8 @@ export class Net {
 
   /** Recuos da saída lateral: só até os carros de cada via não se tocarem. */
   private settleSpur(n: Node, { kid, along, other, f, leaving }: Spur) {
-    const r = right(f);
-    const lat = (s: number, side = 0) => { const p = kid.out.at(s); const d = right(kid.out.dir(s)); return (p.x + d.x * side - n.x) * r.x + (p.z + d.z * side - n.z) * r.z; };
+    const { across } = spurFrame(this, { kid, along, other, f, leaving });
+    const lat = (s: number, side = 0) => across(add(kid.out.at(s), right(kid.out.dir(s)), side)).y;
     const edge = (a: Arm) => (dot(a.dir, f) > 0 ? a.right : a.left);
     const own = dist(kid.out.at(0), n) > 0.5;
     const lane = own ? lat(0) : edge(along) - kid.half;
