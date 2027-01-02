@@ -44,7 +44,7 @@ export function keepLanes(net: Net, n: Node) {
 // ---- Movimentos -----------------------------------------------------------
 
 export const TURNS: Turn[] = ["esquerda", "reto", "direita"];
-export type Movement = { key: string; arm: Arm; turn: Turn; to: Arm; lanes: number[]; rule: Rule | "luz" | "misto" | "livre"; own: boolean };
+export type Movement = { key: string; arm: Arm; turn: Turn; to: Arm; lanes: number[]; rule: Rule | "luz" | "misto" | "livre"; own: boolean; clear: boolean };
 
 /** Para onde dá para ir a partir de cada entrada, e o que cada movimento obedece. */
 export function movements(net: Net, n: Node): Movement[] {
@@ -55,7 +55,8 @@ export function movements(net: Net, n: Node): Movement[] {
     const key = moveKey(arm, turn);
     const rules = new Set(mine.map((r) => net.ruleFor(n, arm, r.lane, turn)));
     const to = (mine.find((r) => r.to !== arm) ?? mine[0]).to;
-    return [{ key, arm, turn, to, lanes: [...new Set(mine.map((r) => r.lane))], own: !!n.custom?.moves?.[key], rule: n.mode === "livre" ? "livre" as const : rules.size > 1 ? "misto" as const : [...rules][0] }];
+    const clear = net.isClear(n, arm, turn);
+    return [{ key, arm, turn, to, lanes: [...new Set(mine.map((r) => r.lane))], clear, own: !clear && !!n.custom?.moves?.[key], rule: clear || n.mode === "livre" ? "livre" as const : rules.size > 1 ? "misto" as const : [...rules][0] }];
   }));
 }
 
