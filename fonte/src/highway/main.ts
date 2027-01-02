@@ -1473,20 +1473,24 @@ if (level.free && resume) {
   draw();
   note("Cenário atualizado.");
 }
-$("menu").onclick = () => {
+$("menu").onclick = () => closeClouds(() => {
   session(MODE_KEY, null);
   if (location.hash) location.hash = "";
   location.reload();
-};
+});
 new ResizeObserver(() => view.cover($("mesa").offsetHeight + 12)).observe($("mesa"));
 // Na tela de início o 3D nem se desenha: atrás dela fica a foto. Cada modo tem um mapa, então a página recarrega.
 if (PLAY) {
   requestAnimationFrame(loop);
   openClouds();
-} else openMenu((mode) => closeClouds(() => {
-  session(MODE_KEY, mode);
-  location.reload();
-}));
+} else {
+  openMenu((mode) => closeClouds(() => {
+    session(MODE_KEY, mode);
+    location.reload();
+  }));
+  // Voltando pelo botão Menu: as nuvens só abrem com a foto de fundo pronta.
+  void $<HTMLImageElement>("inicio-foto").decode().then(openClouds, openClouds);
+}
 
 /** Usado só pelas conferências automáticas. */
 Object.assign(window, { highway: { game, net, view, jam } });

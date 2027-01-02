@@ -39,7 +39,7 @@ No **Sandbox**, em cima do mapa:
 
 **Desfazer** e **Refazer** (Ctrl+Z e Ctrl+Shift+Z ou Ctrl+Y) valem para as vias e os cruzamentos, não para o cenário.
 
-Ao escolher um mapa na tela de início, as nuvens fecham pelos lados e abrem já no jogo (`passage.ts`; o desenho são os dois `public/nuvem-*.webp`, feitos por `scripts/nuvem.mjs`).
+Ao escolher um mapa na tela de início, as nuvens fecham pelos lados e abrem já no jogo (e o mesmo na volta, pelo botão Menu) (`passage.ts`; o desenho são os dois `public/nuvem-*.webp`, feitos por `scripts/nuvem.mjs`).
 
 Onde o mapa acaba, uma camada de nuvens cobre o terreno.
 
