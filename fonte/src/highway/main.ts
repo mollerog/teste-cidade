@@ -5,6 +5,8 @@ import { LEVELS, MODE_KEY, PLAY, type Cls, type Height } from "./levels";
 import { buildInterchange } from "./interchange";
 import { atGrade, laneNames, shapeOf } from "./junction";
 import { lanesIn, lanesOut, laneKey, rampOf, RISE, spanOf, TIMES, MAX_PHASES, Net, oneWay, SPEC, type Arm, type Mode, type Node, type Rule, type State } from "./net";
+import { KEYS } from "./maps";
+import { sandboxPanels } from "./panels";
 import { sandboxLevel, SceneryHand, type Brush } from "./sandbox";
 import { ARM_TINT, View, type Draw, type Tab } from "./scene";
 import { CopyHand, StretchHand } from "./tools/hands";
@@ -32,7 +34,7 @@ const RULE: Record<Rule, string> = { segue: "passa direto", cede: "cede a vez", 
 
 // ---- Obra salva no navegador ----
 type Saved = { net?: State; stars: Record<string, number> };
-const KEY = `highway:${level.id}:1`;
+const KEY = level.free ? KEYS.roads : `highway:${level.id}:1`;
 let saved: Saved = { stars: {} };
 try {
   saved = { stars: {}, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") };
@@ -43,9 +45,15 @@ try {
 } catch {
   // Sem armazenamento, ou obra de uma versão antiga: começa do zero.
 }
+const undo: State[] = [];
+let redo: State[] = [];
+/** A obra logo depois de Desfazer ou Refazer: qualquer mudança além dela descarta o que dava para refazer. */
+let settled = "";
 const keep = () => {
+  const now = net.save();
+  if (redo.length && JSON.stringify(now) !== settled) redo = [];
   try {
-    localStorage.setItem(KEY, JSON.stringify({ ...saved, net: net.save() }));
+    localStorage.setItem(KEY, JSON.stringify({ ...saved, net: now }));
   } catch {
     // Navegador sem armazenamento: o jogo segue, só não guarda.
   }
@@ -85,7 +93,6 @@ const SCENERY: Record<Brush, string> = {
   apagar: "Clique numa cidade, rodovia de fora, árvores ou rio para apagar.",
 };
 
-const undo: State[] = [];
 let speed = 1;
 let noteUntil = 0;
 let pricing = "";
@@ -181,6 +188,8 @@ function chips() {
 
 // ---- Lista de rotas ----
 type Trip = { from: string; to: string; rate: number; linked: boolean; row: HTMLButtonElement; stat: HTMLElement };
+/** Lugar sem trânsito não pede caminho. */
+const wanted = () => trips.filter((t) => t.rate > 0);
 const trips: Trip[] = level.demand.map(([from, to, rate]) => {
   const row = document.createElement("button");
   row.type = "button";
@@ -210,6 +219,8 @@ function trace(t: Trip | null) {
 /** Refaz a lista depois de uma mudança na obra: as que faltam vêm primeiro. */
 function routes() {
   game.survey();
+  const trips = wanted();
+  if (pinned && !pinned.rate) traced = pinned = null;
   for (const t of trips) t.linked = !!game.trip(t.from, t.to);
   const group = (name: string, list: Trip[]) => {
     if (!list.length) return [];
@@ -225,7 +236,7 @@ function routes() {
 }
 /** Na obra, quantos carros por minuto cada rota pede; no pico, quantos estão parados. */
 function routeStats() {
-  for (const t of trips) {
+  for (const t of wanted()) {
     const { all, still } = game.onRoute(t.from, t.to);
     const live = game.phase !== "obra";
     const text = !live ? `${(t.rate * game.day.load).toFixed(0)}/min` : still ? `${still}/${all} parados` : `${all} andando`;
@@ -646,8 +657,14 @@ const TOOLS = {
 TOOLS.cena.hidden = !level.free;
 const undoer = tool("Desfazer", ICON.desfazer, () => {});
 undoer.id = "desfazer";
+const redoer = tool("Refazer", ICON.refazer, () => {});
+redoer.id = "refazer";
+// No celular só cabe o ícone.
+undoer.setAttribute("aria-label", "Desfazer");
+redoer.setAttribute("aria-label", "Refazer");
+redoer.title = "Ctrl+Shift+Z ou Ctrl+Y";
 $("tracos").append(...Object.values(shapes));
-$("ferramentas").append(...Object.values(TOOLS), undoer);
+$("ferramentas").append(...Object.values(TOOLS), undoer, redoer);
 for (const [id, icon] of [["rotas", ICON.rotas], ["regras", ICON.regras], ["sinal", ICON.sinal]]) document.querySelector(`[data-aba="${id}"]`)!.insertAdjacentHTML("afterbegin", icon);
 $("fechar").innerHTML = ICON.fechar;
 
@@ -791,13 +808,23 @@ view.onSwap = (id) => {
 };
 $("desfazer").onclick = () => {
   if (view.from) view.cancel();
-  else if (undo.length) {
-    net.load(undo.pop()!);
-    changed();
-    sheet();
-  }
+  else travel(undo, redo);
   draw();
 };
+$("refazer").onclick = () => {
+  view.cancel();
+  travel(redo, undo);
+  draw();
+};
+/** Troca a obra pela última de `from` e guarda a de agora em `to`. Com carros na rua, as vias não mudam. */
+function travel(from: State[], to: State[]) {
+  if (!from.length || game.phase !== "obra") return;
+  to.push(net.save());
+  net.load(from.pop()!);
+  settled = JSON.stringify(net.save());
+  changed();
+  sheet();
+}
 const chosen = () => (view.selected === null ? undefined : net.nodes.get(view.selected));
 // Lista de dias, no lugar da lista do navegador.
 const day = $<HTMLButtonElement>("dia");
@@ -812,6 +839,7 @@ const dayRows = level.days.map((d) => {
   row.append(name, document.createElement("small"));
   row.onclick = () => {
     game.day = d;
+    panels.refresh();
     foldDays(false);
     draw();
   };
@@ -852,6 +880,7 @@ $("soltar").onclick = () => {
   if (game.phase === "obra") {
     view.cancel();
     if (!trips.length) return note("Coloque pelo menos duas cidades ou rodovias de fora em Cenário.");
+    if (!wanted().length) return note("Nenhum lugar manda carros. Aumente os veículos em Trânsito.");
     const miss = game.missing();
     if (miss) return note(`Falta caminho de ${cityName(miss[0])} para ${cityName(miss[1])}.`);
     game.start();
@@ -885,6 +914,7 @@ function goBack(dry = false): boolean {
     [building && !!view.from, () => view.cancel()],
     [building && !!view.hand?.busy, () => view.hand!.cancel()],
     [building && view.tool.kind !== "nada", () => { view.tool = { kind: "nada" }; view.cancel(); draw(); }],
+    [panels.open, () => panels.close()],
   ];
   const step = steps.find(([on]) => on);
   if (step && !dry) step[1]();
@@ -1005,7 +1035,30 @@ addEventListener("keydown", (e) => {
     if (e.code === "KeyF") copier().flip("x");
     if (e.code === "KeyG") copier().flip("z");
   }
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") $("desfazer").click();
+  const key = e.ctrlKey || e.metaKey ? e.key.toLowerCase() : "";
+  if (key !== "z" && key !== "y") return;
+  e.preventDefault();
+  $(key === "y" || e.shiftKey ? "refazer" : "desfazer").click();
+});
+
+// ---- Painéis do Sandbox ----
+$("livre-botoes").hidden = !level.free;
+const panels = sandboxPanels($("folha"), { transito: $<HTMLButtonElement>("transito"), mapas: $<HTMLButtonElement>("mapas") }, {
+  level, note, keep,
+  load: () => game.day.load,
+  retraffic: (done) => {
+    level.demand.forEach(([, , rate], i) => (trips[i].rate = rate));
+    if (done) routes();
+    draw();
+  },
+  reload: () => {
+    session(MODE_KEY, "sandbox");
+    location.reload();
+  },
+});
+// Digitando o nome de um mapa, as letras não mexem na câmera nem nas ferramentas.
+$("folha").addEventListener("keydown", (e) => {
+  if (e.target instanceof HTMLInputElement && e.target.type === "text" && e.key !== "Escape") e.stopPropagation();
 });
 
 // ---- Tela ----
@@ -1056,6 +1109,7 @@ function draw() {
   for (const { k, b } of aids) press(b, view.aids[k]);
   for (const b of all("[data-carta-de]")) press(b, b.dataset.cartaDe === $("obra").dataset.carta);
   $<HTMLButtonElement>("desfazer").disabled = !undo.length && !view.from;
+  $<HTMLButtonElement>("refazer").disabled = !redo.length;
   if (!n) $("ajuda").textContent = building && hint
     ? hint
     : building && peek
@@ -1083,7 +1137,7 @@ function draw() {
         : net.spent ? purpose(last.cls) : `Toque numa seta laranja ou numa via para começar. ${HOW}`;
 
   routeStats();
-  $("rotas").hidden = !!n || !trips.length;
+  $("rotas").hidden = !!n || !wanted().length;
   // Sem isto, a etiqueta taparia o centro do cruzamento que vira rotatória.
   $("nos").hidden = building && tool.kind === "via" && tool.draw === "rotatoria";
   day.disabled = !building;
