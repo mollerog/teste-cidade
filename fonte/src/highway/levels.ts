@@ -40,6 +40,8 @@ export type Level = {
   river: { name: string; line: V[]; width: number };
   /** Viagens por minuto no auge de um dia útil. */
   demand: [string, string, number][];
+  /** Parte de caminhões e de ônibus, de 0 a 1, no trânsito que sai de cada lugar; sem isto, 5% de cada. */
+  mix?: Record<string, { truck: number; bus: number }>;
   days: Day[];
   /** Bairros dentro da área de obra, que a rua precisa contornar. */
   blocks: { x: number; z: number; r: number; look: "casas" | "campo" }[];
