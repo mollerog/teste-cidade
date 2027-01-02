@@ -10,7 +10,7 @@ export type Strip = { pts: V[]; from: number; to: number; open: boolean; close: 
 /** Quanto antes da saída, ou depois da entrada, a faixa nova existe. */
 const ROOM = WIDEN;
 /** A partir de que ângulo a saída de todas as faixas vira cruzamento, e a partir de qual o outro sentido também entra nela. */
-const OPEN = 0.35;
+export const OPEN = 0.35;
 const ACROSS = 0.68;
 
 /** Saída ou entrada de mão única por um lado só: ninguém do outro sentido entra nela, e faltando faixa a via se alarga. */
@@ -112,7 +112,10 @@ function join(net: Net, n: Node, side: Side, leaving: boolean, heading: V, strip
   n = net.nodes.get(n.id)!;
   // A saída que leva todas as faixas do sentido abre um cruzamento: cada uma segue reto ou vira.
   const bend = Math.atan2(cross(at.after.dir, heading), dot(at.after.dir, heading));
-  if (leaving && need > 1 && need === have && !first && !extra && bend > OPEN) {
+  // A de uma faixa também, se começou mais para dentro: só a faixa de fora vira, e o outro sentido ganha acesso.
+  const all = need > 1 && need === have && !first;
+  const single = need === 1 && side.lane < have - 1 && lanesIn(at.after) > 0;
+  if (leaving && (all || single) && !extra && bend > OPEN) {
     n.open = true;
     net.layout();
     at = find();
@@ -125,7 +128,7 @@ function join(net: Net, n: Node, side: Side, leaving: boolean, heading: V, strip
   if (n.open) {
     for (let l = 0; l < come; l++) {
       link(before, l, after, Math.min(l, go - 1));
-      link(before, l, own, l);
+      if (l >= first) link(before, l, own, l - first);
     }
     for (let l = 0; l < lanesIn(after); l++) link(after, l, before, Math.min(l, lanesOut(before) - 1));
     // Quem vem no outro sentido só alcança a saída se ela for aberta o bastante.
