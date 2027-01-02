@@ -354,7 +354,11 @@ export class View {
       this.down = null;
       if (this.hand?.grabs) this.hand.cancel();
     });
-    canvas.addEventListener("pointerleave", () => (this.over = null));
+    canvas.addEventListener("pointerleave", () => {
+      this.over = null;
+      // Sem centro marcado, a prévia da rotatória só existe debaixo do mouse.
+      if (!this.from && this.plan?.ring) this.cancel();
+    });
     canvas.addEventListener("wheel", () => (this.fly = null), { passive: true });
     addEventListener("keydown", (e) => {
       // O foco num controle deslizante usa as setas; letras valem sempre.
@@ -658,6 +662,18 @@ export class View {
     this.spot.visible = !!this.snapped;
     this.spot.position.set(s.p.x, 0.6, s.p.z);
     if (this.from) this.sketch(s);
+    else if (ringing) {
+      // A rotatória já aparece no mouse, no menor tamanho que cabe ali.
+      this.plan = this.net.planRing(s.p, 0, this.tool.cls);
+      this.show(this.plan);
+    }
+  }
+
+  private show(plan: Plan) {
+    this.ghost.geometry.dispose();
+    this.ghost.geometry = ghostGeometry(this.net, plan);
+    this.ghost.visible = true;
+    this.onPlan(plan);
   }
 
   /** Ponto da obra para onde o jogador aponta, com os encaixes ligados. */
@@ -719,10 +735,7 @@ export class View {
     // No arco, o primeiro toque depois do começo marca o canto.
     if (draw === "rotatoria") this.plan = this.net.planRing(this.from.p, Math.hypot(to.p.x - this.from.p.x, to.p.z - this.from.p.z), cls);
     else this.plan = this.net.plan(this.from, to, cls, level, draw === "arco" ? (this.bend ?? "reta") : draw, this.aids.angulo);
-    this.ghost.geometry.dispose();
-    this.ghost.geometry = ghostGeometry(this.net, this.plan);
-    this.ghost.visible = true;
-    this.onPlan(this.plan);
+    this.show(this.plan);
   }
 
   private click(e: PointerEvent) {

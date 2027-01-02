@@ -400,10 +400,20 @@ export function ghostGeometry(net: Net, plan: Plan) {
     d.band(a, b, -half, half, 0.5, c0);
     for (const k of [-half - 0.25, half + 0.25]) d.band(a, b, k - 0.25, k + 0.25, 0.52, "#fff6dd");
   }
-  if (oneWay(plan.cls)) for (let s = 8; s < path.length - 6; s += 16) d.arrow(s, 0, "#ffffff", 0.56);
+  if (plan.ring) for (let l = 0; l < SPEC[plan.cls].lanes[0]; l++) for (const k of [0.1, 0.6]) d.arrow(path.length * k, laneAt(plan.cls, l), "#ffffff", 0.56);
+  else if (oneWay(plan.cls)) for (let s = 8; s < path.length - 6; s += 16) d.arrow(s, 0, "#ffffff", 0.56);
   if (spans.length > 1) d.dashes(PORTAL, path.length - PORTAL, 0, half * 1.2, 3, 2.5, c0);
+  // A rotatória que abre para receber a via aparece já no tamanho novo.
+  if (plan.wider) {
+    const w = new Deck(m, new Path(plan.wider.rim), () => 0, 1);
+    const wide = halfOf(plan.wider.cls);
+    w.band(0, w.path.length, -wide, wide, 0.5, c0);
+    for (const k of [-wide - 0.25, wide + 0.25]) w.band(0, w.path.length, k - 0.25, k + 0.25, 0.52, "#fff6dd");
+  }
   if (plan.ring) {
     const { c, r } = plan.ring;
+    const { lanes: [go] } = SPEC[plan.cls];
+    for (let l = 1; l < go; l++) for (let s = 0; s < path.length - 2; s += 5) d.band(s, s + 2.4, -half + l * LANE - 0.1, -half + l * LANE + 0.1, 0.53, "#fff6dd");
     for (let s = 3; s < r - half - 2; s += 5) m.ribbon([{ x: c.x + s, z: c.z }, { x: c.x + Math.min(s + 3, r - half), z: c.z }], -0.3, 0.3, 0.52, "#fff6dd");
     m.ribbon([{ x: c.x - 2, z: c.z }, { x: c.x + 2, z: c.z }], -0.3, 0.3, 0.53, c0);
     m.ribbon([{ x: c.x, z: c.z - 2 }, { x: c.x, z: c.z + 2 }], -0.3, 0.3, 0.53, c0);
