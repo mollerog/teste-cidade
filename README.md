@@ -14,6 +14,10 @@ Abra o `index.html` da raiz com dois cliques. É um arquivo só e não precisa d
   5. **Pantanal**: a área alagada só se atravessa por viaduto.
 - **Sandbox**: mapa livre, do tamanho do difícil.
 
+## Tutorial
+
+**Como jogar**, na tela de início (ou o botão **Tutorial** durante a partida), abre um passo a passo jogando de verdade numa cópia de treino da Grande São Paulo, sem mexer na obra nem nas estrelas do jogador. Os textos ficam em `fonte/src/highway/tutorial.ts`: **ao mudar uma função, um botão ou uma regra do jogo, atualize o passo correspondente.** A obra pronta do botão "Montar para mim" é `tutorial-obra.json`.
+
 ## Como jogar
 
 1. Cada cidade chega com uma ponta de via dentro da linha tracejada, que é a área de obra. Algumas entregam só uma rua de bairro; outras, e uma rodovia de fora em Brasília, chegam em duas pistas separadas de mão única (uma vem, a outra volta). Toque numa seta laranja e depois onde a via termina.

@@ -77,7 +77,7 @@ function resume(play: (mode: Difficulty | "sandbox") => void) {
 }
 
 /** Abre a tela de início. `play` recebe o modo escolhido. */
-export function openMenu(play: (mode: Difficulty | "sandbox") => void) {
+export function openMenu(play: (mode: Difficulty | "sandbox" | "tutorial") => void) {
   const show = (panel: "modos" | "missoes" | "dificuldades", focus = true) => {
     for (const id of ["modos", "missoes", "dificuldades"]) $(id).hidden = panel !== id;
     if (focus) $(panel).querySelector<HTMLElement>(".via-placa:not([hidden])")!.focus();
@@ -145,6 +145,7 @@ export function openMenu(play: (mode: Difficulty | "sandbox") => void) {
   $("campanha").onclick = () => show("missoes");
   $("missoes-voltar").onclick = () => show("modos");
   $("livre").onclick = () => play("sandbox");
+  $("aprender").onclick = () => play("tutorial");
   $("menu-voltar").onclick = () => show("missoes");
   addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;

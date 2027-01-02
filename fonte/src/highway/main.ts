@@ -1,7 +1,7 @@
 import "./style.css";
 import { studio } from "./thumbs";
 import { ICON, sceneIcon, heightIcon, profileIcon, roadIcon, SIGNS, TURN_ICON } from "./icons";
-import { BUILD, LEVELS, MODE_KEY, PLAY, saveKey, type Cls, type Day, type Height } from "./levels";
+import { BUILD, LEVELS, MODE_KEY, PLAY, saveKey, TUTORIAL, type Cls, type Day, type Height } from "./levels";
 import { Jam, type Culprit } from "./jam";
 import { buildInterchange } from "./interchange";
 import { readLast, writeLast } from "./last";
@@ -17,6 +17,8 @@ import { ARM_TINT, View, type Draw, type Tab } from "./scene";
 import { CopyHand, StretchHand } from "./tools/hands";
 import { allowReturns, canReturn, choices, cutRoutes, jammed, keepLanes, movements, NEXT, reserve, resetRoutes, returns, sameForAll, setMovement, signOf, turnMovement, turnSign, type Movement } from "./tools/links";
 import { Traffic } from "./traffic";
+import { startTutorial } from "./tutorial";
+import solution from "./tutorial-obra.json";
 import { Path, type V } from "./geo";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -45,7 +47,7 @@ type Saved = { net?: State; stars: Record<string, number> };
 const KEY = level.free ? KEYS.roads : saveKey(level.id);
 let saved: Saved = { stars: {} };
 try {
-  saved = { stars: {}, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") };
+  saved = { stars: {}, ...JSON.parse((!TUTORIAL && localStorage.getItem(KEY)) || "{}") };
   // Na Campanha, obra feita sobre as vias antigas de uma cidade recomeça; as estrelas ficam.
   if (saved.net && (level.free || net.fits(saved.net))) {
     net.load(saved.net);
@@ -61,6 +63,7 @@ let settled = "";
 const keep = () => {
   const now = net.save();
   if (redo.length && JSON.stringify(now) !== settled) redo = [];
+  if (TUTORIAL) return;
   try {
     localStorage.setItem(KEY, JSON.stringify({ ...saved, net: now }));
   } catch {
@@ -1280,7 +1283,7 @@ function draw() {
   const p = game.phase;
   const building = p === "obra";
   grip();
-  if (PLAY && game.day.id !== kept) writeLast({ mode: PLAY, mission, map, day: (kept = game.day.id) });
+  if (PLAY && !TUTORIAL && game.day.id !== kept) writeLast({ mode: PLAY, mission, map, day: (kept = game.day.id) });
   const n = chosen();
   const left = Math.max(0, Math.ceil(level.peak - game.clock));
   $("relogio").textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
@@ -1490,11 +1493,11 @@ function loop(now: number) {
 }
 // Voltando à mesma partida, o dia de pico escolhido continua o mesmo.
 const previous = readLast();
-if (PLAY && previous && previous.mode === PLAY && previous.mission === mission && previous.map === map) game.day = level.days.find((d) => d.id === previous.day) ?? game.day;
+if (PLAY && !TUTORIAL && previous && previous.mode === PLAY && previous.mission === mission && previous.map === map) game.day = level.days.find((d) => d.id === previous.day) ?? game.day;
 chips();
 routes();
 draw();
-note(level.brief, 14);
+if (!TUTORIAL) note(level.brief, 14);
 view.cover($("mesa").offsetHeight + 12);
 view.home();
 document.body.classList.toggle("sandbox", !!level.free);
@@ -1515,6 +1518,101 @@ $("menu").onclick = () => closeClouds(() => {
   location.reload();
 });
 new ResizeObserver(() => view.cover($("mesa").offsetHeight + 12)).observe($("mesa"));
+/** Recarrega já no modo pedido; sem modo, na tela de início. */
+const enter = (mode: string | null) => closeClouds(() => {
+  session(MODE_KEY, mode);
+  if (location.hash) history.replaceState(null, "", location.pathname + location.search);
+  location.reload();
+});
+$("tutorial-abrir").hidden = TUTORIAL;
+$("tutorial-abrir").onclick = () => {
+  keep();
+  enter("tutorial");
+};
+if (TUTORIAL) {
+  const empty = net.save();
+  const load = (state: State) => {
+    net.load(state);
+    undo.length = redo.length = 0;
+    changed();
+  };
+  const solve = () => {
+    if (!net.fits(solution as unknown as State)) return false;
+    undo.push(net.save());
+    net.load(solution as unknown as State);
+    changed();
+    return true;
+  };
+  const stop = () => {
+    if (game.phase !== "obra") back();
+    pick(null);
+    panels.close();
+    view.cancel();
+    view.tool = last;
+  };
+  startTutorial({
+    ready: (work) => {
+      stop();
+      if (work === "vazia") load(empty);
+      else if (work === "ligada" && game.missing()) solve();
+      foldRoutes(work !== "vazia" && innerWidth >= 1116 && !TOUCH);
+      view.home();
+      draw();
+    },
+    card: (name) => {
+      if (game.phase !== "obra") back();
+      pick(null);
+      view.cancel();
+      view.tool = last;
+      $("obra").dataset.carta = name;
+      draw();
+    },
+    openJunction: (tab) => {
+      if (game.phase !== "obra") back();
+      const first = chosen() ?? [...net.nodes.values()].find((n) => net.isJunction(n));
+      if (!first) return;
+      if (view.selected === null) pick(first.id);
+      view.sheet = { tab, lane: null, phase: 0, hover: null };
+      reshape(false);
+    },
+    signalOn: () => {
+      const n = chosen();
+      if (!n || n.mode === "semaforo") return;
+      net.preset(n, "semaforo");
+      reshape();
+    },
+    solve,
+    startTraffic: () => {
+      if (game.phase !== "obra") return;
+      pick(null);
+      if (game.missing()) solve();
+      $("soltar").click();
+      foldWorst(innerWidth >= 1116 && !TOUCH);
+    },
+    ends: () => level.places.map((p) => {
+      const q = p.line[p.line.length - 1];
+      return view.project(q.x, 0, q.z);
+    }),
+    junctions: () => nodes.map((n) => n.el).filter((el) => !el.classList.contains("emenda")),
+    watch: () => ({
+      roads: net.edges.size,
+      cost: net.spent,
+      camera: view.camera.position.toArray().map((v) => Math.round(v / 4)).join(),
+      tool: view.tool.kind,
+      draw: last.draw,
+      level: last.level,
+      cls: last.cls,
+      tab: view.sheet.tab,
+      open: view.selected !== null,
+      light: chosen()?.mode === "semaforo",
+      linked: !game.missing(),
+      phase: game.phase,
+      undos: undo.length,
+    }),
+    leave: () => enter(null),
+  });
+}
+
 // Na tela de início o 3D nem se desenha: atrás dela fica a foto. Cada modo tem um mapa, então a página recarrega.
 delete document.documentElement.dataset.recarga;
 if (PLAY) {
