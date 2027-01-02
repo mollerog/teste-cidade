@@ -19,27 +19,28 @@ const license = readFileSync("node_modules/three/LICENSE", "utf8").trim();
 const icon = readFileSync("public/favicon.svg").toString("base64");
 const photo = readFileSync("public/inicio.webp").toString("base64");
 
-// A versão é o número da publicação. A primeira foi o commit abaixo, e cada entrada
-// na main depois dele (um pull request juntado) conta mais uma. Quem ainda está num
-// ramo, com mudanças em fonte/, está gerando a próxima.
-const PRIMEIRA = "0a08a98";
-function versao() {
+// Versão A.B.C, guardada no package.json e subida à mão a cada publicação:
+// A é a fase (0 alfa, 1 beta em diante, só quando a dona do jogo pedir),
+// B sobe numa mudança significativa (e zera C), C numa mudança muito pequena.
+const { version } = JSON.parse(readFileSync("package.json", "utf8"));
+
+// Não deixa gerar uma mudança de fonte/ com o mesmo número (ou menor) da main.
+function confereVersao() {
   const git = (cmd) => execSync(`git ${cmd}`, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  let daMain;
   try {
-    if (git("rev-parse --is-shallow-repository") === "true") throw new Error("histórico incompleto");
-    const publicadas = 1 + Number(git(`rev-list --first-parent --count ${PRIMEIRA}..origin/main`));
-    const nova = git("diff --name-only origin/main -- .") || git("ls-files --others --exclude-standard .");
-    return `Versão ${publicadas + (nova ? 1 : 0)}`;
+    if (!git("diff --name-only origin/main -- .") && !git("ls-files --others --exclude-standard .")) return;
+    daMain = JSON.parse(git("show origin/main:fonte/package.json")).version;
   } catch {
-    // Sem o histórico do git (fonte baixada em zip): mantém a do index.html que já existe.
-    const antes = readFileSync("../index.html", "utf8").match(/<small id="inicio-versao">(Versão \d+)</)?.[1];
-    console.warn(`Sem o histórico do git: ${antes ?? "sem número de versão"}.`);
-    return antes ?? "";
+    return; // Sem git (fonte baixada em zip): não há com o que comparar.
   }
+  if (daMain && version.localeCompare(daMain, undefined, { numeric: true }) <= 0)
+    throw new Error(`Suba a "version" do package.json: a main já está em ${daMain}.`);
 }
+confereVersao();
 
 const html = readFileSync("index.html", "utf8")
-  .replace("<!--versao-->", versao)
+  .replace("<!--versao-->", () => `Versão ${version}`)
   .replace('href="/favicon.svg"', () => `href="data:image/svg+xml;base64,${icon}"`)
   .replace('src="/inicio.webp"', () => `src="data:image/webp;base64,${photo}"`)
   .replace("<!--estilo-->", () => `<style>${css}</style>`)

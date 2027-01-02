@@ -55,7 +55,13 @@ npm run types    # confere os tipos
 npm run build    # gera ../index.html
 ```
 
-O número da versão, no canto da tela de início, é calculado pelo `npm run build`: conta quantas vezes o jogo já entrou na `main` desde a primeira publicação, mais um quando há mudanças novas em `fonte/`. Se a `main` andar antes de o seu pull request entrar, junte-a e gere o `index.html` de novo.
+A versão que aparece no canto da tela de início é a `version` de `fonte/package.json`, no formato `A.B.C`, e sobe em toda publicação (`npm version X.Y.Z --no-git-tag-version`, antes do `npm run build`):
+
+- **A** é a fase: `0` é alfa. Passa para `1` (beta) só quando a Milena pedir.
+- **B** sobe numa mudança significativa, e o último número volta a zero.
+- **C** sobe quando a mudança é muito pequena.
+
+Se a `main` andar antes de o seu pull request entrar, junte-a, escolha o número seguinte e gere o `index.html` de novo.
 
 Tudo fica em `fonte/src/highway`:
 
