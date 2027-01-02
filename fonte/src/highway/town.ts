@@ -220,6 +220,22 @@ function airport(m: Mesher, x: number, z: number) {
   plane(m, x + 62, z - 11, 0, "#1f7a4d");
 }
 
+/** Bairro do mapa livre em volta do começo da avenida; a mesma semente dá sempre o mesmo bairro. */
+export function district(m: Mesher, line: V[], seed: number) {
+  const c = line[0];
+  const road = new Path(line);
+  const r = rng(seed + 7);
+  for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) {
+    const q = { x: c.x + i * 17, z: c.z + j * 17 };
+    const d = dist(c, q);
+    if (d > 40 || road.nearest(q).d < halfOf("avenida") + 11) continue;
+    if (d < 30) tower(m, q.x, q.z, 0, 5 + Math.floor(r() * 9), r);
+    else if (r() < 0.5) shop(m, q.x, q.z, j < 0 ? Math.PI : 0, r);
+    else house(m, q.x, q.z, j < 0 ? Math.PI : 0, r);
+  }
+  m.place();
+}
+
 /** Onde cada prédio, casa e marco fica, e o que precisa ficar sem árvore. */
 export function townGeometry(level: Level, net: Net) {
   const m = new Mesher();
@@ -233,17 +249,7 @@ export function townGeometry(level: Level, net: Net) {
     ![...net.edges.values()].some((e) => net.path(e).nearest({ x, z }).d < halfOf(e.cls) + 2.4 + rad);
 
   if (level.free) {
-    for (const p of level.places) {
-      const [c, road] = [p.line[0], new Path(p.line)];
-      for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) {
-        const q = { x: c.x + i * 17, z: c.z + j * 17 };
-        const d = dist(c, q);
-        if (d > 40 || road.nearest(q).d < halfOf(p.cls) + 11) continue;
-        if (d < 30) tower(m, q.x, q.z, 0, 5 + Math.floor(r() * 9), r);
-        else if (r() < 0.5) shop(m, q.x, q.z, j < 0 ? Math.PI : 0, r);
-        else house(m, q.x, q.z, j < 0 ? Math.PI : 0, r);
-      }
-    }
+    for (const p of level.places) if (!p.gate) district(m, p.line, Number(p.id.slice(1)));
     ground(m, level);
     return { geometry: m.build(), taken };
   }
