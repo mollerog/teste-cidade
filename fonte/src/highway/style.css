@@ -329,6 +329,8 @@ button[aria-pressed="true"] { border-color: var(--tinta); background: var(--escu
 :root[data-nuvens="fechando"] #nuvens img:nth-child(n + 3) { animation-delay: 0.1s; animation-duration: 0.65s; }
 :root[data-nuvens="abrindo"] #nuvens img { animation: nuvem-abre 0.95s cubic-bezier(0.55, 0, 0.35, 1) 0.1s both; }
 :root[data-nuvens="abrindo"] #nuvens img:nth-child(n + 3) { animation-delay: 0s; animation-duration: 0.9s; }
+:root[data-calmo][data-nuvens="fechando"] #nuvens img { animation-name: nuvem-surge; }
+:root[data-calmo][data-nuvens="abrindo"] #nuvens img { animation-name: nuvem-some; }
 @keyframes nuvem-fecha { from { transform: translateX(var(--fora)); } }
 @keyframes nuvem-abre { to { transform: translateX(var(--fora)); } }
 /* Para quem pede menos movimento, as nuvens só aparecem e somem. */
@@ -347,11 +349,29 @@ button[aria-pressed="true"] { border-color: var(--tinta); background: var(--escu
 #inicio-menu { position: relative; z-index: 2; width: min(430px, 100%); margin: auto 0; color: #fff; }
 #inicio-versao { position: fixed; z-index: 2; right: 14px; bottom: 10px; padding: 3px 10px; border-radius: 999px; background: #0d1f2bb3; color: #fff; font-size: 13px; }
 #inicio-versao:empty { display: none; }
-#inicio h2 { margin: 0; font-size: clamp(52px, 8vw, 92px); font-weight: 700; line-height: 0.95; letter-spacing: -0.03em; }
-#inicio p { margin: 14px 0 26px; font-size: 18px; }
+#engrenagem { position: fixed; z-index: 2; right: 14px; bottom: 44px; display: grid; place-items: center; width: 44px; height: 44px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: #0d1f2bb3; color: #fff; }
+#engrenagem:hover { background: #0d1f2be6; }
+#engrenagem:focus-visible { outline: 3px solid #ffc531; outline-offset: 2px; }
+#engrenagem svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; transition: rotate 0.3s; }
+#engrenagem:hover svg { rotate: 45deg; }
+#config { width: min(420px, calc(100vw - 24px)); max-height: calc(100vh - 24px); padding: 0; border: 2px solid var(--obra); border-radius: var(--raio); background: var(--papel); color: var(--tinta, #17242c); box-shadow: var(--sombra); overflow-y: auto; }
+#config::backdrop { background: #0d1f2b99; }
+#config > div { padding: 10px 18px 16px; }
+#config header { display: flex; align-items: center; justify-content: space-between; }
+#config h3 { margin: 0; font-size: 21px; }
+#config h4 { margin: 12px 0 6px; padding-top: 8px; border-top: 1px solid var(--linha); color: var(--obra); font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; }
+#config label, #config .linha { display: flex; gap: 10px; align-items: center; justify-content: space-between; min-height: 30px; font-size: 14.5px; }
+#config input[type="range"] { width: 100%; margin: 0 0 6px; accent-color: var(--obra); }
+#config input[type="checkbox"] { flex: none; width: 20px; height: 20px; accent-color: var(--obra); }
+#config output { font-variant-numeric: tabular-nums; color: var(--suave); }
+#config small { display: block; color: var(--suave); font-size: 12.5px; }
+#config button { min-height: 34px; padding: 0 12px; }
+#config [aria-pressed="true"] { border-color: var(--obra); background: #fff3ea; color: var(--tinta); box-shadow: 0 0 0 1px var(--obra); font-weight: 700; }
+#inicio h2 { margin: 0; font-size: clamp(44px, min(8vw, 11vh), 92px); font-weight: 700; line-height: 0.95; letter-spacing: -0.03em; }
+#inicio p { margin: clamp(8px, 1.8vh, 14px) 0 clamp(12px, 3vh, 26px); font-size: 18px; }
 #modos, #missoes, #dificuldades { animation: chega 0.28s ease-out; }
 @keyframes chega { from { opacity: 0; transform: translateX(-14px); } }
-.via-placa { position: relative; display: flex; gap: 16px; align-items: center; justify-content: space-between; width: 100%; margin-bottom: 14px; padding: 17px 22px; border: 0; border-radius: 12px; background: var(--placa, #0c5f3b); color: #fff; text-align: left; box-shadow: 0 6px 18px #0006; transition: transform 0.15s, background 0.15s; }
+.via-placa { position: relative; display: flex; gap: 16px; align-items: center; justify-content: space-between; width: 100%; margin-bottom: clamp(9px, 1.6vh, 14px); padding: clamp(11px, 2vh, 17px) 22px; border: 0; border-radius: 12px; background: var(--placa, #0c5f3b); color: #fff; text-align: left; box-shadow: 0 6px 18px #0006; transition: transform 0.15s, background 0.15s; }
 .via-placa::before { content: ""; position: absolute; inset: 4px; border: 2px solid #fff; border-radius: 9px; pointer-events: none; }
 .via-placa:hover { background: var(--placa-viva, #0f7549); transform: translateX(6px); }
 .via-placa:focus-visible { outline: 3px solid #ffc531; outline-offset: 3px; }
@@ -363,6 +383,10 @@ button[aria-pressed="true"] { border-color: var(--tinta); background: var(--escu
 #livre { --placa: #1b5596; --placa-viva: #2268b5; }
 #continuar { --placa: #b4470b; --placa-viva: #cf530f; }
 #aprender { --placa: #6b3f8f; --placa-viva: #7e4ca7; }
+/* Como jogar é uma placa baixa, para não chamar mais atenção que os modos de jogo. */
+#aprender { padding-block: 9px; }
+#aprender b { font-size: 19px; }
+#aprender svg { width: 24px; height: 24px; }
 #missoes .via-placa, #dificuldades .via-placa { padding: 13px 20px; margin-bottom: 11px; }
 #missoes .via-placa b, #dificuldades .via-placa b { font-size: 21px; }
 #missoes .via-placa svg, #dificuldades .via-placa svg { width: 38px; height: 38px; fill: #fff; stroke: none; }
@@ -371,7 +395,16 @@ button[aria-pressed="true"] { border-color: var(--tinta); background: var(--escu
 .voltar { display: flex; gap: 8px; align-items: center; margin-top: 4px; padding: 0 14px 0 6px; border: 0; background: none; color: #fff; }
 .voltar:hover { background: #ffffff26; }
 .voltar svg { width: 22px; height: 22px; }
+/* Em tela larga, as missões vão em duas colunas para caberem de uma vez. */
+/* Em tela baixa, o nome grande sai de cena para a lista de missões continuar legível. */
+@media (max-height: 640px) { #inicio-menu:has(#missoes:not([hidden])) h2 { display: none; } }
+@media (min-width: 700px) {
+  #inicio-menu:has(#missoes:not([hidden])) { width: min(780px, 100%); margin-right: auto; }
+  #missoes-lista { display: grid; grid-template-columns: 1fr 1fr; column-gap: 14px; }
+}
 @media (max-width: 720px) and (orientation: portrait) {
+  /* Em pé o menu fica embaixo: a engrenagem sobe para não cobrir os botões. */
+  #engrenagem { top: 12px; bottom: auto; }
   #inicio { padding: 28px 16px 22px; }
   #inicio-menu { margin: auto 0 0; }
   #inicio::before { background: linear-gradient(0deg, #0d1f2be6 0%, #0d1f2bb3 45%, #0d1f2b00 80%); }

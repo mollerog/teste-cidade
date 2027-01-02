@@ -49,8 +49,8 @@
         <div id="modos">
           <p>Ligue as cidades e segure o horário de pico.</p>
           <button id="continuar" class="via-placa" type="button" hidden><span><b>Continuar partida</b><small></small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg></button>
-          <button id="aprender" class="via-placa" type="button"><span><b>Como jogar</b><small>Tutorial passo a passo: objetivo, menus e todas as ferramentas</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg></button>
           <button id="campanha" class="via-placa" type="button"><span><b>Campanha</b><small>Missões com desafios diferentes, em três tamanhos de mapa</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg></button>
+          <button id="aprender" class="via-placa" type="button"><span><b>Como jogar</b></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg></button>
           <button id="livre" class="via-placa" type="button"><span><b>Sandbox</b><small>Mapa livre, com tudo onde você quiser</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg></button>
         </div>
         <div id="missoes" hidden>
@@ -64,7 +64,26 @@
           <button id="menu-voltar" class="voltar" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H5M11 6l-6 6 6 6"/></svg>Voltar</button>
         </div>
       </div>
+      <button id="engrenagem" type="button" aria-label="Configurações" title="Configurações" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 3h3.4l.5 2.6 1.5.9 2.5-.9 1.7 3-2 1.7v1.7l2 1.7-1.7 3-2.5-.9-1.5.9-.5 2.6h-3.4l-.5-2.6-1.5-.9-2.5.9-1.7-3 2-1.7v-1.7l-2-1.7 1.7-3 2.5.9 1.5-.9z"/><circle cx="12" cy="11.9" r="3"/></svg></button>
       <small id="inicio-versao"><!--versao--></small>
+      <dialog id="config" aria-labelledby="config-titulo">
+        <div>
+          <header><h3 id="config-titulo">Configurações</h3><button id="config-fechar" type="button" aria-label="Fechar">✕</button></header>
+          <h4>Som</h4>
+          <label for="config-musica">Música<output id="config-musica-valor"></output></label>
+          <input id="config-musica" type="range" min="0" max="100" step="5" />
+          <label for="config-efeitos">Efeitos<output id="config-efeitos-valor"></output></label>
+          <input id="config-efeitos" type="range" min="0" max="100" step="5" />
+          <h4>Tela e gráficos</h4>
+          <div id="config-cheia-linha" class="linha"><span>Tela cheia</span><button id="config-cheia" type="button"></button></div>
+          <div class="linha" role="group" aria-label="Gráficos"><span>Gráficos</span><span><button type="button" data-grafico="alto">Alto</button><button type="button" data-grafico="leve">Leve</button></span></div>
+          <small>Leve tira as sombras, para computadores mais fracos.</small>
+          <label class="linha"><span>Nuvens em movimento entre as telas</span><input id="config-nuvens" type="checkbox" /></label>
+          <h4>Controles</h4>
+          <label for="config-camera">Velocidade da câmera<output id="config-camera-valor"></output></label>
+          <input id="config-camera" type="range" min="50" max="200" step="10" />
+        </div>
+      </dialog>
     </section>
     <div id="topo">
       <div id="painel">
