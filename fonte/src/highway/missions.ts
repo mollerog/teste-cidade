@@ -139,10 +139,10 @@ const santista: Level = {
  * Nesta primeira faixa: 3 ou 4 cidades no fácil, 4 e uma rodovia de fora no médio, 5 e duas no difícil.
  * A faixa seguinte começa acima disso nos três tamanhos.
  */
-export const MISSIONS: { id: string; level: Level }[] = [
-  { id: "grande-sao-paulo", level: LEVELS[0] },
-  { id: "serra-do-mar", level: serra },
-  { id: "baixada-santista", level: santista },
+export const MISSIONS: { id: string; challenge: string; level: Level }[] = [
+  { id: "grande-sao-paulo", challenge: "Três cidades e o Tietê no meio", level: LEVELS[0] },
+  { id: "serra-do-mar", challenge: "A serra só se atravessa por túnel", level: serra },
+  { id: "baixada-santista", challenge: "Poucas travessias no canal do porto", level: santista },
 ];
 
 /** Número da missão escolhida; sem escolha, ou com uma que não existe mais, vale a primeira. */
