@@ -212,8 +212,10 @@ function spurred(m: Mesher, net: Net, n: Node, { kid, along, other, f, leaving }
   const next = net.spurAt(ahead);
   const long = along.out.length;
   const room = next ? (dot(next.f, f) < 0 ? Infinity : long - 6) : net.armsOf(ahead.id).length === 2 ? Infinity : long - 12;
-  stroke(row(tip, nose, line));
-  stroke(row(x0, Math.max(x1, Math.min(x1 + 8, room)), (k) => at(k, edge(k))));
+  // Via quase em ângulo reto não deixa bico: a esquina fica limpa, sem uma seta espremida.
+  const sharp = x1 - x0 < 3.5;
+  if (!sharp) stroke(row(tip, nose, line));
+  if (!sharp) stroke(row(x0, Math.max(x1, Math.min(x1 + 8, room)), (k) => at(k, edge(k))));
   // Com faixa própria para a via nova, a divisa dela já vem cheia antes do bico.
   if (wide - near > kid.left + kid.right - 1) stroke(row(Math.max(x0 - 16, -other.out.length + 2), x0, (k) => at(k, near)));
   // Na rodovia, a linha de fora acompanha o canto em vez de atravessar a boca da saída.
@@ -222,7 +224,7 @@ function spurred(m: Mesher, net: Net, n: Node, { kid, along, other, f, leaving }
     stroke(bend(-INSET));
   }
   // Setas do bico, do nariz para a ponta, enquanto couberem entre as linhas.
-  for (let s = nose - 0.7; s > tip; s -= 2.4) {
+  for (let s = nose - 0.7; !sharp && s > tip; s -= 2.4) {
     const [p, q] = [line(s), line(s + 0.35)];
     const { x: k, y } = across(p);
     const gap = y - edge(k);
