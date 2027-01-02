@@ -1,4 +1,6 @@
+import { readLast } from "./last";
 import { DIFFICULTIES, levelId, saveKey, type Difficulty } from "./levels";
+import { listMaps, openMap } from "./maps";
 
 import { MISSION_KEY, MISSIONS } from "./missions";
 
@@ -33,11 +35,52 @@ function missing(mission: string, d: Difficulty) {
   return lock ? Math.max(0, lock.need - lock.from.reduce((sum, f) => sum + starsOf(levelId(mission, f)), 0)) : 0;
 }
 
+/** Mostra o botão de voltar à última partida, se ela ainda existir. */
+function resume(play: (mode: Difficulty | "sandbox") => void) {
+  const last = readLast();
+  if (!last) return;
+  const remember = (mission: string) => {
+    try {
+      sessionStorage.setItem(MISSION_KEY, mission);
+    } catch {
+      // Sem armazenamento: abre a primeira missão.
+    }
+  };
+  let text: string;
+  let go: () => void;
+  if (last.mode === "sandbox") {
+    const map = listMaps().find((m) => m.id === last.map);
+    if (!map) return;
+    text = `Sandbox · ${map.name}`;
+    go = () => {
+      try {
+        openMap(map.id);
+      } catch {
+        // Sem armazenamento: abre o último mapa.
+      }
+      play("sandbox");
+    };
+  } else {
+    const d = DIFFICULTIES.find((d) => d === last.mode);
+    const mission = MISSIONS.find((m) => m.id === last.mission);
+    if (!d || !mission) return;
+    const day = mission.level.days.find((x) => x.id === last.day);
+    text = [mission.level.title, NAME[d], day?.name].filter(Boolean).join(" · ");
+    go = () => {
+      remember(mission.id);
+      play(d);
+    };
+  }
+  $("continuar").querySelector("small")!.textContent = text;
+  $("continuar").onclick = go;
+  $("continuar").hidden = false;
+}
+
 /** Abre a tela de início. `play` recebe o modo escolhido. */
 export function openMenu(play: (mode: Difficulty | "sandbox") => void) {
   const show = (panel: "modos" | "missoes" | "dificuldades", focus = true) => {
     for (const id of ["modos", "missoes", "dificuldades"]) $(id).hidden = panel !== id;
-    if (focus) $(panel).querySelector<HTMLElement>(".via-placa")!.focus();
+    if (focus) $(panel).querySelector<HTMLElement>(".via-placa:not([hidden])")!.focus();
   };
 
   const sizes = (mission: (typeof MISSIONS)[number]["level"]) => $("dificuldades-lista").replaceChildren(...DIFFICULTIES.map((d) => {
@@ -98,6 +141,7 @@ export function openMenu(play: (mode: Difficulty | "sandbox") => void) {
     return b;
   }));
 
+  resume(play);
   $("campanha").onclick = () => show("missoes");
   $("missoes-voltar").onclick = () => show("modos");
   $("livre").onclick = () => play("sandbox");
