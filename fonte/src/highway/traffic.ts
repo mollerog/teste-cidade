@@ -190,7 +190,7 @@ export class Traffic {
         const from = net.nodes.get(leavesA ? e.a : e.b)!;
         const to = net.nodes.get(leavesA ? e.b : e.a)!;
         for (let lane = 0; lane < SPEC[e.cls].lanes[leavesA ? 0 : 1]; lane++) {
-          const path = new Path(offset(centre, laneAt(e.cls, lane, !leavesA)));
+          const path = new Path(offset(centre, laneAt(e.cls, lane)));
           const k = (full.length - cut0 - cut1) / path.length;
           const seg: Seg = {
             id: this.segs.length, edge: e.id, lane, path,

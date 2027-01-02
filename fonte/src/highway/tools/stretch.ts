@@ -61,7 +61,7 @@ export const WIDEN = 30;
 export function stretchOf(net: Net, run: Run, a: number, b: number, min: number): Stretch {
   const end = run.path.length;
   if (run.solid) return { run, s0: 0, s1: end };
-  const near = (s: number, ok: (j: number) => boolean) => run.joints.filter((j, i) => ok(j) && Math.abs(j - s) < (min < WIDEN ? run.gaps[i] : WIDEN)).sort((x, y) => Math.abs(x - s) - Math.abs(y - s))[0] ?? s;
+  const near = (s: number, ok: (j: number) => boolean) => run.joints.filter((j, i) => ok(j) && Math.abs(j - s) < (min < WIDEN ? run.gaps[i] : Math.max(WIDEN, run.gaps[i] + 9))).sort((x, y) => Math.abs(x - s) - Math.abs(y - s))[0] ?? s;
   const dry = (s: number, step: number) => {
     while (s > 0 && s < end && net.inWater(run.path.at(s), 13)) s += step;
     return Math.max(0, Math.min(end, s));
