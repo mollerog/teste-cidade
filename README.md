@@ -6,7 +6,10 @@ Abra o `index.html` da raiz com dois cliques. É um arquivo só e não precisa d
 
 ## Modos
 
-- **Campanha**: o mesmo desafio em três tamanhos de mapa, cada um com a obra salva à parte. Fácil é o mapa normal, com 3 cidades. Médio tem o dobro da área, com 4 cidades e 1 rodovia de fora. Difícil tem 4 vezes a área, com 5 cidades e 2 rodovias de fora.
+- **Campanha**: três missões, cada uma em três tamanhos de mapa, com a obra salva à parte. Fácil é o mapa normal; Médio tem o dobro da área e ganha uma rodovia de fora; Difícil tem 4 vezes a área, com 5 cidades e 2 rodovias de fora.
+  1. **Grande São Paulo**: atravesse o Tietê.
+  2. **Serra do Mar**: a serra só se atravessa por túnel; na garganta cabe uma via.
+  3. **Baixada Santista**: o canal do porto aceita uma travessia só (duas no Difícil).
 - **Sandbox**: mapa livre, do tamanho do difícil.
 
 ## Como jogar
@@ -14,7 +17,7 @@ Abra o `index.html` da raiz com dois cliques. É um arquivo só e não precisa d
 1. Cada cidade chega com uma ponta de via dentro da linha tracejada, que é a área de obra. Toque numa seta laranja e depois onde a via termina.
 2. Escolha no painel:
    - **Traçado**: reta, curva ou arco. Trocar muda o tipo de uma via pronta e inverte a mão única. Encaixes: ligar, ângulo, grade e emendar trechos.
-   - **Via**: rua, avenida e rodovia, de mão dupla ou única, com até três faixas por sentido.
+   - **Via**: rua, avenida e rodovia, de mão dupla ou única, com até três faixas por sentido; a rodovia também tem 3 + 3 e mão única de 4 faixas.
    - **Altura**: chão, três níveis de elevado e três de túnel, com o custo de cada um. PageUp e PageDown mudam o nível.
 
    Cruzar outra via no chão abre um cruzamento sozinho.
@@ -26,14 +29,17 @@ Abra o `index.html` da raiz com dois cliques. É um arquivo só e não precisa d
    - **Semáforo**: fases, ordem, tempo de verde, atraso do ciclo e posição do poste.
 4. **Solte o trânsito**. Os carros trocam de faixa no meio da via para pegar a saída, fugir da fila e ultrapassar. Se a fila alcança a placa de uma cidade, o teste acaba.
    Durante o teste, as vias ficam verdes, amarelas ou vermelhas conforme a lentidão, e **Onde a fila trava** numera os cruzamentos que mais seguram o trânsito. O resultado continua no mapa quando você volta à obra.
-5. São três dias, cada um mais cheio: Domingo, Dia útil e Véspera de feriado. Cada dia dá até três estrelas: aguentar o pico, ficar no orçamento e manter a espera média baixa.
+5. São três dias, cada um mais cheio (na Grande São Paulo: Domingo, Dia útil e Véspera de feriado). Cada dia dá até três estrelas: aguentar o pico, ficar no orçamento e manter a espera média baixa. O segundo dia de cada missão tem um carro quebrado, que fecha a faixa até o guincho chegar; o terceiro tem chuva e um carro quebrado.
 
 No **Sandbox**, em cima do mapa:
 
 - **Trânsito**: quantos veículos saem de cada cidade ou rodovia de fora por minuto, e a parte de caminhões e de ônibus. Quem tem mais trânsito também recebe mais. Dá para mudar com os carros andando.
 - **Mapas**: cria, abre, renomeia, duplica e apaga mapas. O mapa aberto se salva sozinho, no próprio navegador.
+- **Quebrar um carro** e **Fazer chover**: com o trânsito solto, os botões ficam junto da velocidade.
 
 **Desfazer** e **Refazer** (Ctrl+Z e Ctrl+Shift+Z ou Ctrl+Y) valem para as vias e os cruzamentos, não para o cenário.
+
+Onde o mapa acaba, uma camada de nuvens cobre o terreno.
 
 Câmera: WASD ou setas para andar, Q e E para girar, roda do mouse para aproximar, botão direito arrastando para girar e inclinar. Um clique com o botão direito, ou Esc, volta um passo: solta a faixa, fecha o cruzamento, descarta o traçado e larga a ferramenta. No celular, um dedo move e dois giram e aproximam.
 
@@ -45,6 +51,7 @@ npm install
 npm run dev      # abre o jogo em modo de desenvolvimento
 npm run check    # confere as regras sem abrir a tela
 npm run check:maps  # confere o mapa de cada dificuldade
+npm run check:missions  # confere as outras missões
 npm run types    # confere os tipos
 npm run build    # gera ../index.html
 ```
@@ -52,6 +59,7 @@ npm run build    # gera ../index.html
 Tudo fica em `fonte/src/highway`:
 
 - `menu.ts`: a tela de início. A foto de fundo é `public/inicio.webp`, tirada do jogo por `scripts/foto.mjs`.
+- `missions.ts`, `relief.ts`, `landmarks.ts`: as outras missões, a serra e o cenário delas.
 - `levels.ts`: os mapas e as dificuldades, os nomes das cidades, a quantidade de carros e o orçamento.
 - `net.ts`: as vias, a obra e os ajustes dos cruzamentos.
 - `junction.ts`: conflitos e preferência entre as rotas de um cruzamento.

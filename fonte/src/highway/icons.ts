@@ -6,8 +6,9 @@ const svg = (w: number, h: number, body: string) => `<svg viewBox="0 0 ${w} ${h}
 /** A via vista de cima, com as faixas e os sentidos de verdade. */
 export function roadIcon(cls: Cls) {
   const { lanes: [go, back], median } = SPEC[cls];
-  const lane = 8;
   const mid = median ? 5 : 0;
+  // Via larga aperta as faixas para caber no mesmo desenho.
+  const lane = Math.min(8, (34 - mid) / (go + back));
   const h = (go + back) * lane + mid;
   const y0 = (40 - h) / 2;
   const at = (i: number) => y0 + i * lane + (i >= back && back ? mid : 0);
@@ -27,25 +28,56 @@ export function roadIcon(cls: Cls) {
   return svg(64, 40, s);
 }
 
+const SKY = "#cfeaf0", SOIL = "#c29468", DEEP = "#a87a52", GRASS = "#84a952", DECK = "#2b3536", PILLAR = "#a8a294";
+
 /** Corte do terreno com a via na altura escolhida. */
 export function heightIcon(h: Height) {
-  const ground = 22;
-  let s = `<path d="M0 ${ground}h34v22H0z" fill="#b98a5e"/><path d="M0 ${ground}h34v3H0z" fill="#7f9a4c"/>`;
+  const ground = 24;
   const y = ground - h * 6;
-  if (h > 0) s += `<path d="M9 ${y}v${h * 6}M25 ${y}v${h * 6}" stroke="#8d8678" stroke-width="3"/>`;
-  if (h < 0) s += `<path d="M9 ${y + 2}v-4a8 6 0 0 1 16 0v4z" fill="#2a2320"/>`;
-  s += `<rect x="${h < 0 ? 10 : 4}" y="${y - (h < 0 ? 0 : 2)}" width="${h < 0 ? 14 : 26}" height="3.5" rx="1" fill="#23302f"/>`;
+  let s = `<path d="M0 7a7 7 0 0 1 7-7h20a7 7 0 0 1 7 7v17H0z" fill="${SKY}"/><path d="M0 ${ground}h34v13a7 7 0 0 1-7 7H7a7 7 0 0 1-7-7z" fill="${SOIL}"/><path d="M0 36h34v1a7 7 0 0 1-7 7H7a7 7 0 0 1-7-7z" fill="${DEEP}"/><path d="M0 ${ground}h34v3H0z" fill="${GRASS}"/>`;
+  if (h > 0) s += [8, 23].map((x) => `<rect x="${x}" y="${y}" width="3" height="${h * 6 + 1}" rx="1" fill="${PILLAR}"/>`).join("");
+  if (h < 0) s += `<path d="M8 ${y + 3}v-4a9 7 0 0 1 18 0v4z" fill="#33271f" stroke="#e9dcc6" stroke-width="1.4"/>`;
+  const [x, w] = h < 0 ? [10, 14] : [3, 28];
+  const top = h < 0 ? y : y - 2.5;
+  s += `<rect x="${x}" y="${top}" width="${w}" height="4" rx="2" fill="${DECK}"/><path d="M${x + 3} ${top + 2}h${w - 6}" stroke="#ffd45c" stroke-width="1" stroke-dasharray="3 2.5"/>`;
   return svg(34, 44, s);
 }
 
 /** Perfil da menor via do nível, na mesma escala de comprimento em todos eles. */
 export function profileIcon(h: Height, ramp: number, span: number, rise: number) {
-  const ground = h < 0 ? 12 : 34;
+  const height = 92;
+  const ground = h < 0 ? 30 : 66;
   const [x0, x1] = [150 - span / 2, 150 + span / 2];
-  const y = ground - rise * h * 1.6;
+  const y = ground - rise * h * 2.4;
   const slope = (a: number, b: number, from: number, to: number) => `C${a + (b - a) * 0.5} ${from} ${a + (b - a) * 0.5} ${to} ${b} ${to}`;
   const road = `M${x0} ${ground}${slope(x0, x0 + ramp, ground, y)}H${x1 - ramp}${slope(x1 - ramp, x1, y, ground)}`;
-  return svg(300, 46, `<path d="M0 ${ground}h300v${46 - ground}H0z" fill="#b98a5e"/><path d="M0 ${ground}h300v3H0z" fill="#7f9a4c"/><path d="${road}" fill="none" stroke="#23302f" stroke-width="4"/>${[x0 + ramp, x1 - ramp].map((x) => `<circle cx="${x}" cy="${y}" r="3.5" fill="#e85d1a"/>`).join("")}`);
+  let s = `<path d="M0 0h300v${ground}H0z" fill="${SKY}"/><path d="M0 ${ground}h300v${height - ground}H0z" fill="${SOIL}"/><path d="M0 ${height - 12}h300v12H0z" fill="${DEEP}"/><path d="M0 ${ground}h300v4H0z" fill="${GRASS}"/>`;
+  if (h > 0) for (const x of [x0 + ramp * 0.75, 150, x1 - ramp * 0.75]) {
+    const top = x === 150 ? y : y + (ground - y) * 0.2;
+    s += `<rect x="${x - 2.5}" y="${top}" width="5" height="${ground - top}" rx="1.5" fill="${PILLAR}"/>`;
+  }
+  if (h < 0) s += `<path d="${road}" fill="none" stroke="#4a372a" stroke-width="13" stroke-linecap="round"/>`;
+  s += `<path d="${road}" fill="none" stroke="${DECK}" stroke-width="6" stroke-linecap="round"/><path d="${road}" fill="none" stroke="#ffd45c" stroke-width="1.2" stroke-dasharray="5 5"/>`;
+  // Cota da altura, no meio do trecho.
+  s += `<path d="M150 ${ground}V${y}M146 ${ground}h8" stroke="#e85d1a" stroke-width="1.6" stroke-dasharray="3 2"/>`;
+  s += [x0 + ramp, x1 - ramp].map((x) => `<circle cx="${x}" cy="${y}" r="3.5" fill="#e85d1a" stroke="#fff" stroke-width="1.5"/>`).join("");
+  return svg(300, height, s);
+}
+
+/** Ladrilho do Cenário: um pedaço de chão com o que o pincel põe nele. */
+export function sceneIcon(brush: "cidade" | "rodovia" | "rio" | "arvores" | "apagar") {
+  const ground = `<rect width="44" height="32" rx="7" fill="${SKY}"/><path d="M0 20h44v5a7 7 0 0 1-7 7H7a7 7 0 0 1-7-7z" fill="${GRASS}"/>`;
+  const tower = (x: number, y: number, w: number, tint: string) =>
+    `<rect x="${x}" y="${y}" width="${w}" height="${24 - y}" rx="1" fill="${tint}"/><path d="M${x + 2} ${y + 3}h${w - 4}M${x + 2} ${y + 7}h${w - 4}" stroke="#fff" stroke-width="1.6" stroke-dasharray="2 1.5"/>`;
+  const tree = (x: number, y: number, r: number, tint: string) => `<path d="M${x} ${y}v${r + 3}" stroke="#6b4a2f" stroke-width="2"/><circle cx="${x}" cy="${y}" r="${r}" fill="${tint}"/>`;
+  const art = {
+    cidade: tower(8, 11, 9, "#b9603f") + tower(18, 5, 10, "#4f7090") + tower(29, 14, 8, "#d79a3c"),
+    rodovia: `<path d="M19 14h6l11 18H8z" fill="${DECK}"/><path d="M22 16v3M22 22v4M22 29v3" stroke="#ffd45c" stroke-width="1.4"/><rect x="5" y="4" width="16" height="9" rx="1.5" fill="#0c5f3b" stroke="#fff"/><path d="M8 8.500h10M13 13v8" stroke="#fff" stroke-width="1.2"/>`,
+    rio: `<path d="M17 20h12c-2 4-12 5-6 12H8c-3-7 11-7 9-12z" fill="#4d9fc0"/><path d="M17 25h6M14 29h6" stroke="#fff" stroke-width="1.2" stroke-linecap="round"/>`,
+    arvores: tree(12, 17, 6, "#3f7d3a") + tree(32, 18, 5, "#4d8a3c") + tree(22, 12, 7.500, "#e2a62c"),
+    apagar: `<g opacity="0.45">${tower(16, 8, 12, "#5d665f")}</g><circle cx="22" cy="16" r="10" fill="#b3261e" stroke="#fff" stroke-width="1.6"/><path d="M18 12l8 8M26 12l-8 8" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>`,
+  }[brush];
+  return svg(44, 32, ground + art);
 }
 
 const line = (d: string, extra = "") => svg(26, 26, `<g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${d}</g>${extra}`);
@@ -61,6 +93,8 @@ export const ICON = {
   rio: line('<path d="M3 8c4-4 6 4 9 0s6 4 9 0M3 16c4-4 6 4 9 0s6 4 9 0"/>'),
   arvores: line('<path d="M12 21v-7M12 3l6 11H6z"/>'),
   demolir: line('<path d="M6 6l14 14M20 6L6 20"/>'),
+  transito: line('<path d="M5 17v-4l2.500-6h11l2.500 6v4zM5 13h16M7 17v3M19 17v3"/>'),
+  mapas: line('<path d="M4 7l6-3 6 3 6-3v15l-6 3-6-3-6 3zM10 4v15M16 7v15"/>'),
   desfazer: line('<path d="M5 10h11a5 5 0 0 1 0 10h-5M9 5l-5 5 5 5"/>'),
   refazer: line('<path d="M21 10H10a5 5 0 0 0 0 10h5M17 5l5 5-5 5"/>'),
   ligar: line('<path d="M3 17h20M13 17V5"/>', dot(13, 17)),
@@ -86,6 +120,7 @@ export const ICON = {
   regras: line('<path d="M3 5h20L13 22z"/>'),
   sinal: line('<rect x="8" y="3" width="10" height="20" rx="3"/>', dot(13, 7.5).replace('r="3"', 'r="1.9"') + dot(13, 13).replace('r="3"', 'r="1.9"') + dot(13, 18.5).replace('r="3"', 'r="1.9"')),
   principal: line('<path d="M4 8h15l-4-4M22 18H7l4 4"/>'),
+  confirmar: line('<path d="M5 14l5.500 5.500L21 7"/>'),
   fechar: line('<path d="M7 7l12 12M19 7L7 19"/>'),
   trevo: line('<path d="M13 3v20M3 13h20"/><path d="M13 6c4 0 7 3 7 7M13 20c-4 0-7-3-7-7" stroke-width="1.8"/>'),
 };

@@ -8,8 +8,7 @@ const DROPS = 2200;
 /** Meia largura e altura da caixa de chuva em volta de onde a câmera olha. */
 const HALF = 230;
 const TALL = 150;
-const SKY = new Color("#bfe0e4");
-const CLOUDY = new Color("#7f929c");
+const CLOUDY = new Color("#8d9aa3");
 
 /** O que se vê dos imprevistos: a chuva, o pisca-alerta e o guincho. */
 export class Weather {
@@ -19,6 +18,8 @@ export class Weather {
   private blink = new MeshBasicMaterial({ color: "#ffa51f", toneMapped: false });
   private tow = new Group();
   private sunny: number;
+  /** Cor do fundo e das nuvens num dia limpo, lida na primeira vez. */
+  private sky: Color | null = null;
 
   constructor(private scene: Scene, private sun: DirectionalLight) {
     this.sunny = sun.intensity;
@@ -52,7 +53,11 @@ export class Weather {
 
   update(now: number, game: Traffic, look: Vector3) {
     const wet = game.wet;
-    (this.scene.background as Color).copy(SKY).lerp(CLOUDY, wet);
+    // O fundo e as nuvens da beira do mapa escurecem juntos, para não aparecer emenda.
+    const back = this.scene.background as Color;
+    this.sky ??= back.clone();
+    back.copy(this.sky).lerp(CLOUDY, wet);
+    this.scene.fog?.color.copy(back);
     this.sun.intensity = this.sunny * (1 - 0.5 * wet);
     this.drops.visible = wet > 0;
     if (wet > 0) this.fall(now, wet, look);

@@ -1,6 +1,6 @@
 import type { V } from "./geo";
 
-export type Base = "rua" | "rua-unica" | "avenida" | "avenida-canteiro" | "avenida-unica" | "avenida-tripla" | "rodovia" | "alca" | "rodovia-unica" | "rodovia-tripla";
+export type Base = "rua" | "rua-unica" | "avenida" | "avenida-canteiro" | "avenida-unica" | "avenida-tripla" | "rodovia" | "alca" | "rodovia-unica" | "rodovia-tripla" | "rodovia-larga" | "rodovia-quadrupla";
 /**
  * O tipo da via ou uma variação dele com outras faixas: "avenida~3-2" tem 3 num sentido e 2 no outro.
  * O terceiro número, só na mão única, diz quantas faixas saíram pela esquerda: as que ficaram não mudam de lugar.
@@ -30,6 +30,14 @@ export type Level = {
   /** Mapa livre: sem orçamento, sem derrota e sem hora para acabar. */
   free?: boolean;
   trees?: import("./town").Tree[];
+  /** Serras dentro da obra: rua e elevado não passam, só túnel com as bocas do lado de fora. */
+  ridges?: { line: V[]; width: number; height: number }[];
+  /** Quantas vias podem atravessar a água; sem valor, quantas couberem. */
+  crossings?: number;
+  /** Dali para o sul é mar. */
+  sea?: number;
+  /** Cenário em volta da obra; sem valor, o da Grande São Paulo. */
+  theme?: "serra" | "litoral";
   id: string;
   title: string;
   brief: string;
@@ -45,7 +53,7 @@ export type Level = {
   mix?: Record<string, { truck: number; bus: number }>;
   days: Day[];
   /** Bairros dentro da área de obra, que a rua precisa contornar. */
-  blocks: { x: number; z: number; r: number; look: "casas" | "campo" }[];
+  blocks: { x: number; z: number; r: number; look: "casas" | "campo" | "porto" }[];
   /** O que só existe nos mapas maiores, já nas medidas deles: mais cidades, rodovias de fora e bairros. */
   more?: Partial<Record<Difficulty, Pick<Level, "brief" | "budget" | "places" | "demand" | "blocks" | "streets">>>;
   streets: Street[];
@@ -63,7 +71,7 @@ const chosenMode = (): Play => {
   // "carreira" é o nome antigo da campanha, que só tinha o mapa de hoje.
   const known = (s: string | null): Play => (s === "carreira" || s === "campanha" ? "facil" : s === "sandbox" || DIFFICULTIES.includes(s as Difficulty) ? (s as Play) : "");
   if (typeof location === "undefined") return "";
-  const asked = known(location.hash.slice(1));
+  const asked = known(location.hash.slice(1).split("/")[0]);
   if (asked) return asked;
   try {
     return known(sessionStorage.getItem(MODE_KEY));
@@ -73,7 +81,7 @@ const chosenMode = (): Play => {
 };
 export const PLAY = chosenMode();
 const FREE = PLAY === "sandbox";
-const HARDNESS: Difficulty = PLAY === "" || PLAY === "sandbox" ? "facil" : PLAY;
+export const HARDNESS: Difficulty = PLAY === "" || PLAY === "sandbox" ? "facil" : PLAY;
 
 /** Metade da área de obra, em metros: o médio tem o dobro da área do fácil; o difícil, 4 vezes, igual ao sandbox. */
 const SIZES: Record<Difficulty, V> = { facil: { x: 160, z: 115 }, medio: { x: 230, z: 160 }, dificil: { x: 320, z: 230 } };
@@ -96,7 +104,7 @@ export function grow<P extends V>(p: P): P {
 export const levelId = (mission: string, d: Difficulty) => (d === "facil" ? mission : `${mission}-${d}`);
 export const saveKey = (id: string) => `highway:${id}:1`;
 
-const grid = (xs: number[], z0: number, z1: number, zs: number[], x0: number, x1: number): Street[] => [
+export const grid = (xs: number[], z0: number, z1: number, zs: number[], x0: number, x1: number): Street[] => [
   ...xs.map((x) => ({ from: { x, z: z0 }, to: { x, z: z1 } })),
   ...zs.map((z) => ({ from: { x: x0, z }, to: { x: x1, z } })),
 ];
@@ -130,7 +138,7 @@ export function sized(level: Level): Level {
 }
 
 /** Viagens por minuto nos dois sentidos. */
-const both = (a: string, b: string, rate: number): Level["demand"] => [[a, b, rate], [b, a, rate]];
+export const both = (a: string, b: string, rate: number): Level["demand"] => [[a, b, rate], [b, a, rate]];
 const campinas = (x: number, z0: number, z1: number): Place => ({ id: "campinas", name: "Campinas", road: "Via Anhanguera", tint: "#8a4fa3", cls: "avenida", line: [{ x, z: z0 }, { x, z: z1 }] });
 const fernao = (x: number, z0: number, z1: number): Place => ({ id: "fernao", name: "Fernão Dias", road: "Rodovia", tint: "#4b5d67", cls: "rodovia", gate: true, line: [{ x, z: z0 }, { x, z: z1 }] });
 

@@ -6,6 +6,7 @@ import {
 } from "three";
 import { MapControls } from "three/examples/jsm/controls/MapControls.js";
 import { Path, rng, type V } from "./geo";
+import { addClouds, EDGE } from "./clouds";
 import { BUILD, WORLD, type Cls, type Height, type Place } from "./levels";
 import { HeatMap } from "./heat";
 import { Mesher } from "./mesher";
@@ -15,6 +16,7 @@ import { routePath, shapeOf } from "./junction";
 import { finalGeometry, ghostGeometry, poleSpot, roadGeometry, routeGeometry, tripGeometry, Y } from "./roads";
 import type { Brush } from "./sandbox";
 import { signAt, type Car, type Traffic } from "./traffic";
+import { Ambient } from "./ambient";
 import { Weather } from "./weather";
 import { plantTrees, townGeometry, treeGeometry, vehicleGeometry, type BodyKind, type Tree, type TreeKind } from "./town";
 
@@ -252,6 +254,8 @@ export class View {
     livre: { esquerda: turnTexture("esquerda", true), reto: turnTexture("reto", true), direita: turnTexture("direita", true) },
     seta: { esquerda: turnTexture("esquerda", false), reto: turnTexture("reto", false), direita: turnTexture("direita", false) },
   };
+  /** O chão de nuvens além do mapa. */
+  readonly clouds: Mesh;
   private tmp = new Matrix4();
   private quat = new Quaternion();
   private routes = new Mesh(undefined, new MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.95, side: DoubleSide, toneMapped: false }));
@@ -265,7 +269,11 @@ export class View {
   private then = 0;
   private painted = "";
 
+  /** Enfeite da obra: veículos passando devagar, fora das contas do jogo. */
+  readonly ambient: Ambient;
+
   constructor(readonly canvas: HTMLCanvasElement, readonly net: Net, readonly game: Traffic) {
+    this.ambient = new Ambient(game);
     const touch = matchMedia("(pointer: coarse)").matches;
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
     this.renderer.setPixelRatio(Math.min(touch ? 1.75 : 2, window.devicePixelRatio || 1));
@@ -273,7 +281,7 @@ export class View {
     this.renderer.shadowMap.type = PCFShadowMap;
     this.renderer.toneMapping = ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.92;
-    this.scene.background = new Color("#bfe0e4");
+    this.clouds = addClouds(this.scene);
 
     this.scene.add(new HemisphereLight("#dff1ff", "#a98d5c", 1.7));
     // A sombra cobre a maquete inteira, também nos mapas maiores.
@@ -289,7 +297,7 @@ export class View {
     this.weather = new Weather(this.scene, this.sun);
 
     const lawn = new Mesh(
-      new PlaneGeometry(WORLD.x * 2, WORLD.z * 2).rotateX(-Math.PI / 2),
+      new PlaneGeometry(EDGE.x * 2, EDGE.z * 2).rotateX(-Math.PI / 2),
       new MeshStandardMaterial({ map: grassTexture(), roughness: 1 }),
     );
     lawn.receiveShadow = true;
@@ -688,6 +696,13 @@ export class View {
     const r = this.canvas.getBoundingClientRect();
     this.ray.setFromCamera(new Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2), this.camera);
     const p = this.ray.ray.intersectPlane(this.ground, new Vector3());
+    // Apontando para a serra, vale o ponto da encosta que se vê, e não o que está atrás dela.
+    const { origin: o, direction: d } = this.ray.ray;
+    if (!this.net.relief.flat && d.y < 0) for (let y = 48; y > 0; y -= 0.5) {
+      const t = (y - o.y) / d.y;
+      const q = { x: o.x + d.x * t, z: o.z + d.z * t };
+      if (this.net.relief.at(q) >= y) return q;
+    }
     return p && { x: p.x, z: p.z };
   }
 
@@ -999,10 +1014,12 @@ export class View {
         const inside = Math.abs(t.x) < BUILD.x + 12 && Math.abs(t.z) < BUILD.z + 12;
         if (inside && lines.some(({ e, path, pad }) => {
           const hit = path.nearest(t);
-          return hit.d < pad && !this.net.hidden(path, e.level, hit.s);
+          const hidden = this.net.hidden(path, e.level, hit.s);
+          // Na serra, a mata abre uma picada onde passa o túnel, para a marca dele aparecer.
+          return hit.d < (hidden ? 4 : pad) && (!hidden || this.net.relief.at(t) > 0);
         })) continue;
         this.quat.setFromAxisAngle(up, t.turn);
-        mesh.setMatrixAt(n++, this.tmp.compose(new Vector3(t.x, 0, t.z), this.quat, new Vector3(t.size, t.size, t.size)));
+        mesh.setMatrixAt(n++, this.tmp.compose(new Vector3(t.x, this.net.relief.at(t), t.z), this.quat, new Vector3(t.size, t.size, t.size)));
       }
       mesh.count = n;
       mesh.instanceMatrix.needsUpdate = true;
@@ -1130,7 +1147,7 @@ export class View {
     return { x: ((v.x + 1) / 2) * this.canvas.clientWidth, y: ((1 - v.y) / 2) * this.canvas.clientHeight };
   }
 
-  private putCars(cars: Car[]) {
+  private putCars(cars: (Car & { grow?: number })[]) {
     for (const mesh of this.bodies.values()) mesh.count = 0;
     const dir = new Vector3();
     const east = new Vector3(1, 0, 0);
@@ -1145,7 +1162,7 @@ export class View {
       if (mesh.count >= MAX) continue;
       // Cresce ao entrar e some ao sair da maquete.
       const edge = c.seg.from && !c.conn ? c.s / 9 : c.seg.to && !c.conn ? (c.seg.path.length - c.s) / 5 : 1;
-      const k = Math.max(0.01, Math.min(1, edge));
+      const k = Math.max(0.01, Math.min(1, edge, c.grow ?? 1));
       const i = mesh.count++;
       dir.set(a.p.x - b.p.x, a.y - b.y, a.p.z - b.p.z);
       if (dir.lengthSq() < 1e-6) dir.copy(east);
@@ -1184,11 +1201,14 @@ export class View {
       for (const k of ["verde", "amarelo", "vermelho"] as const) l.mats[k].color.set(on === k ? LAMP[k] : "#3a4142");
       l.bar.color.set(LAMP[on]);
     }
-    this.putCars(g.cars);
     const n = this.selected === null ? undefined : this.net.nodes.get(this.selected);
     if (n && !building && n.mode === "semaforo" && this.sheet.tab === "sinal" && this.greens(n).join() !== this.painted) this.paintRoutes();
     const dt = Math.min(0.1, (now - this.then) / 1000);
     this.then = now;
+    // Na obra passeiam alguns veículos; com o trânsito solto, só os do jogo.
+    if (building) this.ambient.step(dt);
+    else this.ambient.clear();
+    this.putCars(building ? this.ambient.cars : g.cars);
     this.steer(dt);
     if (this.fly) {
       const k = 1 - Math.exp(-dt * 7);

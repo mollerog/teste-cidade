@@ -1,6 +1,6 @@
 // Confere as ferramentas de editar a obra sem abrir a tela. Rode com: npm run check:tools
 import { LEVELS, type Cls, type Height } from "../src/highway/levels";
-import { laneAt, Net, SPEC, type Snap } from "../src/highway/net";
+import { LANE, laneAt, Net, SPEC, type Snap } from "../src/highway/net";
 import { copyEdges, flipClip, paste, turnClip } from "../src/highway/tools/clip";
 import { allowReturns, choices, cutRoutes, jammed, keepLanes, movements, reserve, resetRoutes, returns, setMovement, signOf, turnSign } from "../src/highway/tools/links";
 import { attempt, changeLanes, demolish, demolishLane, laneUnder, runOf, stretchOf } from "../src/highway/tools/stretch";
@@ -560,6 +560,39 @@ for (const cls of ["rua", "avenida"] as Cls[]) {
   const { t, crash } = run(net, 0);
   console.log("     raio no T", ring.ring!.r, "passaram", t.served);
   check(`a menor rotatória de ${cls} não trava nem bate`, ring.ok && t.phase === "venceu" && t.served > 35 && !crash, [ring.why, t.phase, t.served, crash]);
+}
+
+// ---- Rodovia 3 + 3 e mão única de 4 faixas ----
+{
+  const empty = { ...level, blocks: [], river: { ...level.river, line: level.river.line.map((p) => ({ x: p.x, z: p.z + 180 })) } };
+  const road = (cls: Cls) => build([[-136, -50, 0, -34, cls]], true, empty);
+  const lanes = (net: Net) => [...new Set(mine(net).map((e) => SPEC[e.cls].lanes.join("+")))].sort().join(" ");
+  const widen = (net: Net) => { const s = pick(net, -120, -48, -45, -39, 30); return attempt(net, () => changeLanes(net, s, true, 1)).why; };
+  const tres = road("rodovia-tripla");
+  const w = widen(tres);
+  check("a rodovia de mão única chega a quatro faixas", !w && lanes(tres).includes("4+0"), [w, lanes(tres)]);
+  check("e para nas quatro", widen(road("rodovia-quadrupla")).includes("4 faixas"));
+  check("a avenida e a rodovia de mão dupla param em três", widen(road("avenida-tripla")).includes("3 faixas") && widen(road("rodovia-larga")).includes("3 faixas"));
+  for (const cls of ["rodovia-larga", "rodovia-quadrupla"] as Cls[]) {
+    const net = build(T.map(([x, z, X, Z]) => [x, z, X, Z, cls] as Step));
+    const { t, crash } = cls === "rodovia-larga" ? run(net, 0) : { t: null, crash: 0 };
+    if (t) check("o trânsito corre na 3 + 3 sem bater", !crash && t.served > 20, [t.phase, t.served, crash]);
+    const one = road(cls);
+    const edge = at(one, -84, -43.9);
+    const path = one.path(edge);
+    const { s } = path.nearest({ x: -84, z: -43.9 });
+    const [c, d] = [path.at(s), path.dir(s)];
+    const lat = SPEC[cls].median + LANE * (SPEC[cls].lanes[0] - 0.5) - (SPEC[cls].lanes[1] ? 0 : (SPEC[cls].lanes[0] * LANE) / 2);
+    const spot = (f: number, l: number) => ({ x: c.x + d.x * f - d.z * l, z: c.z + d.z * f + d.x * l });
+    const on = one.sided(one.snap(spot(0, lat)), spot(0, lat), "alca", true);
+    const plan = one.plan(on, { kind: "free", p: spot(45, lat + 22) }, "alca", 0, "curva");
+    check(`sai uma alça da ${SPEC[cls].name}`, one.build(plan) && !one.unsound(), plan.why || one.unsound());
+    const s2 = pick(road(cls), -100, -46, -50, -40, 30);
+    const less = road(cls);
+    const st = pick(less, -100, -46, -50, -40, 30);
+    const why = attempt(less, () => changeLanes(less, st, true, -1)).why;
+    check(`dá para tirar uma faixa da ${SPEC[cls].name}`, !!s2 && !why && !less.unsound(), why || less.unsound());
+  }
 }
 
 // ---- Trânsito do Sandbox ----
