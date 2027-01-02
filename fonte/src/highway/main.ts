@@ -937,7 +937,7 @@ function leftAction(): string {
   if (n) return view.sheet.tab === "rotas" && view.sheet.lane && building ? "Escolha uma saída" : "";
   if (!building) return "";
   const { tool } = view;
-  if (view.hand) return view.over === "via" ? view.hand.tip + (view.hand.tip && view.hand === view.widener && !view.hand.busy ? ". Clique e siga rente à via (Shift: não encaixar)" : "") : "";
+  if (view.hand) return view.over === "via" ? view.hand.tip + (view.hand.tip && !view.hand.tip.endsWith(".") && view.hand === view.widener && !view.hand.busy ? ". Clique e siga rente à via (Shift: não encaixar)" : "") : "";
   if (tool.kind === "trocar") return view.over === "via" ? swapText() : "";
   if (tool.kind !== "via") return "";
   if (tool.draw === "rotatoria" && !view.from) {

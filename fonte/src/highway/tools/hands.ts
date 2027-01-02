@@ -58,7 +58,7 @@ export class StretchHand implements Hand {
     return () => (this.job === "demolir" ? (lane ? demolishLane(this.net, at, lane) : demolish(this.net, at)) : changeLanes(this.net, at, along, this.job));
   }
 
-  private aim(p: V, e: PointerEvent) {
+  private aim(p: V, e?: PointerEvent) {
     const { net, job } = this;
     const edge = this.start ? null : net.edgeAt(p, false, job === 1 ? 16 : 7);
     const run = this.start?.run ?? (edge && runOf(net, edge.id));
@@ -68,7 +68,7 @@ export class StretchHand implements Hand {
     const c = run.path.at(s);
     const along = this.start?.along ?? (run.oneWay ? dot(t, this.flow(run, s)) > 0 : cross(t, { x: p.x - c.x, z: p.z - c.z }) > 0);
     const under = this.start?.lane ?? laneUnder(net, run, edge!, p);
-    const lane = job === "demolir" && (this.single || e.shiftKey) ? under : null;
+    const lane = job === "demolir" && (this.single || e?.shiftKey) ? under : null;
     const all = run.solid || this.whole;
     const at = all ? { run, s0: 0, s1: run.path.length } : stretchOf(net, run, this.start?.s ?? s, s, job === "demolir" && !lane ? BITE : WIDEN);
     return { at, along, s, all, lane, under };
@@ -90,7 +90,7 @@ export class StretchHand implements Hand {
     return same ? [l, r] : [r, l];
   }
 
-  /** O ponto está logo ao lado do asfalto de uma via que pode ganhar faixa ali? */
+  /** O ponto está logo ao lado do asfalto de uma via que pode ganhar faixa ali? Se sim, já mostra a faixa. */
   beside(p: V) {
     const e = this.net.edgeAt(p, false, 16);
     if (!e || e.ring || e.level !== 0) return false;
@@ -102,7 +102,13 @@ export class StretchHand implements Hand {
     const gap = Math.abs(lat) - sidesOf(e.cls)[lat > 0 ? 1 : 0];
     // Nas pontas quem manda é o encaixe da via, e no cruzamento não há beira livre.
     const ends = ([[e.a, true], [e.b, false]] as const).map(([id, atA]) => (this.net.degree(id) < 3 ? -4.5 : this.net.trim(e, atA, false)));
-    return gap > -0.2 && gap < LANE + 0.6 && s > ends[0] + 5 && s < path.length - ends[1] - 5 && SPEC[e.cls].lanes[oneWay(e.cls) || lat > 0 ? 0 : 1] < MAX_LANES;
+    const near = gap > -0.2 && gap < LANE + 0.6 && s > ends[0] + 5 && s < path.length - ends[1] - 5 && SPEC[e.cls].lanes[oneWay(e.cls) || lat > 0 ? 0 : 1] < MAX_LANES;
+    if (!near) return false;
+    // Só oferece a faixa que dá para construir; senão o mouse continua encaixando a via.
+    const aim = this.aim(p);
+    if (aim && !this.show(aim).why) return true;
+    this.clean();
+    return false;
   }
 
   private show(aim: NonNullable<ReturnType<StretchHand["aim"]>>) {
