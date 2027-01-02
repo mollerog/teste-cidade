@@ -46,6 +46,9 @@ export function heightIcon(h: Height) {
 /** Perfil da menor via do nível, na mesma escala de comprimento em todos eles. */
 export function profileIcon(h: Height, ramp: number, span: number, rise: number) {
   const height = 92;
+  // A ponte mais comprida não cabe no desenho: encolhe só na horizontal.
+  const fit = Math.min(1, 276 / span);
+  [ramp, span] = [ramp * fit, span * fit];
   const ground = h < 0 ? 30 : 66;
   const [x0, x1] = [150 - span / 2, 150 + span / 2];
   const y = ground - rise * h * 2.4;

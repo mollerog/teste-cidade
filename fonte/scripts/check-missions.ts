@@ -21,7 +21,7 @@ const bay = (c: Cls, b: Cls): Step[] => [[-90, -92, -60, 30, c], [-136, 54, -60,
 const port = (c: Cls): Step[] => [[-136, -18, -20, -18, c], [-20, -92, -20, -18, c], [-20, -18, 70, 20, "avenida~3-3" as Cls], [70, 20, 136, -44, c], [70, 20, 136, 62, c]];
 const negro: Step[] = [[-50, -92, -20, -55, A], [136, -64, -20, -55, A], [-20, -55, 20, 55, A3], [20, 55, 20, 92, A], [-136, 70, 20, 55, A]];
 const LAYOUTS: Record<string, { k: number; steps: Step[] }> = {
-  "facil serra-do-mar": { k: 1, steps: s2(A) },
+  "facil serra-do-mar": { k: 1, steps: [...s2(A).slice(0, -1), [60, -70.2, 120, 74.6, A, -1]] },
   "facil baixada-santista": { k: 2, steps: bay(A, A3) },
   "medio serra-do-mar": { k: 1, steps: [...scale(...M, s2(A)), [86, -137, 62, -93, A]] },
   "medio baixada-santista": { k: 2, steps: [...scale(...M, bay(A, A3)), [-206, -60, -110, -44, A]] },

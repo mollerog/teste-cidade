@@ -19,7 +19,7 @@ const serra: Level = {
     id: "serra-do-mar",
     title: "Serra do Mar",
     brief: "A serra separa o planalto do litoral. Na garganta só cabe uma via de 2 + 2; no resto, só túnel. Ligue São Bernardo, Mogi, Cubatão e Bertioga.",
-    budget: 9000,
+    budget: 9500,
     peak: 180,
     places: [
       { id: "saobernardo", name: "São Bernardo", road: "Via Anchieta", tint: "#8a4fa3", cls: "rodovia", line: [{ x: -292, z: -88 }, { x: -136, z: -76 }] },

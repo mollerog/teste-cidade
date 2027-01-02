@@ -25,11 +25,12 @@ export function buildInterchange(net: Net, n: Node): string {
   const away = opposite ? null : neg(side.dir);
   let best: { cost: number; state: State } | null = null;
 
-  const near = [55, 62, 70, 85, 100, 115].filter((d) => d < side.out.length + 1);
+  // A ponte precisa de espaço para subir: de cada lado do cruzamento, pelo menos meia ponte.
+  const near = [70, 80, 90, 100, 115, 130].filter((d) => d < side.out.length + 1);
   // Se a via é curta, o trevo começa na ponta dela.
-  if (side.out.length < 115) near.push(side.out.length);
-  const far = opposite ? [48, 55, 62, 70].filter((d) => d < opposite.out.length - 12) : [50, 54, 58, 66];
-  if (opposite && opposite.out.length < 82) far.push(opposite.out.length);
+  if (side.out.length < 130) near.push(side.out.length);
+  const far = opposite ? [70, 78, 86, 95].filter((d) => d < opposite.out.length - 12) : [66, 72, 78, 86];
+  if (opposite && opposite.out.length < 107) far.push(opposite.out.length);
   for (const dk of near) for (const df of far) {
     net.load(start);
     const k = side.out.at(dk);
@@ -48,7 +49,7 @@ export function buildInterchange(net: Net, n: Node): string {
     if (!best || net.spent < best.cost) best = { cost: net.spent, state: net.save() };
   }
   net.load(best?.state ?? start);
-  return best ? "" : "Não coube um trevo aqui. Deixe uns 100 m de via livre dos dois lados da rodovia, longe do rio e das casas.";
+  return best ? "" : "Não coube um trevo aqui. Deixe uns 150 m de via livre dos dois lados da rodovia, longe do rio e das casas.";
 }
 
 /** Sentido de quem anda na pista do lado `side` da rodovia. */

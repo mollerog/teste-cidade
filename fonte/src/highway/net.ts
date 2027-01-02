@@ -115,8 +115,21 @@ export const cutOf = (a: Arm, arriving = true) => (arriving ? a.clear?.in : a.cl
 export const LEAD = 16;
 /** Metros que cada nível sobe ou desce. */
 export const RISE = 5;
-/** Da ponta da via até chegar na altura do nível. */
-export const rampOf = (h: number) => (h ? 10 + 40 * Math.abs(h) : 0);
+/** Inclinação máxima de ponte e túnel: quanto sobe por metro andado, no trecho mais forte da rampa. */
+export const MAX_GRADE = 0.12;
+/** Parte de cada ponta da subida em que a inclinação vai entrando ou saindo, para não ter quina. */
+const EASE = 1 / 6;
+/** Metros de subida por nível para a ponte não passar da inclinação máxima. */
+const CLIMB = Math.round(RISE / (1 - EASE) / MAX_GRADE);
+/** Da ponta da via até chegar na altura do nível: o trecho plano e a subida; no túnel, a boca e a descida. */
+export const rampOf = (h: number) => (h ? (h > 0 ? LEAD : PORTAL) + CLIMB * Math.abs(h) : 0);
+/** Subida ou descida, de 0 a 1: inclinação constante no meio, arredondada nas pontas. */
+const incline = (t: number) => {
+  const k = Math.max(0, Math.min(1, t));
+  const edge = (d: number) => (d * d) / (2 * EASE * (1 - EASE));
+  if (k < EASE) return edge(k);
+  return k > 1 - EASE ? 1 - edge(1 - k) : (k - EASE / 2) / (1 - EASE);
+};
 /** Menor via que cabe no nível: uma rampa em cada ponta e um respiro no meio. */
 export const spanOf = (h: number) => 2 * rampOf(h) + 6;
 /** Diferença de altura para uma via passar pela outra: o caminhão mais a laje. */
@@ -636,7 +649,7 @@ export class Net {
   private climb(path: Path, level: Height, s: number, flat: number) {
     const l = path.length;
     const ramp = Math.min(rampOf(level), l / 2 - 3);
-    return RISE * level * smooth((Math.min(s, l - s) - flat) / Math.max(1, ramp - flat));
+    return RISE * level * incline((Math.min(s, l - s) - flat) / Math.max(1, ramp - flat));
   }
 
   /** Altura da pista que se vê em cada ponto da via. */
