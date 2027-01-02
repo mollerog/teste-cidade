@@ -80,7 +80,7 @@ function changed() {
 }
 view.onNote = (text) => note(text);
 view.onPlan = (p) => {
-  pricing = p ? (p.ok ? `${p.ring ? `Raio de ${p.ring.r} m, ` : ""}${p.meters} m, ${money(p.cost)}` : p.why) : "";
+  pricing = p ? (p.ok ? `${p.ring ? `Raio de ${p.ring.r} m, ` : ""}${p.meters} m, ${money(p.cost)}${p.wider ? `. A rotatória abre para ${p.wider.r} m de raio` : ""}` : p.why) : "";
   draw();
 };
 view.onBuild = (plan) => {
@@ -91,7 +91,8 @@ view.onBuild = (plan) => {
   changed();
   if (fresh && worst()) note("Essa via cruza a rodovia no chão, e a rodovia trava ali. Clique no aviso e monte um trevo.", 9);
   else if (!game.missing()) note("As três cidades estão ligadas. Escolha a sinalização e solte o trânsito.", 7);
-  else if (plan.ring) note("Rotatória pronta. Quem já está nela passa primeiro. Ligue as vias pela borda.", 7);
+  else if (plan.ring) note("Rotatória pronta. Quem já está nela passa primeiro. Ligue as vias pela borda: ela abre sozinha se precisar.", 7);
+  else if (plan.wider) note(`A rotatória abriu para ${plan.wider.r} m de raio para caber essa via.${plan.wider.tuned ? " Refaça os ajustes dela: eles voltaram ao padrão." : ""}`, 7);
   else if (fresh) note("Cruzamento novo. Clique nele para editar rotas, preferência e semáforo.", 7);
 };
 const hooks = {
@@ -893,11 +894,14 @@ function leftAction(): string {
   if (view.hand) return view.over === "via" ? view.hand.tip + (view.hand.tip && view.hand === view.widener && !view.hand.busy ? ". Arraste para mais (Shift: não encaixar)" : "") : "";
   if (tool.kind === "trocar") return view.over === "via" ? swapText() : "";
   if (tool.kind !== "via") return "";
-  if (tool.draw === "rotatoria" && !view.from) return "Marcar o centro";
+  if (tool.draw === "rotatoria" && !view.from) {
+    const p = view.planned;
+    return !p ? "Colocar o centro" : p.ok ? `Colocar o centro: raio ${p.ring!.r} m, ${money(p.cost)}` : p.why;
+  }
   if (!view.from) return view.snapped ? `Começar ${view.snapped}` : "";
   if (tool.draw === "arco" && !view.bend) return "Marcar o canto";
   const p = view.planned;
-  return p ? (p.ok ? `${p.ring ? `Raio ${p.ring.r} m. ` : ""}Construir por ${money(p.cost)}${p.strips?.length ? " com a faixa nova" : ""}${view.snapped ? `, ${view.snapped}` : ""}` : p.why) : "";
+  return p ? (p.ok ? `${p.ring ? `Raio ${p.ring.r} m. ` : p.wider ? "A rotatória abre. " : ""}Construir por ${money(p.cost)}${p.strips?.length ? " com a faixa nova" : ""}${view.snapped ? `, ${view.snapped}` : ""}` : p.why) : "";
 }
 
 function pointerAids() {
@@ -1014,7 +1018,7 @@ function draw() {
       : tool.kind === "trocar"
         ? `Escolha o novo tipo aqui em cima e clique na via. Agora ela vira ${SPEC[tool.cls].group.toLowerCase()} (${SPEC[tool.cls].name.toLowerCase()}). Repetir na mão única inverte o sentido.`
       : last.draw === "rotatoria"
-        ? view.from ? pricing || "Afaste o mouse do centro para aumentar o raio e clique para construir." : "Clique onde fica o centro. Ela terá as faixas da via escolhida, sempre no chão."
+        ? view.from ? pricing || "Afaste o mouse do centro para aumentar o raio e clique para construir." : pricing || "Clique onde fica o centro. Ela terá as faixas da via escolhida, sempre no chão."
       : view.from && last.draw === "arco" && !view.bend
         ? "Marque o canto do arco, depois o fim."
       : view.from
