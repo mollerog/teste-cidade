@@ -73,6 +73,7 @@ export const ringOf = (c: Cls): Cls => (["rua-unica", "avenida-unica", "avenida-
 export const ringMin = (c: Cls) => 4 + 2 * SPEC[c].lanes[0];
 /** Quantos metros de raio ela pode ganhar para receber uma via. */
 const RING_GROW = 16;
+const SHORT = "Curta demais.";
 const NO_DOOR = "Não cabe outra entrada aqui, nem abrindo mais a rotatória.";
 const RING_TIGHT = "Rotatória pequena para tantas entradas. Aumente o raio.";
 /** Menor trecho de pista entre duas entradas da rotatória. */
@@ -572,7 +573,8 @@ export class Net {
   }
 
   /** A mesma via, com a rotatória aberta só o bastante para recebê-la. */
-  private planWider({ from, to, cls, level }: Plan, shape: "reta" | "curva" | V, even: boolean): Plan | null {
+  private planWider(old: Plan, shape: "reta" | "curva" | V, even: boolean): Plan | null {
+    const { from, to, cls, level } = old;
     const ring = this.ringAtSnap(to) ?? this.ringAtSnap(from);
     if (!ring) return null;
     const mid = this.ringCentre(ring);
@@ -583,12 +585,13 @@ export class Net {
     const keep = this.save();
     const before = this.spent;
     const ours = [from, to].map((s) => this.ringAtSnap(s) === ring);
+    let short = false;
     for (let r = r0 + 1; r <= Math.min(RING_MAX, r0 + RING_GROW); r++) {
       const rim = this.widen(ring, r);
       if (typeof rim === "string") {
         this.load(keep);
         if (rim === RING_TIGHT) continue;
-        return null;
+        break;
       }
       const extra = this.spent - before;
       const [a, b] = [from, to].map((s, i) => {
@@ -598,8 +601,10 @@ export class Net {
       const plan = this.plan(a, b, cls, level, shape, even, true);
       this.load(keep);
       if (plan.ok) return { ...plan, cost: plan.cost + extra, wider: { ring, r, rim, cls: ringCls, tuned } };
+      short ||= plan.why === SHORT;
     }
-    return null;
+    if (!short) return null;
+    return { ...old, why: "A rotatória precisa abrir, e a via fica curta. Comece mais longe dela." };
   }
 
   /** Refaz a rotatória com outro raio, no mesmo centro e com as mesmas entradas; devolve a borda nova ou o motivo da recusa. */
@@ -643,7 +648,7 @@ export class Net {
     if (from.kind === "edge" && to.kind === "edge" && from.id === to.id) return "Ligue a outra via, não à mesma.";
     // Entre duas pontas soltas, um remendo curto religa a via.
     const loose = (s: Snap) => s.kind === "node" && this.degree(s.id) === 1;
-    if (l < (loose(from) && loose(to) ? 9 : 20)) return "Curta demais.";
+    if (l < (loose(from) && loose(to) ? 9 : 20)) return SHORT;
     if (minRadius(path.pts) < SPEC[cls].tight) return TIGHT;
     if (level > 0 && l < 2 * (LEAD + rampOf(level)) + 6) return `Elevado curto: as rampas pedem ${2 * (LEAD + rampOf(level)) + 6} m.`;
     const deep = 2 * PORTAL + 4 - 20 * level;
