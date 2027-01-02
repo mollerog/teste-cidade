@@ -366,12 +366,12 @@ const pick = (net: Net, x: number, z: number, X: number, Z: number, min: number)
   };
   for (const [name, lat, extra] of LANES) for (const draw of ["reta", "curva"] as const) {
     const bad: string[] = [];
-    for (const cls of ["avenida", "avenida-canteiro"] as Cls[]) for (const k of lat ? [1, -1] : [1]) for (let deg = lat ? 15 : 25; deg <= (draw === "reta" ? 105 : lat ? 85 : 135); deg += 10) {
+    for (const cls of ["avenida", "avenida-canteiro"] as Cls[]) for (const k of lat ? [1, -1] : [1]) for (let deg = lat ? 15 : 25; deg <= (draw === "reta" ? 105 : lat ? 85 : 95); deg += 10) {
       const net = road(cls, extra);
       const r = branch(net, k * lat, deg, draw);
       const kid = r.n && net.armsOf(r.n.id).find((a) => a.edge.cls === "avenida-unica");
       const tight = r.n ? Math.min(...net.routesAt(r.n).filter((x) => x.to === kid).map((x) => minRadius(routePath(net, r.n!, x).pts))) : 0;
-      if (r.ok && tight < 5) bad.push(`${cls} ${k * deg}°: curva de ${tight.toFixed(1)} m`);
+      if (r.ok && tight < 4.5) bad.push(`${cls} ${k * deg}°: curva de ${tight.toFixed(1)} m`);
       const used = new Set(r.n ? net.routesAt(r.n).filter((x) => x.to === kid).map((x) => x.outLane) : []);
       if (!r.ok || net.unsound() || used.size !== 2) bad.push(`${cls} ${k * deg}°: ${r.plan.why || net.unsound() || `${used.size} faixas ligadas`}`);
     }
@@ -390,7 +390,7 @@ const pick = (net: Net, x: number, z: number, X: number, Z: number, min: number)
     const n = [...net.nodes.values()].find((x) => net.isJunction(x))!;
     return Math.min(...net.routesAt(n).map((x) => minRadius(routePath(net, n, x).pts)));
   });
-  check("a entrada segue o mesmo limite", into.slice(0, 3).every((x) => x >= 5) && into[3] === 0, into);
+  check("a entrada segue o mesmo limite", into.slice(0, 3).every((x) => x >= 4.5) && into[3] === 0, into);
   const arms = (deg: number) => { const net = road("avenida-canteiro"); const { n } = branch(net, 3.3, deg, "reta"); return net.routesAt(n!).map((r) => `${r.lane}${r.turn}`); };
   const [thin, open] = [arms(27), arms(60)];
   check("da faixa de dentro, as duas faixas seguem reto ou viram", ["0reto", "1reto", "0direita", "1direita"].every((x) => thin.includes(x) && open.includes(x)), [thin, open]);

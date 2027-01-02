@@ -187,7 +187,8 @@ function spurred(m: Mesher, net: Net, n: Node, { kid, along, other, f, leaving }
   };
   for (const [grow, y, color] of [[WALK, Y.walk, verge(cls)], [0.28, Y.kerb, C.kerb], [0, Y.road, tone(cls)]] as const) {
     const curve = bend(grow);
-    const core = at(corner, wide - 0.5);
+    // Um palmo para dentro das duas vias, para não sobrar fresta entre o canto e o asfalto.
+    const core = add(at(corner, wide - 0.6), right(kid.out.dir(kid.spur!.outer)), -Math.sign(out) * 0.6);
     for (let i = 1; i < curve.length; i++) m.poly([core, curve[i - 1], curve[i]], y, color);
   }
   // Faixa extra que vira a saída: o asfalto dela segue inteiro até a via nova.
@@ -197,11 +198,21 @@ function spurred(m: Mesher, net: Net, n: Node, { kid, along, other, f, leaving }
   const foot = (s: number, over = 0) => at(x(rim(s, inn)), near - over);
   // Um palmo por cima de cada asfalto, para a guia de baixo não aparecer na emenda.
   const lap = (s: number) => rim(s, inn + Math.sign(out - inn) * 0.12);
-  for (let i = 1; i <= steps; i++) {
+  // Saída que volta para trás: não há bico, e as duas calçadas se encontram numa quina.
+  const past = net.bendOf({ kid, along, other, f, leaving }) > Math.PI / 2 + 0.03;
+  if (past) for (const [grow, y, color] of [[WALK, Y.walk, verge(cls)], [0.28, Y.kerb, C.kerb]] as const) {
+    const side = inn - Math.sign(out - inn) * grow;
+    let s = 0;
+    while (s < nose + 8 && across(rim(s, side)).y < near + grow) s += 0.1;
+    const d = rim(s, side);
+    m.poly([rim(split, inn), rim(nose + 0.3, inn), rim(nose + 0.3, side), d, at(x(d), near)], y, color);
+  }
+  if (past) m.poly([at(x(rim(split, inn)), near - 0.5), rim(split, inn), rim(split + 0.5, inn), rim(split + 0.5, out), at(x(rim(0, out)), near - 0.5)], Y.road, tone(cls));
+  for (let i = 1; i <= steps && !past; i++) {
     const [u, v] = [split + ((nose - split) * (i - 1)) / steps, split + ((nose - split) * i) / steps];
     m.poly([foot(u, 0.12), lap(u), lap(v), foot(v, 0.12)], Y.road, tone(cls));
   }
-  m.poly([foot(nose), rim(nose, inn), rim(nose + 0.3, inn), at(x(foot(nose)) + 0.3, near)], Y.kerb, C.kerb);
+  if (!past) m.poly([foot(nose), rim(nose, inn), rim(nose + 0.3, inn), at(x(foot(nose)) + 0.3, near)], Y.kerb, C.kerb);
   // As duas linhas cheias que fecham o bico; a da via principal segue um pouco além da calçada.
   const row = (from: number, to: number, spot: (k: number) => V) => { const n = Math.max(1, Math.ceil(Math.abs(to - from))); return Array.from({ length: n + 1 }, (_, i) => spot(from + ((to - from) * i) / n)); };
   const thin = isFast(cls) ? 0.08 : 0.1;

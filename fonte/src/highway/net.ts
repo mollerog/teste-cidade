@@ -1,4 +1,5 @@
 import { add, bezier, cross, crossings, dist, dot, lerp, minRadius, neg, Path, right, unit, type V } from "./geo";
+import { routePath } from "./junction";
 import { branchOff, type Side, type Strip } from "./tools/branch";
 import { BUILD, WORLD, type Base, type Cls, type Height, type Level } from "./levels";
 
@@ -95,6 +96,8 @@ const TIGHT = "Curva fechada demais.";
 const TURN_R = 6;
 /** Uma via de mão única não sai nem chega mais virada que isto em relação aos carros: dali em diante ninguém faz a curva. */
 const TURN_MAX = (110 * Math.PI) / 180;
+/** Menor raio que um carro consegue fazer na conversão. */
+const CAR_R = 4.5;
 const SHARP = "Ângulo fechado demais para o carro virar. Abra mais, ou use a Curva para fazer o retorno.";
 const WATER_TIMES = 2.4;
 export const STOP_GAP = 4.6;
@@ -1203,11 +1206,21 @@ export class Net {
     if (!why) {
       const was = this.spent;
       const done = branchOff(this, path.pts, from, to);
-      why = done.why || this.unsound();
+      why = done.why || this.unsound() || (oneWay(cls) && [from, to].some((s) => this.cramped(s, path)) ? SHARP : "");
       if (extra) Object.assign(extra, { cost: this.spent - was, strips: done.strips });
     }
     this.load(keep);
     return why === RING_TIGHT ? NO_DOOR : why;
+  }
+
+  /** A conversão entre a via que já existia e a nova é mais fechada do que um carro consegue? */
+  private cramped(s: Snap, path: Path) {
+    if (s.kind !== "edge") return false;
+    const n = [...this.nodes.values()].find((x) => !x.deco && dist(x, s.p) < 0.5);
+    const arms = n ? this.armsOf(n.id) : [];
+    if (arms.length !== 3 || arms.some((a) => a.edge.ring)) return false;
+    const mine = (a: Arm) => path.nearest(a.out.at(Math.min(12, a.out.length))).d < 1;
+    return this.routesAt(n!).some((r) => r.turn === "direita" && mine(r.from) !== mine(r.to) && minRadius(routePath(this, n!, r).pts) < CAR_R);
   }
 
   /** O que não cabe na malha como ela está agora. */
