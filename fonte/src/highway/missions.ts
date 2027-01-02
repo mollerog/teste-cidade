@@ -251,6 +251,119 @@ const pantanal: Level = {
   theme: "pantanal",
 };
 
+// ---- Paranaguá ----
+const paranagua: Level = {
+  ...sized({
+    id: "paranagua",
+    title: "Porto de Paranaguá",
+    brief: "É safra: do porto e da serra só vêm carretas, compridas e lentas. Ligue Curitiba, Morretes, Pontal do Paraná e o Porto.",
+    budget: 6500,
+    peak: 180,
+    places: [
+      { id: "curitiba", name: "Curitiba", road: "BR-277", tint: "#b3261e", cls: "rodovia", line: [{ x: -292, z: -20 }, { x: -136, z: -18 }] },
+      { id: "morretes", name: "Morretes", road: "Estrada da Graciosa", tint: "#1f7a4d", cls: "avenida", line: [{ x: -20, z: -236 }, { x: -20, z: -92 }] },
+      { id: "pontal", name: "Pontal do Paraná", road: "PR-407", tint: "#00838f", cls: "avenida", line: [{ x: 292, z: -50 }, { x: 136, z: -44 }] },
+      { id: "porto", name: "Porto", road: "Av. Portuária", tint: "#c77700", cls: "rodovia", line: [{ x: 292, z: 70 }, { x: 136, z: 62 }] },
+    ],
+    // Sem rio, a linha fica longe de tudo.
+    river: { name: "", width: 0, line: [{ x: -1e5, z: 1e5 }, { x: 1e5, z: 1e5 }] },
+    demand: [...both("curitiba", "porto", 9), ...both("morretes", "porto", 5), ...both("curitiba", "pontal", 5), ...both("morretes", "pontal", 4), ...both("curitiba", "morretes", 4)],
+    mix: { curitiba: { truck: 0.4, bus: 0.05 }, porto: { truck: 0.5, bus: 0.02 }, morretes: { truck: 0.2, bus: 0.08 } },
+    days: [
+      { id: "entressafra", name: "Entressafra", load: 0.8, wait: 16 },
+      { id: "soja", name: "Safra de soja", load: 1.25, wait: 24 },
+      { id: "recorde", name: "Recorde de embarques", load: 1.55, wait: 28 },
+    ],
+    blocks: [{ x: 96, z: 80, r: 19, look: "porto" }, { x: -96, z: -74, r: 20, look: "casas" }, { x: -70, z: 68, r: 19, look: "campo" }],
+    streets: [
+      ...grid([90, 130, 170, 210], -192, -120, [-192, -156, -120], 90, 210),
+      ...grid([-240, -200, -160, -120], 84, 156, [84, 120, 156], -240, -120),
+    ],
+    more: {
+      medio: {
+        brief: "É safra: do porto e da serra só vêm carretas. Agora a BR-376 traz mais caminhões de fora.",
+        budget: 11000,
+        places: [{ id: "br376", name: "BR-376", road: "Rodovia", tint: "#4b5d67", cls: "rodovia", gate: true, line: [{ x: -362, z: 88 }, { x: -206, z: 82 }] }],
+        demand: [...both("br376", "porto", 5), ...both("br376", "pontal", 3)],
+        blocks: [{ x: 60, z: -112, r: 20, look: "casas" }],
+        streets: [],
+      },
+      dificil: {
+        brief: "É safra. São cinco cidades, com Guaratuba, mais a BR-376 e a BR-116 chegando de fora, cheias de carretas.",
+        budget: 22000,
+        places: [
+          { id: "guaratuba", name: "Guaratuba", road: "PR-412", tint: "#8a4fa3", cls: "avenida", line: [{ x: -130, z: 351 }, { x: -130, z: 207 }] },
+          { id: "br376", name: "BR-376", road: "Rodovia", tint: "#4b5d67", cls: "rodovia", gate: true, line: [{ x: -452, z: 110 }, { x: -296, z: 104 }] },
+          { id: "br116", name: "BR-116", road: "Rodovia", tint: "#6b4f3a", cls: "rodovia", gate: true, line: [{ x: -200, z: -351 }, { x: -200, z: -207 }] },
+        ],
+        demand: [...both("guaratuba", "curitiba", 4), ...both("guaratuba", "pontal", 3), ...both("br376", "porto", 4), ...both("br376", "pontal", 2), ...both("br116", "porto", 4), ...both("br116", "morretes", 2)],
+        blocks: [{ x: -200, z: -110, r: 20, look: "casas" }, { x: 120, z: 175, r: 20, look: "porto" }, { x: 10, z: 140, r: 21, look: "campo" }],
+        streets: [],
+      },
+    },
+    seed: 61,
+  }),
+  sea: 177 + PUSH.z,
+  theme: "litoral",
+};
+
+// ---- Manaus ----
+const manaus: Level = {
+  ...sized({
+    id: "manaus",
+    title: "Manaus",
+    brief: "O Rio Negro é largo: cada ponte ou túnel sai caro, então escolha bem onde atravessar. Ligue Manaus, Itacoatiara, Iranduba e Manacapuru.",
+    budget: 7000,
+    peak: 180,
+    places: [
+      { id: "manaus", name: "Manaus", road: "Av. Torquato Tapajós", tint: "#b3261e", cls: "rodovia", line: [{ x: -50, z: -236 }, { x: -50, z: -92 }] },
+      { id: "itacoatiara", name: "Itacoatiara", road: "AM-010", tint: "#1d5fa8", cls: "avenida", line: [{ x: 292, z: -70 }, { x: 136, z: -64 }] },
+      { id: "iranduba", name: "Iranduba", road: "AM-070", tint: "#1f7a4d", cls: "avenida", line: [{ x: 20, z: 236 }, { x: 20, z: 92 }] },
+      { id: "manacapuru", name: "Manacapuru", road: "AM-070", tint: "#c77700", cls: "avenida", line: [{ x: -292, z: 74 }, { x: -136, z: 70 }] },
+    ],
+    river: {
+      name: "Rio Negro", width: 56,
+      line: [{ x: -360, z: 8 }, { x: -200, z: -6 }, { x: -60, z: 2 }, { x: 60, z: -8 }, { x: 200, z: 4 }, { x: 360, z: -4 }],
+    },
+    demand: [...both("manaus", "iranduba", 8), ...both("manaus", "manacapuru", 5), ...both("manaus", "itacoatiara", 6), ...both("itacoatiara", "iranduba", 4), ...both("iranduba", "manacapuru", 4)],
+    days: [
+      { id: "praia", name: "Sábado de praia", load: 0.8, wait: 16 },
+      { id: "zonafranca", name: "Dia de Zona Franca", load: 1.25, wait: 22 },
+      { id: "festival", name: "Festival de Parintins", load: 1.6, wait: 24 },
+    ],
+    blocks: [{ x: -108, z: -70, r: 20, look: "casas" }, { x: 90, z: 74, r: 19, look: "campo" }, { x: 50, z: -100, r: 19, look: "casas" }],
+    streets: [
+      ...grid([-250, -210, -170, -130], -192, -120, [-192, -156, -120], -250, -130),
+      ...grid([80, 120, 160, 200], -192, -120, [-192, -156, -120], 80, 200),
+      ...grid([110, 150, 190], 96, 168, [96, 132, 168], 110, 190),
+    ],
+    more: {
+      medio: {
+        brief: "O Rio Negro é largo e cada travessia sai caro. Agora a BR-319 traz mais gente de fora pelo sul.",
+        budget: 12000,
+        places: [{ id: "br319", name: "BR-319", road: "Rodovia", tint: "#4b5d67", cls: "rodovia", gate: true, line: [{ x: 120, z: 281 }, { x: 120, z: 137 }] }],
+        demand: [...both("br319", "manaus", 5), ...both("br319", "itacoatiara", 3)],
+        blocks: [{ x: -110, z: 145, r: 20, look: "casas" }],
+        streets: [],
+      },
+      dificil: {
+        brief: "O Rio Negro é largo e cada travessia sai caro. São cinco cidades, com Presidente Figueiredo, mais a BR-174 e a BR-319 chegando de fora.",
+        budget: 22000,
+        places: [
+          { id: "figueiredo", name: "Presidente Figueiredo", road: "AM-240", tint: "#8a4fa3", cls: "avenida", line: [{ x: 150, z: -351 }, { x: 150, z: -207 }] },
+          { id: "br174", name: "BR-174", road: "Rodovia", tint: "#6b4f3a", cls: "rodovia", gate: true, line: [{ x: -220, z: -351 }, { x: -220, z: -207 }] },
+          { id: "br319", name: "BR-319", road: "Rodovia", tint: "#4b5d67", cls: "rodovia", gate: true, line: [{ x: 150, z: 351 }, { x: 150, z: 207 }] },
+        ],
+        demand: [...both("figueiredo", "manaus", 2), ...both("figueiredo", "iranduba", 3), ...both("br174", "manaus", 2), ...both("br174", "manacapuru", 2), ...both("br319", "manaus", 2), ...both("br319", "itacoatiara", 3)],
+        blocks: [{ x: -230, z: -130, r: 20, look: "casas" }, { x: 230, z: 130, r: 20, look: "casas" }, { x: -80, z: 160, r: 21, look: "campo" }],
+        streets: [],
+      },
+    },
+    seed: 67,
+  }),
+  theme: "amazonia",
+};
+
 /**
  * As missões da campanha, na ordem do menu. A dificuldade sobe em faixas de umas dez missões.
  * Nesta primeira faixa: 3 ou 4 cidades no fácil, 4 e uma rodovia de fora no médio, 5 e duas no difícil.
@@ -262,6 +375,8 @@ export const MISSIONS: { id: string; challenge: string; level: Level }[] = [
   { id: "baixada-santista", challenge: "Poucas travessias no canal do porto", level: santista },
   { id: "brasilia", challenge: "Nenhum semáforo: só rotatória, preferência e trevo", level: brasilia },
   { id: "pantanal", challenge: "A área alagada só se atravessa por viaduto", level: pantanal },
+  { id: "paranagua", challenge: "Safra no porto: a estrada cheia de carretas", level: paranagua },
+  { id: "manaus", challenge: "O Rio Negro é largo e cada travessia pesa no orçamento", level: manaus },
 ];
 
 /** Número da missão escolhida; sem escolha, ou com uma que não existe mais, vale a primeira. */

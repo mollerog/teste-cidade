@@ -18,6 +18,8 @@ const scale = (kx: number, kz: number, l: Step[]): Step[] => l.map(([a, b, c, d,
 const M = [230 / 160, 160 / 115] as const, D = [2, 2] as const;
 const s2 = (c: Cls): Step[] => [[-136, -76, -22, -62, c], [-22, -62, 136, -78, c], [-136, 78, -22, 62, c], [-22, 62, 136, 76, c], [-22, -62, -22, 62, c], [90, -71, 90, 71, A, -1]];
 const bay = (c: Cls, b: Cls): Step[] => [[-90, -92, -60, 30, c], [-136, 54, -60, 30, c], [-60, 30, 70, 30, b], [70, 30, 136, 56, c], [70, 30, 120, -46, c], [120, -46, 136, -62, c]];
+const port = (c: Cls): Step[] => [[-136, -18, -20, -18, c], [-20, -92, -20, -18, c], [-20, -18, 70, 20, "avenida~3-3" as Cls], [70, 20, 136, -44, c], [70, 20, 136, 62, c]];
+const negro: Step[] = [[-50, -92, -20, -55, A], [136, -64, -20, -55, A], [-20, -55, 20, 55, A3], [20, 55, 20, 92, A], [-136, 70, 20, 55, A]];
 const LAYOUTS: Record<string, { k: number; steps: Step[] }> = {
   "facil serra-do-mar": { k: 1, steps: s2(A) },
   "facil baixada-santista": { k: 2, steps: bay(A, A3) },
@@ -27,6 +29,12 @@ const LAYOUTS: Record<string, { k: number; steps: Step[] }> = {
   "dificil baixada-santista": { k: 2, steps: [[-180, -184, -120, 60, A], [-272, 108, -120, 60, A], [-120, 60, 140, 60, A3], [140, 60, 272, 112, A], [140, 60, 210, -40, A], [210, -40, 272, -124, A], [210, -207, 240, -82, A], [-60, -207, -60, -40, A], [-60, -40, 210, -40, A], [-296, -96, -163, -110, A], [-145, -40, -60, -40, A]] },
   "facil brasilia": { k: 3, steps: [[-40, -92, -40, -30, A], [-40, -30, -40, 30, A3], [-40, 30, -40, 92, A], [-136, -34, -40, -30, A], [-40, 30, 136, 28, A]] },
   "facil pantanal": { k: 4, steps: [[-136, 48, -34, 46, A3], [-34, 46, -30, 92, A], [-34, 46, 4, 6, A], [-20, -92, 4, 6, A], [4, 6, 136, 10, A]] },
+  "facil paranagua": { k: 5, steps: port(A) },
+  "facil manaus": { k: 6, steps: negro },
+  "medio paranagua": { k: 5, steps: [...scale(...M, port(A)), [-206, 82, -120, 40, A], [-120, 40, -110, -25, A]] },
+  "medio manaus": { k: 6, steps: [...scale(...M, negro), [120, 137, 29, 77, A]] },
+  "dificil paranagua": { k: 5, steps: [...scale(...D, port(A)), [-200, -207, -120, -150, A], [-120, -150, -110, -36, A], [-296, 104, -200, -36, A], [-130, 207, -90, 100, A], [-90, 100, -110, -36, A]] },
+  "dificil manaus": { k: 6, steps: [[-100, -184, -40, -110, A3], [272, -128, 60, -110, A], [60, -110, -40, -110, A3], [-40, -110, 40, 110, A3], [40, 110, 40, 184, A3], [-272, 140, 40, 110, A], [-220, -207, -100, -184, A], [150, -207, 150, -118, A], [150, 207, 40, 184, A]] },
   "medio brasilia": { k: 3, steps: [[-57.5, -128, -57.5, -47, A], [-195.5, -47, -57.5, -47, A], [-57.5, -47, -57.5, 55, A3], [-57.5, 55, -57.5, 128, A], [-206, 68, -57.5, 55, A], [-57.5, 55, 195.5, 39, A]] },
   "medio pantanal": { k: 4, steps: [[-195.5, 67, -150, 66, A], [-206, -74, -150, 66, A], [-150, 66, -49, 66, A], [-49, 66, -43, 128, A], [-49, 66, 6, 8, A], [-29, -128, 6, 8, A], [6, 8, 195.5, 14, A]] },
   "dificil brasilia": { k: 3, steps: [[-80, -184, -80, -68, A], [-272, -68, -80, -68, A], [-80, -68, -80, 80, A3], [-80, 80, -80, 184, A], [-296, 104, -80, 80, A], [-80, 80, 220, 56, A], [296, -104, 220, 56, A], [230, 207, 220, 56, A], [220, 56, 272, 56, A]] },
@@ -47,7 +55,7 @@ for (const [name, { k, steps }] of Object.entries(LAYOUTS)) {
   game.day = level.days[0];
   check(`${id}: todas as viagens têm caminho`, game.start(), game.missing() ?? "");
   while (game.phase === "pico") game.step(1 / 30);
-  check(`${id}: dá para segurar o primeiro dia dentro do orçamento`, game.phase === "venceu" && net.spent <= level.budget, `${game.phase} ${game.clock.toFixed(0)} s, espera ${game.meanWait.toFixed(1)} s, obra ${net.spent} de ${level.budget}`);
+  check(`${id}: dá para segurar o primeiro dia dentro do orçamento`, game.phase === "venceu" && net.spent <= level.budget, `${game.phase} ${game.lostAt ?? ""} ${game.clock.toFixed(0)} s, espera ${game.meanWait.toFixed(1)} s, obra ${net.spent} de ${level.budget}`);
 }
 
 const [, serra, santista, , pantanal] = MISSIONS.map((m) => new Net(m.level));
