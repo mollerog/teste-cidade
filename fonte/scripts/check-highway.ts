@@ -205,5 +205,39 @@ const spent = site.spent;
 const road = [...site.edges.values()].find((e) => !e.fixed)!;
 check("demolir devolve o dinheiro", spent > 0 && site.erase(road.id) && site.spent === 0);
 
+// ---- Imprevistos ----
+{
+  check("domingo sem imprevistos, dia útil com carro quebrado, véspera com os dois", level.days.map((d) => `${+!!d.crash}${+!!d.rain}`).join() === "00,10,11");
+  const t = new Traffic(good, level);
+  t.day = level.days[2];
+  const seen: string[] = [];
+  t.onEvent = (e) => seen.push(e);
+  t.start();
+  let moved = 0;
+  let crash = 0;
+  for (let i = 0; t.phase === "pico"; i++) {
+    t.step(1 / 30);
+    const b = t.broken;
+    if (b && b.left < 20) moved = Math.max(moved, b.car.v);
+    if (i % 5) continue;
+    const at = t.cars.map((c) => t.spot(c, c.len / 2));
+    for (let a = 0; a < at.length; a++) for (let q = a + 1; q < at.length; q++) {
+      if (Math.abs(at[a].y - at[q].y) < 3 && Math.hypot(at[a].p.x - at[q].p.x, at[a].p.z - at[q].p.z) < 1.3) crash++;
+    }
+  }
+  check("chove e um carro quebra na véspera", seen.includes("chuva") && seen.includes("quebrou"), [seen, t.phase, t.clock.toFixed(0)]);
+  check("carro quebrado fica parado e ninguém bate nele", moved === 0 && crash === 0, [moved, crash]);
+  const free = new Traffic(good, { ...level, free: true });
+  free.day = level.days[2];
+  const got: string[] = [];
+  free.onEvent = (e) => got.push(e);
+  free.start();
+  for (let i = 0; i < 30 * 120; i++) free.step(1 / 30);
+  check("no Sandbox nada acontece sozinho", !got.length);
+  check("no Sandbox o jogador quebra um carro e faz chover", free.breakdown() && !free.breakdown() && free.shower() && !free.shower());
+  for (let i = 0; i < 30 * 61; i++) free.step(1 / 30);
+  check("o guincho leva o carro e a chuva passa", !free.broken && got.includes("guincho") && got.includes("sol"), got);
+}
+
 console.log(failed ? `${failed} falharam` : "tudo certo");
 process.exit(failed ? 1 : 0);
