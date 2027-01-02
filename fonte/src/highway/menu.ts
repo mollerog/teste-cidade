@@ -3,6 +3,7 @@ import { DIFFICULTIES, levelId, saveKey, type Difficulty } from "./levels";
 import { listMaps, openMap } from "./maps";
 
 import { MISSION_KEY, MISSIONS } from "./missions";
+import { settingsPanel } from "./settings";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const NAME: Record<Difficulty, string> = { facil: "Fácil", medio: "Médio", dificil: "Difícil" };
@@ -76,10 +77,22 @@ function resume(play: (mode: Difficulty | "sandbox") => void) {
   $("continuar").hidden = false;
 }
 
+/** Encolhe o menu o quanto for preciso para a tela de início caber sem rolagem. */
+function fit() {
+  const screen = $("inicio");
+  const menu = $("inicio-menu");
+  menu.style.zoom = "";
+  const { paddingTop, paddingBottom } = getComputedStyle(screen);
+  const room = screen.clientHeight - parseFloat(paddingTop) - parseFloat(paddingBottom);
+  // Abaixo da metade as letras ficam ilegíveis; aí, e só aí, a tela rola.
+  if (menu.offsetHeight > room) menu.style.zoom = String(Math.max(0.5, room / menu.offsetHeight));
+}
+
 /** Abre a tela de início. `play` recebe o modo escolhido. */
 export function openMenu(play: (mode: Difficulty | "sandbox" | "tutorial") => void) {
   const show = (panel: "modos" | "missoes" | "dificuldades", focus = true) => {
     for (const id of ["modos", "missoes", "dificuldades"]) $(id).hidden = panel !== id;
+    fit();
     if (focus) $(panel).querySelector<HTMLElement>(".via-placa:not([hidden])")!.focus();
   };
 
@@ -148,12 +161,17 @@ export function openMenu(play: (mode: Difficulty | "sandbox" | "tutorial") => vo
   $("aprender").onclick = () => play("tutorial");
   $("menu-voltar").onclick = () => show("missoes");
   addEventListener("keydown", (e) => {
-    if (e.key !== "Escape") return;
+    // Com as configurações abertas, o Esc só fecha elas.
+    if (e.key !== "Escape" || $<HTMLDialogElement>("config").open) return;
     if (!$("dificuldades").hidden) show("missoes");
     else if (!$("missoes").hidden) show("modos");
   });
   show("modos", false);
+  settingsPanel();
   $("inicio").hidden = false;
+  fit();
+  addEventListener("resize", fit);
+  void document.fonts.ready.then(fit);
   // O jogo fica escondido, e fora do alcance do teclado, até a pessoa escolher.
   document.body.classList.add("no-menu");
 }

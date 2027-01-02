@@ -21,6 +21,7 @@ import type { Brush } from "./sandbox";
 import { signAt, type Car, type Traffic } from "./traffic";
 import { Ambient } from "./ambient";
 import { Weather } from "./weather";
+import { settings } from "./settings";
 import { plantTrees, townGeometry, treeGeometry, vehicleGeometry, type BodyKind, type Tree, type TreeKind } from "./town";
 
 const PAINTS = ["#f4f1ea", "#d8dadb", "#3b4046", "#b83227", "#2e5f94", "#e3b23a", "#5f7f5a", "#8a8f94"];
@@ -279,8 +280,9 @@ export class View {
     this.ambient = new Ambient(game);
     const touch = matchMedia("(pointer: coarse)").matches;
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
-    this.renderer.setPixelRatio(Math.min(touch ? 1.75 : 2, window.devicePixelRatio || 1));
-    this.renderer.shadowMap.enabled = true;
+    const light = settings.grafico === "leve";
+    this.renderer.setPixelRatio(Math.min(light ? 1 : touch ? 1.75 : 2, window.devicePixelRatio || 1));
+    this.renderer.shadowMap.enabled = !light;
     this.renderer.shadowMap.type = PCFShadowMap;
     this.renderer.toneMapping = ACESFilmicToneMapping;
         this.clouds = addClouds(this.scene);
@@ -364,6 +366,7 @@ export class View {
     this.controls = new MapControls(this.camera, canvas);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.12;
+    this.controls.zoomSpeed = settings.camera / 100;
     this.controls.minDistance = 60;
     this.controls.minPolarAngle = 0.1;
     this.controls.maxPolarAngle = 1.25;
@@ -545,14 +548,14 @@ export class View {
     const flat = Math.hypot(arm.x, arm.z) || 1;
     const ahead = { x: -arm.x / flat, z: -arm.z / flat };
     const size = Math.hypot(v[0], v[1]) || 1;
-    const step = (arm.length() * 0.75 * dt) / size;
+    const step = (arm.length() * 0.75 * (settings.camera / 100) * dt) / size;
     const dx = (ahead.x * v[1] - ahead.z * v[0]) * step;
     const dz = (ahead.z * v[1] + ahead.x * v[0]) * step;
     const x = Math.max(-REACH.x, Math.min(REACH.x, target.x + dx)) - target.x;
     const z = Math.max(-REACH.z, Math.min(REACH.z, target.z + dz)) - target.z;
     target.x += x;
     target.z += z;
-    arm.applyAxisAngle(new Vector3(0, 1, 0), v[2] * dt * 1.4);
+    arm.applyAxisAngle(new Vector3(0, 1, 0), v[2] * dt * 1.4 * (settings.camera / 100));
     this.camera.position.copy(target).add(arm);
   }
 
