@@ -1449,8 +1449,8 @@ function loop(now: number) {
     finish();
   }
   view.render(now);
-  // Com a câmera perto, o trânsito soa mais alto.
-  ambient(game, Math.max(0, Math.min(1, (600 - view.camera.position.distanceTo(view.controls.target)) / 500)));
+  // O som do mapa só aparece com a câmera perto.
+  ambient(game, view.camera.position.distanceTo(view.controls.target));
   for (const { id, el, fill, spot, fora } of tags) {
     // A plaqueta fica presa ao lugar no mapa: saiu da tela junto com a cidade, some junto.
     const at = view.project(spot.x, 0, spot.z);
