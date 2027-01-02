@@ -224,7 +224,7 @@ function spurred(m: Mesher, net: Net, n: Node, { kid, along, other, f, leaving }
   const long = along.out.length;
   const room = next ? (dot(next.f, f) < 0 ? Infinity : long - 6) : net.armsOf(ahead.id).length === 2 ? Infinity : long - 12;
   // Via quase em ângulo reto não deixa bico: a esquina fica limpa, sem uma seta espremida.
-  const sharp = x1 - x0 < 3.5;
+  const sharp = x1 - x0 < 2.5;
   if (!sharp) stroke(row(tip, nose, line));
   if (!sharp) stroke(row(x0, Math.max(x1, Math.min(x1 + 8, room)), (k) => at(k, edge(k))));
   // Com faixa própria para a via nova, a divisa dela já vem cheia antes do bico.
