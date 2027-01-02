@@ -159,8 +159,8 @@ export const LEVELS: Level[] = ([
     ],
     days: [
       { id: "domingo", name: "Domingo", load: 0.8, wait: 10 },
-      { id: "util", name: "Dia útil", load: 1.3, wait: 14 },
-      { id: "feriado", name: "Véspera de feriado", load: 1.7, wait: 17 },
+      { id: "util", name: "Dia útil", load: 1.35, wait: 14 },
+      { id: "feriado", name: "Véspera de feriado", load: 1.75, wait: 17 },
     ],
     blocks: [
       { x: 2, z: -76, r: 20, look: "casas" },

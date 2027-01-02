@@ -24,7 +24,7 @@ Abra o `index.html` da raiz com dois cliques. É um arquivo só e não precisa d
    - **Rotas**: para quais faixas cada faixa pode ir. Se ninguém mais atravessa, o cruzamento some e a via passa direto.
    - **Preferência**: qual faixa passa direto, cede a vez ou para sempre.
    - **Semáforo**: fases, ordem, tempo de verde, atraso do ciclo e posição do poste.
-4. **Solte o trânsito**. Se a fila alcança a placa de uma cidade, o teste acaba.
+4. **Solte o trânsito**. Os carros trocam de faixa no meio da via para pegar a saída, fugir da fila e ultrapassar. Se a fila alcança a placa de uma cidade, o teste acaba.
    Durante o teste, as vias ficam verdes, amarelas ou vermelhas conforme a lentidão, e **Onde a fila trava** numera os cruzamentos que mais seguram o trânsito. O resultado continua no mapa quando você volta à obra.
 5. São três dias, cada um mais cheio: Domingo, Dia útil e Véspera de feriado. Cada dia dá até três estrelas: aguentar o pico, ficar no orçamento e manter a espera média baixa.
 
@@ -55,7 +55,7 @@ Tudo fica em `fonte/src/highway`:
 - `levels.ts`: os mapas e as dificuldades, os nomes das cidades, a quantidade de carros e o orçamento.
 - `net.ts`: as vias, a obra e os ajustes dos cruzamentos.
 - `junction.ts`: conflitos e preferência entre as rotas de um cruzamento.
-- `traffic.ts`: a simulação. Não depende do desenho.
+- `traffic.ts`: a simulação, com a troca de faixa no meio da via. Não depende do desenho.
 - `jam.ts`: a lentidão de cada faixa e o cruzamento culpado por cada fila. Só observa a simulação.
 - `heat.ts`: as cores da lentidão sobre as vias.
 - `roads.ts`, `town.ts`, `mesher.ts`, `scene.ts`: o 3D.
