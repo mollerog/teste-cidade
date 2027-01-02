@@ -42,6 +42,9 @@ const report = await page.evaluate(() => {
   pen.fillRect(0, 0, 16, 512);
   view.scene.background = new Texture(sky);
   view.scene.background.colorSpace = "srgb";
+  // A foto olha o horizonte: sem as nuvens da beira do mapa.
+  view.scene.fog = null;
+  view.clouds.visible = false;
   view.sun.color = new Color("#ffcc90");
   view.sun.intensity *= 1.3;
   view.sun.position.set(-330, 170, -60);
