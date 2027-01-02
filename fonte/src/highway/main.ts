@@ -17,6 +17,7 @@ import { ARM_TINT, View, type Draw, type Tab } from "./scene";
 import { CopyHand, StretchHand } from "./tools/hands";
 import { allowReturns, canReturn, choices, cutRoutes, jammed, keepLanes, movements, NEXT, reserve, resetRoutes, returns, sameForAll, setMovement, signOf, turnMovement, turnSign, type Movement } from "./tools/links";
 import { Traffic } from "./traffic";
+import { Path, type V } from "./geo";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const all = (q: string) => [...document.querySelectorAll<HTMLButtonElement>(q)];
@@ -163,10 +164,14 @@ const tags = level.places.map((p) => {
   bar.append(fill);
   el.append(name, bar);
   $("lugares").append(el);
-  // Presa na boca da estrada que vem do lugar. "lado" puxa a plaqueta para dentro do mapa,
-  // para os nomes das bordas caberem na tela quando o mapa aparece inteiro.
-  const spot = p.line[p.line.length - 1];
-  return { id: p.id, el, fill, spot, lado: 50 + 50 * Math.max(-1, Math.min(1, spot.x / BUILD.x)) };
+  // Presa na estrada do lugar, já do lado de fora da área de obra. "fora" é o lado para onde a plaqueta cresce.
+  const path = new Path(p.line);
+  const outside = (q: V) => Math.abs(q.x) >= BUILD.x + 6 || Math.abs(q.z) >= BUILD.z + 6;
+  let s = path.length;
+  while (s > 0 && !outside(path.at(s))) s -= 2;
+  const spot = path.at(s);
+  const fora = Math.abs(spot.x) - BUILD.x > Math.abs(spot.z) - BUILD.z ? { x: Math.sign(spot.x), z: 0 } : { x: 0, z: Math.sign(spot.z) };
+  return { id: p.id, el, fill, spot, fora };
 });
 /** Nome dos lugares onde ninguém atravessa. */
 const kinds = new Map<number, string>();
@@ -1420,11 +1425,15 @@ function loop(now: number) {
     finish();
   }
   view.render(now);
-  for (const { id, el, fill, spot, lado } of tags) {
+  for (const { id, el, fill, spot, fora } of tags) {
     // A plaqueta fica presa ao lugar no mapa: saiu da tela junto com a cidade, some junto.
-    const at = view.project(spot.x, 4, spot.z);
+    const at = view.project(spot.x, 0, spot.z);
+    const out = view.project(spot.x + fora.x * 10, 0, spot.z + fora.z * 10);
     el.hidden = view.selected !== null || at.behind;
-    el.style.transform = `translate(${at.x}px, ${at.y - 14}px) translate(-${lado}%, -100%)`;
+    // Cresce para longe da área de obra, mesmo com o mapa girado: a plaqueta nunca cobre o lado de dentro.
+    const [dx, dy] = [out.x - at.x, out.y - at.y];
+    const k = 50 / (Math.max(Math.abs(dx), Math.abs(dy)) || 1);
+    el.style.transform = `translate(${at.x}px, ${at.y}px) translate(${dx * k - 50}%, ${dy * k - 50}%)`;
     const q = game.queue(id);
     fill.style.width = `${Math.round(q * 100)}%`;
     el.dataset.nivel = game.spill[id] > 0 || q > 0.85 ? "cheio" : q > 0.5 ? "medio" : "bom";
