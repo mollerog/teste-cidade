@@ -399,7 +399,9 @@ export class Net {
         const b = arms[(i + 1) % arms.length];
         const phi = (b.angle - a.angle + Math.PI * 2) % (Math.PI * 2);
         if (phi > 2.8) return;
-        const fillet = (a.edge.ring || b.edge.ring ? 3.5 : 6.5) / Math.tan(phi / 2);
+        // Entrada inclinada de mão única encosta logo, sem um bico comprido.
+        const sharp = phi < 1.2 && (oneWay(a.edge.cls) || oneWay(b.edge.cls));
+        const fillet = (a.edge.ring || b.edge.ring ? 3.5 : sharp ? 2 : 6.5) / Math.tan(phi / 2);
         const reach = (mine: number, its: number) => Math.min(26, (its + mine * Math.cos(phi)) / Math.sin(phi) + fillet);
         a.setback = Math.max(a.setback, reach(a.right, b.left));
         b.setback = Math.max(b.setback, reach(b.left, a.right));
@@ -493,6 +495,7 @@ export class Net {
     for (const n of this.nodes.values()) {
       if (n.place || n.deco) continue;
       if (from?.kind === "node" && from.id === n.id) continue;
+      if (this.seam(n)) continue;
       if (dist(n, p) < Math.min(d, this.pull(n.id, 9))) {
         d = dist(n, p);
         best = { kind: "node", id: n.id, p: { x: n.x, z: n.z } };
@@ -508,6 +511,8 @@ export class Net {
       // Perto de uma ponta, gruda na ponta em vez de criar outro cruzamento ao lado.
       for (const [id, s] of [[e.a, hit.s], [e.b, path.length - hit.s]] as const) {
         const n = this.nodes.get(id)!;
+        // Emenda no meio da via vale como a própria via: dali se sai por qualquer faixa livre.
+        if (s < 22 && this.seam(n) && !(from?.kind === "edge" && dist(from.p, n) < 1)) return { kind: "edge", id: e.id, s: id === e.a ? 0 : path.length, p: { x: n.x, z: n.z } };
         if (s < this.pull(id, 13) && !n.place && !n.deco && !(from?.kind === "node" && from.id === id)) {
           return { kind: "node", id, p: { x: n.x, z: n.z } };
         }
@@ -540,6 +545,12 @@ export class Net {
       }
     }
     return best;
+  }
+
+  /** Emenda entre dois trechos da mesma via, sem ligação lateral nem ponta repartida. */
+  private seam(n: Node) {
+    const arms = this.armsOf(n.id);
+    return arms.length === 2 && !n.deco && !n.place && arms.every((a) => !a.edge.ring && a.edge.level === 0) && dot(arms[0].dir, arms[1].dir) < -0.9 && !this.forkAt(n);
   }
 
   /** De quão longe um nó puxa a ponta da via; na rotatória pequena, menos, para a entrada do lado continuar livre. */
@@ -718,7 +729,8 @@ export class Net {
     const over = one ? lat + sidesOf(e.cls)[0] : Math.abs(lat) - SPEC[e.cls].median;
     // Uma via estreita sai sempre da faixa de fora.
     const lane = Math.max(0, lanes - (leaving ? SPEC[cls].lanes[0] : 1), Math.min(lanes - 1, Math.floor(over / LANE)));
-    return { ...s, side: { k, lane } };
+    const t = this.path(e).dir(s.s);
+    return { ...s, side: { k, lane, flow: { x: t.x * k, z: t.z * k } } };
   }
 
   private ringAtSnap(s: Snap) {
@@ -817,6 +829,9 @@ export class Net {
     for (const s of [from, to]) {
       if (s.kind === "edge") {
         shared.add(s.id);
+        const own = this.edges.get(s.id)!;
+        const end = s.s < 0.5 ? own.a : s.s > this.path(own).length - 0.5 ? own.b : 0;
+        for (const a of this.armsOf(end)) shared.add(a.edge.id);
         const { ring } = this.edges.get(s.id)!;
         if (ring) for (const e of this.edges.values()) if (e.ring === ring) shared.add(e.id);
       }
@@ -1024,7 +1039,9 @@ export class Net {
       for (const e of this.edges.values()) {
         if (e.deco || e.level !== 0) continue;
         const hit = this.path(e).nearest(s.p);
-        if (hit.d < 0.1) return this.split(e, hit.s);
+        if (hit.d >= 0.1) continue;
+        if (hit.s < 0.5) return e.a;
+        return hit.s > this.path(e).length - 0.5 ? e.b : this.split(e, hit.s);
       }
       return this.addNode(s.p).id;
     };
