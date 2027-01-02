@@ -7,6 +7,7 @@ import {
 import { MapControls } from "three/examples/jsm/controls/MapControls.js";
 import { Path, rng, type V } from "./geo";
 import { BUILD, WORLD, type Cls, type Height, type Place } from "./levels";
+import { HeatMap } from "./heat";
 import { Mesher } from "./mesher";
 import { cutOf, flips, gapOf, halfOf, laneKey, lanesIn, lanesOut, LANE, laneAt, Net, oneWay, SPEC, type Arm, type Node, type Plan, type Route, type Snap, type Turn } from "./net";
 import { movements, type Movement } from "./tools/links";
@@ -54,7 +55,7 @@ function grassTexture() {
   const t = new CanvasTexture(c);
   t.colorSpace = SRGBColorSpace;
   t.wrapS = t.wrapT = RepeatWrapping;
-  t.repeat.set(7, 5.4);
+  t.repeat.set(7 * Math.max(1, WORLD.x / 340), 5.4 * Math.max(1, WORLD.z / 260));
   t.anisotropy = 8;
   return t;
 }
@@ -254,6 +255,8 @@ export class View {
   private routes = new Mesh(undefined, new MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.95, side: DoubleSide, toneMapped: false }));
   private trail = new Mesh(undefined, new MeshBasicMaterial({ vertexColors: true, side: DoubleSide, toneMapped: false, depthTest: false }));
   private rail = new Mesh(undefined, new MeshBasicMaterial({ vertexColors: true, side: DoubleSide, toneMapped: false, depthTest: false }));
+  /** Cores da lentidão por cima das faixas. */
+  readonly heat = new HeatMap();
   private keys = new Set<string>();
   private fly: { target: Vector3; at: Vector3 } | null = null;
   private home0: { target: Vector3; at: Vector3 } | null = null;
@@ -271,11 +274,13 @@ export class View {
     this.scene.background = new Color("#bfe0e4");
 
     this.scene.add(new HemisphereLight("#dff1ff", "#a98d5c", 1.7));
-    this.sun.position.set(-237, 300, -150);
+    // A sombra cobre a maquete inteira, também nos mapas maiores.
+    const big = Math.max(1, WORLD.x / 340, WORLD.z / 260);
+    this.sun.position.set(-237 * big, 300 * big, -150 * big);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.setScalar(touch ? 2048 : 4096);
     const sc = this.sun.shadow.camera;
-    sc.left = -370; sc.right = 370; sc.top = 300; sc.bottom = -300; sc.near = 20; sc.far = 800;
+    sc.left = -370 * big; sc.right = 370 * big; sc.top = 300 * big; sc.bottom = -300 * big; sc.near = 20; sc.far = 800 * big;
     this.sun.shadow.normalBias = 0.5;
     this.sun.shadow.bias = -0.0004;
     this.scene.add(this.sun);
@@ -328,7 +333,7 @@ export class View {
     this.grid.visible = false;
     this.scene.add(this.grid);
     this.routes.frustumCulled = false;
-    this.scene.add(this.roads, this.ghost, this.spot, this.control, this.routes, this.trail, this.rail, this.over3, this.model);
+    this.scene.add(this.roads, this.ghost, this.spot, this.control, this.routes, this.trail, this.rail, this.over3, this.model, this.heat.mesh);
     this.model.visible = this.model.frustumCulled = false;
     this.rail.visible = this.rail.frustumCulled = false;
     this.rail.renderOrder = 2;

@@ -16,7 +16,7 @@ export type Place = {
   road: string;
   tint: string;
   cls: Cls;
-  /** Rodovia que chega de fora do mapa livre, sem cidade. */
+  /** Rodovia que chega de fora do mapa, sem cidade. */
   gate?: boolean;
   /** Da origem dos carros, fora da área de obra, até a ponta solta dentro dela. */
   line: V[];
@@ -45,34 +45,85 @@ export type Level = {
   days: Day[];
   /** Bairros dentro da área de obra, que a rua precisa contornar. */
   blocks: { x: number; z: number; r: number; look: "casas" | "campo" }[];
+  /** O que só existe nos mapas maiores, já nas medidas deles: mais cidades, rodovias de fora e bairros. */
+  more?: Partial<Record<Difficulty, Pick<Level, "brief" | "budget" | "places" | "demand" | "blocks" | "streets">>>;
   streets: Street[];
   seed: number;
 };
 
-/** Modo escolhido no menu inicial; o endereço (#carreira, #sandbox) vale mais. */
+/** Cada dificuldade é um mapa próprio, com a obra salva à parte. */
+export type Difficulty = "facil" | "medio" | "dificil";
+export const DIFFICULTIES: Difficulty[] = ["facil", "medio", "dificil"];
+export type Play = "" | "sandbox" | Difficulty;
+
+/** Modo escolhido no menu inicial; o endereço (#facil, #medio, #dificil, #sandbox) vale mais. */
 export const MODE_KEY = "highway:modo";
-const chosenMode = () => {
+const chosenMode = (): Play => {
+  // "carreira" é o nome antigo da campanha, que só tinha o mapa de hoje.
+  const known = (s: string | null): Play => (s === "carreira" || s === "campanha" ? "facil" : s === "sandbox" || DIFFICULTIES.includes(s as Difficulty) ? (s as Play) : "");
   if (typeof location === "undefined") return "";
-  if (/^#(carreira|sandbox)$/.test(location.hash)) return location.hash.slice(1);
+  const asked = known(location.hash.slice(1));
+  if (asked) return asked;
   try {
-    return sessionStorage.getItem(MODE_KEY) ?? "";
+    return known(sessionStorage.getItem(MODE_KEY));
   } catch {
     return "";
   }
 };
 export const PLAY = chosenMode();
 const FREE = PLAY === "sandbox";
+const HARDNESS: Difficulty = PLAY === "" || PLAY === "sandbox" ? "facil" : PLAY;
+
+/** Metade da área de obra, em metros: o médio tem o dobro da área do fácil; o difícil, 4 vezes, igual ao sandbox. */
+const SIZES: Record<Difficulty, V> = { facil: { x: 160, z: 115 }, medio: { x: 230, z: 160 }, dificil: { x: 320, z: 230 } };
 
 /** Metade da área onde se pode construir e metade do cenário, em metros. */
-export const BUILD = FREE ? { x: 320, z: 230 } : { x: 160, z: 115 };
-export const WORLD = FREE ? { x: 335, z: 245 } : { x: 340, z: 260 };
+export const BUILD = SIZES[FREE ? "dificil" : HARDNESS];
+export const WORLD = FREE ? { x: 335, z: 245 } : { x: BUILD.x + 180, z: BUILD.z + 145 };
+/** Quanto a divisa da obra andou em relação ao mapa fácil: o cenário em volta anda junto. */
+export const PUSH = { x: BUILD.x - SIZES.facil.x, z: BUILD.z - SIZES.facil.z };
+/**
+ * Leva um ponto do mapa fácil para o tamanho escolhido: o miolo estica e o que fica
+ * na beira ou fora da obra só se afasta, para a cidade em volta manter as proporções.
+ */
+export function grow<P extends V>(p: P): P {
+  const axis = (k: "x" | "z") => (Math.abs(p[k]) > SIZES.facil[k] * 0.9 ? p[k] + Math.sign(p[k]) * PUSH[k] : (p[k] * BUILD[k]) / SIZES.facil[k]);
+  return { ...p, x: axis("x"), z: axis("z") };
+}
+
+/** Onde a obra de cada dificuldade fica salva. O fácil guarda o nome antigo, para ninguém perder a obra. */
+export const levelId = (mission: string, d: Difficulty) => (d === "facil" ? mission : `${mission}-${d}`);
+export const saveKey = (id: string) => `highway:${id}:1`;
 
 const grid = (xs: number[], z0: number, z1: number, zs: number[], x0: number, x1: number): Street[] => [
   ...xs.map((x) => ({ from: { x, z: z0 }, to: { x, z: z1 } })),
   ...zs.map((z) => ({ from: { x: x0, z }, to: { x: x1, z } })),
 ];
 
-export const LEVELS: Level[] = [
+/** Passa uma missão, escrita no tamanho fácil, para o tamanho da dificuldade escolhida. */
+export function sized(l: Level): Level {
+  if (HARDNESS === "facil") return l;
+  const more = l.more?.[HARDNESS];
+  return {
+    ...l,
+    id: levelId(l.id, HARDNESS),
+    brief: more?.brief ?? l.brief,
+    budget: more?.budget ?? l.budget,
+    places: [...l.places.map((p) => ({ ...p, line: p.line.map(grow) })), ...(more?.places ?? [])],
+    river: { ...l.river, line: l.river.line.map((p) => ({ x: (p.x * BUILD.x) / SIZES.facil.x, z: (p.z * BUILD.z) / SIZES.facil.z })) },
+    demand: [...l.demand, ...(more?.demand ?? [])],
+    blocks: [...l.blocks.map(grow), ...(more?.blocks ?? [])],
+    streets: [...l.streets.map((s) => ({ ...s, from: grow(s.from), to: grow(s.to) })), ...(more?.streets ?? [])],
+  };
+}
+
+/** Viagens por minuto nos dois sentidos. */
+const both = (a: string, b: string, rate: number): Level["demand"] => [[a, b, rate], [b, a, rate]];
+const campinas = (x: number, z0: number, z1: number): Place => ({ id: "campinas", name: "Campinas", road: "Via Anhanguera", tint: "#8a4fa3", cls: "avenida", line: [{ x, z: z0 }, { x, z: z1 }] });
+const fernao = (x: number, z0: number, z1: number): Place => ({ id: "fernao", name: "Fernão Dias", road: "Rodovia", tint: "#4b5d67", cls: "rodovia", gate: true, line: [{ x, z: z0 }, { x, z: z1 }] });
+
+/** As missões, todas escritas no tamanho fácil. */
+export const LEVELS: Level[] = ([
   {
     id: "grande-sao-paulo",
     title: "Grande São Paulo",
@@ -116,6 +167,37 @@ export const LEVELS: Level[] = [
       { x: 78, z: 66, r: 21, look: "campo" },
       { x: -104, z: 74, r: 20, look: "casas" },
     ],
+    more: {
+      medio: {
+        brief: "Agora são quatro cidades, mais a Fernão Dias chegando de fora. Ligue todas, atravesse o Tietê e segure o horário de pico.",
+        budget: 9800,
+        places: [campinas(-60, -281, -137), fernao(110, -281, -137)],
+        demand: [...both("campinas", "sp", 8), ...both("campinas", "guarulhos", 5), ...both("campinas", "osasco", 5), ...both("fernao", "sp", 6), ...both("fernao", "guarulhos", 4)],
+        blocks: [{ x: -130, z: -95, r: 20, look: "casas" }, { x: 176, z: 84, r: 20, look: "casas" }],
+        streets: grid([-136, -98, -22, 16], -262, -186, [-186, -224, -262], -136, 16),
+      },
+      dificil: {
+        brief: "Cinco cidades e duas rodovias de fora num mapa 4 vezes maior. Ligue todas, atravesse o Tietê e segure o horário de pico.",
+        budget: 22500,
+        places: [
+          campinas(-140, -351, -207), fernao(150, -351, -207),
+          { id: "regis", name: "Régis Bittencourt", road: "Rodovia", tint: "#6b4f3a", cls: "rodovia", gate: true, line: [{ x: -452, z: 150 }, { x: -296, z: 150 }] },
+          { id: "santos", name: "Santos", road: "Via Anchieta", tint: "#c77700", cls: "avenida", line: [{ x: 452, z: 140 }, { x: 296, z: 140 }] },
+        ],
+        demand: [
+          ...both("campinas", "sp", 8), ...both("campinas", "guarulhos", 5), ...both("campinas", "osasco", 4), ...both("fernao", "sp", 5), ...both("fernao", "guarulhos", 4),
+          ...both("santos", "sp", 9), ...both("santos", "guarulhos", 4), ...both("regis", "sp", 5), ...both("regis", "osasco", 4),
+        ],
+        blocks: [
+          { x: -180, z: -40, r: 20, look: "casas" }, { x: 130, z: -24, r: 20, look: "casas" }, { x: 60, z: -190, r: 21, look: "campo" },
+          { x: 170, z: 175, r: 20, look: "casas" }, { x: 40, z: 130, r: 21, look: "campo" }, { x: -230, z: -170, r: 20, look: "casas" },
+        ],
+        streets: [
+          ...grid([-216, -178, -102, -64], -332, -256, [-256, -294, -332], -216, -64),
+          ...grid([366, 404, 442], 64, 216, [64, 102, 178, 216], 366, 442),
+        ],
+      },
+    },
     streets: [
       // São Paulo, ao sul.
       ...grid([-150, -110, -70, 10, 50, 90, 130], 134, 246, [134, 172, 210, 246], -150, 130),
@@ -125,4 +207,4 @@ export const LEVELS: Level[] = [
     ],
     seed: 11,
   },
-];
+] as Level[]).map(sized);

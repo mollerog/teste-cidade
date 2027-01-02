@@ -4,6 +4,11 @@ Jogo de trânsito em 3D para o navegador: ligue São Paulo, Guarulhos e Osasco, 
 
 Abra o `index.html` da raiz com dois cliques. É um arquivo só e não precisa de servidor.
 
+## Modos
+
+- **Campanha**: o mesmo desafio em três tamanhos de mapa, cada um com a obra salva à parte. Fácil é o mapa normal, com 3 cidades. Médio tem o dobro da área, com 4 cidades e 1 rodovia de fora. Difícil tem 4 vezes a área, com 5 cidades e 2 rodovias de fora.
+- **Sandbox**: mapa livre, do tamanho do difícil.
+
 ## Como jogar
 
 1. Cada cidade chega com uma ponta de via dentro da linha tracejada, que é a área de obra. Toque numa seta laranja e depois onde a via termina.
@@ -20,6 +25,7 @@ Abra o `index.html` da raiz com dois cliques. É um arquivo só e não precisa d
    - **Preferência**: qual faixa passa direto, cede a vez ou para sempre.
    - **Semáforo**: fases, ordem, tempo de verde, atraso do ciclo e posição do poste.
 4. **Solte o trânsito**. Os carros trocam de faixa no meio da via para pegar a saída, fugir da fila e ultrapassar. Se a fila alcança a placa de uma cidade, o teste acaba.
+   Durante o teste, as vias ficam verdes, amarelas ou vermelhas conforme a lentidão, e **Onde a fila trava** numera os cruzamentos que mais seguram o trânsito. O resultado continua no mapa quando você volta à obra.
 5. São três dias, cada um mais cheio: Domingo, Dia útil e Véspera de feriado. Cada dia dá até três estrelas: aguentar o pico, ficar no orçamento e manter a espera média baixa.
 
 No **Sandbox**, em cima do mapa:
@@ -38,16 +44,20 @@ cd fonte
 npm install
 npm run dev      # abre o jogo em modo de desenvolvimento
 npm run check    # confere as regras sem abrir a tela
+npm run check:maps  # confere o mapa de cada dificuldade
 npm run types    # confere os tipos
 npm run build    # gera ../index.html
 ```
 
 Tudo fica em `fonte/src/highway`:
 
-- `levels.ts`: o mapa, os nomes das cidades, a quantidade de carros e o orçamento.
+- `menu.ts`: a tela de início. A foto de fundo é `public/inicio.webp`, tirada do jogo por `scripts/foto.mjs`.
+- `levels.ts`: os mapas e as dificuldades, os nomes das cidades, a quantidade de carros e o orçamento.
 - `net.ts`: as vias, a obra e os ajustes dos cruzamentos.
 - `junction.ts`: conflitos e preferência entre as rotas de um cruzamento.
 - `traffic.ts`: a simulação, com a troca de faixa no meio da via. Não depende do desenho.
+- `jam.ts`: a lentidão de cada faixa e o cruzamento culpado por cada fila. Só observa a simulação.
+- `heat.ts`: as cores da lentidão sobre as vias.
 - `roads.ts`, `town.ts`, `mesher.ts`, `scene.ts`: o 3D.
 - `sandbox.ts`, `maps.ts`, `panels.ts`: o cenário e o trânsito do Sandbox, os mapas salvos e os painéis dos dois.
 - `main.ts`: a tela.

@@ -1,5 +1,6 @@
 // Confere as regras do jogo sem abrir a tela. Rode com: npm run check
 import { LEVELS, type Cls, type Height } from "../src/highway/levels";
+import { Jam } from "../src/highway/jam";
 import { shapeOf } from "../src/highway/junction";
 import { Net, rampOf, RISE, spanOf, TIMES, type Mode } from "../src/highway/net";
 import { Traffic, type Car } from "../src/highway/traffic";
@@ -109,6 +110,33 @@ check("nenhuma batida", a.crash + run(mid, 2).crash + run(good, 2).crash === 0);
   }
   check("ninguém fica preso na faixa errada", worst < 45, `${worst.toFixed(0)} s`);
 }
+
+// ---- De quem é a culpa da fila ----
+function judge(net: Net, day: number, at = level) {
+  const t = new Traffic(net, at);
+  const jam = new Jam(net, t);
+  t.day = level.days[day];
+  t.start();
+  jam.begin();
+  while (t.phase === "pico") {
+    t.step(1 / 30);
+    jam.watch(1 / 30);
+  }
+  return { t, jam, worst: jam.worst(t.lostAt) };
+}
+const only = judge(lazy, 1);
+// O resto é das emendas em que a avenida da cidade estreita para a rua.
+check("com um cruzamento só, a culpa é dele", only.worst[0].node === junctions(lazy)[0].id && only.worst[0].share > 0.8, only.worst);
+check("a fila pinta a via e a saída livre não", only.jam.strips.some((x) => Math.max(...x.heat) > 0.9) && only.jam.strips.some((x) => Math.max(...x.heat) < 0.3));
+check("medir não muda o resultado", only.t.served === run(lazy, 1).t.served && only.t.delay === run(lazy, 1).t.delay);
+// Só com viagens de Osasco para Guarulhos ninguém se cruza no T. Depois dele há um semáforo que quase não abre: a fila dele volta por dentro do T.
+const choke = build([...T("avenida"), [55, -46, 55, -14, "rua"]]);
+const [behind, cause] = junctions(choke).sort((p, q) => p.x - q.x);
+const inner = choke.lanesIn(cause).filter((l) => l.arm.dir.x < -0.5).map((l) => l.key);
+choke.preset(cause, "semaforo");
+choke.editPhases(cause, () => [{ green: 45, open: choke.lanesIn(cause).map((l) => l.key).filter((k) => !inner.includes(k)) }, { green: 4, open: inner }]);
+const far = judge(choke, 2, { ...level, demand: [["osasco", "guarulhos", 30]] });
+check("fila que atravessa o cruzamento de trás culpa quem a causou", far.t.lostAt === "osasco" && far.worst[0].node === cause.id && far.worst[0].share > 0.8, [far.t.lostAt, far.worst, cause.id, behind.id]);
 
 // ---- Cortar a travessia de um T ----
 const cut = build(T("avenida"));
