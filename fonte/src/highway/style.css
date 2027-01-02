@@ -55,18 +55,22 @@ button[aria-pressed="true"] { border-color: var(--tinta); background: var(--escu
 #folha header button { box-shadow: none; display: grid; place-items: center; width: 36px; min-height: 36px; padding: 0; border: 0; background: none; }
 #folha header svg { width: 20px; height: 20px; }
 #folha p { margin: 0 0 8px; color: var(--suave); font-size: 13px; line-height: 1.35; }
-#folha section { padding: 9px 0; border-top: 1px solid var(--linha); }
+#folha section.mapa[data-aberto="true"] { border-color: var(--obra); background: #fff3ea; }
+#folha section { margin-bottom: 8px; padding: 10px; border: 1px solid var(--linha); border-radius: 13px; background: #fff; }
 #folha > button { width: 100%; min-height: 40px; margin: 4px 0 10px; }
 #folha .forte { border-color: var(--obra); background: var(--laranja); color: #fff; }
 #folha .forte:hover { background: #b13f0a; }
-.fluxo h3 { display: flex; gap: 7px; align-items: center; margin: 0 0 2px; font-size: 14px; font-weight: 600; }
+#folha .total { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 8px; padding: 9px 12px; border-radius: 13px; background: var(--escuro); color: #fff; font-size: 13px; }
+.total b { font-size: 18px; font-variant-numeric: tabular-nums; }
+.fluxo h3 { display: flex; gap: 7px; align-items: center; margin: 0 0 4px; font-size: 14px; font-weight: 600; }
+.fluxo h3 small { margin-left: auto; padding: 1px 8px; border-radius: 20px; background: var(--fundo); color: var(--suave); font-size: 11px; font-weight: 600; }
 .fluxo h3::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--cor); }
 .fluxo label { display: grid; grid-template-columns: 76px 1fr 54px; gap: 8px; align-items: center; font-size: 13px; }
-.fluxo input { width: 100%; height: 26px; margin: 0; accent-color: #18794f; }
+.fluxo input { width: 100%; height: 26px; margin: 0; accent-color: var(--cor); }
 .fluxo output { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
 .mapa { display: grid; grid-template-columns: 96px 1fr; gap: 2px 10px; align-items: center; }
-.miniatura { grid-row: 1 / 3; border-radius: 6px; background: #a9bf7e; overflow: hidden; aspect-ratio: 335 / 245; }
-.mapa[data-aberto="true"] .miniatura { box-shadow: 0 0 0 2px var(--papel), 0 0 0 4px var(--obra); }
+.miniatura { grid-row: 1 / 3; border-radius: 9px; background: #a9bf7e; overflow: hidden; aspect-ratio: 335 / 245; }
+.mapa em { margin-right: 6px; padding: 1px 8px; border-radius: 20px; background: var(--obra); color: #fff; font-size: 11px; font-style: normal; font-weight: 700; }
 .miniatura svg { display: block; width: 100%; height: 100%; }
 .mapa input { width: 100%; min-height: 34px; padding: 0 7px; border: 1px solid transparent; border-radius: 7px; background: none; color: inherit; font: inherit; font-weight: 600; text-overflow: ellipsis; }
 .mapa input:hover { border-color: var(--linha); background: #fff; }
@@ -349,6 +353,25 @@ button[aria-pressed="true"] { border-color: var(--tinta); background: var(--escu
 #nos .no[data-pior]::before { content: attr(data-pior); margin-right: 6px; }
 #fim-piores { margin: 0 0 14px; border-radius: 10px; background: #f4e8d2; overflow: hidden; }
 @media (max-width: 720px) { #piores { top: 164px; right: 12px; left: auto; } body:has(#piores:not([hidden])) #nota { top: 208px; } #rotas { z-index: 3; } }
+/* Sandbox: selo do modo, Trânsito e Mapas juntos, e o Cenário numa faixa só dele. */
+#selo { align-self: center; margin-left: -8px; padding: 2px 8px; border-radius: 20px; background: #1b5596; color: #fff; font-size: 10.5px; font-style: normal; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+#livre-botoes { gap: 2px; padding: 3px; border: var(--borda); border-radius: 14px; background: var(--papel); box-shadow: var(--sombra); }
+#livre-botoes button { display: flex; gap: 6px; align-items: center; min-height: 36px; padding: 0 11px; border-color: transparent; box-shadow: none; }
+#livre-botoes button:not([aria-expanded="true"]):hover { background: var(--fundo); }
+#livre-botoes svg { width: 19px; height: 19px; }
+#mesa #opcoes button svg { flex: none; }
+#mesa[data-ferramenta="cena"] #opcoes button:has(svg[width="44"]) { gap: 3px; padding: 4px 6px 3px; background: #fff; white-space: normal; }
+#mesa[data-ferramenta="cena"] #opcoes button:has(svg[width="44"])[aria-pressed="true"] { background: #fff3ea; }
+#opcoes svg[width="44"] { width: 44px; height: 32px; }
+@media (min-width: 721px) {
+  #mesa[data-ferramenta="cena"] #opcoes button:has(svg[width="44"]) { min-width: 78px; }
+  #mesa[data-ferramenta="cena"] #opcoes { order: -3; flex-wrap: wrap; align-items: stretch; padding: 0; border: 0; }
+  #mesa[data-ferramenta="cena"] #ajuda { order: -2; max-height: none; }
+  /* Quebra a linha entre o que se põe no mapa e as ferramentas. */
+  #mesa[data-ferramenta="cena"]::before { content: ""; order: -1; flex-basis: 100%; height: 1px; background: var(--linha); }
+}
+@media (min-width: 721px) and (max-width: 1115px) { .sandbox #nota { top: 170px; } }
+@media (max-width: 400px) { .sandbox #mesa #ferramentas button { font-size: 9px; letter-spacing: -0.3px; } }
 /* Sem largura para tudo numa linha, Trânsito e Mapas descem para baixo de Menu e Centralizar. */
 @media (max-width: 1115px) {
   #livre-botoes { position: absolute; top: 48px; right: 0; }
@@ -357,7 +380,14 @@ button[aria-pressed="true"] { border-color: var(--tinta); background: var(--escu
   #folha { top: 112px; }
 }
 @media (max-width: 720px) {
-  .sandbox #fps { top: 92px; }
+  .sandbox #fps { top: 98px; }
+  body:has(#folha:not([hidden])) #fps { display: none; }
+  /* O selo e o nome saem para o dia caber inteiro. */
+  .sandbox #painel h1, #selo { display: none; }
+  .sandbox #dias { max-width: none; flex: 1 1 100%; }
+  #mesa[data-ferramenta="cena"] #opcoes { flex-wrap: wrap; }
+  #mesa[data-ferramenta="cena"] #opcoes button:has(svg) { flex: 1 0 18%; min-width: 0; padding-inline: 2px; font-size: 11px; }
+  .sandbox #nota { top: 180px; }
   .sandbox #rotas { top: 134px; }
   #folha { top: 108px; right: 12px; width: auto; max-width: none; max-height: max(200px, calc(100vh - 330px)); }
   #desfazer span, #refazer span { display: none; }

@@ -63,6 +63,22 @@ export function profileIcon(h: Height, ramp: number, span: number, rise: number)
   return svg(300, height, s);
 }
 
+/** Ladrilho do Cenário: um pedaço de chão com o que o pincel põe nele. */
+export function sceneIcon(brush: "cidade" | "rodovia" | "rio" | "arvores" | "apagar") {
+  const ground = `<rect width="44" height="32" rx="7" fill="${SKY}"/><path d="M0 20h44v5a7 7 0 0 1-7 7H7a7 7 0 0 1-7-7z" fill="${GRASS}"/>`;
+  const tower = (x: number, y: number, w: number, tint: string) =>
+    `<rect x="${x}" y="${y}" width="${w}" height="${24 - y}" rx="1" fill="${tint}"/><path d="M${x + 2} ${y + 3}h${w - 4}M${x + 2} ${y + 7}h${w - 4}" stroke="#fff" stroke-width="1.6" stroke-dasharray="2 1.5"/>`;
+  const tree = (x: number, y: number, r: number, tint: string) => `<path d="M${x} ${y}v${r + 3}" stroke="#6b4a2f" stroke-width="2"/><circle cx="${x}" cy="${y}" r="${r}" fill="${tint}"/>`;
+  const art = {
+    cidade: tower(8, 11, 9, "#b9603f") + tower(18, 5, 10, "#4f7090") + tower(29, 14, 8, "#d79a3c"),
+    rodovia: `<path d="M19 14h6l11 18H8z" fill="${DECK}"/><path d="M22 16v3M22 22v4M22 29v3" stroke="#ffd45c" stroke-width="1.4"/><rect x="5" y="4" width="16" height="9" rx="1.5" fill="#0c5f3b" stroke="#fff"/><path d="M8 8.500h10M13 13v8" stroke="#fff" stroke-width="1.2"/>`,
+    rio: `<path d="M17 20h12c-2 4-12 5-6 12H8c-3-7 11-7 9-12z" fill="#4d9fc0"/><path d="M17 25h6M14 29h6" stroke="#fff" stroke-width="1.2" stroke-linecap="round"/>`,
+    arvores: tree(12, 17, 6, "#3f7d3a") + tree(32, 18, 5, "#4d8a3c") + tree(22, 12, 7.500, "#e2a62c"),
+    apagar: `<g opacity="0.45">${tower(16, 8, 12, "#5d665f")}</g><circle cx="22" cy="16" r="10" fill="#b3261e" stroke="#fff" stroke-width="1.6"/><path d="M18 12l8 8M26 12l-8 8" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>`,
+  }[brush];
+  return svg(44, 32, ground + art);
+}
+
 const line = (d: string, extra = "") => svg(26, 26, `<g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${d}</g>${extra}`);
 const dot = (x: number, y: number) => `<circle cx="${x}" cy="${y}" r="3" fill="currentColor"/>`;
 export const ICON = {
@@ -76,6 +92,8 @@ export const ICON = {
   rio: line('<path d="M3 8c4-4 6 4 9 0s6 4 9 0M3 16c4-4 6 4 9 0s6 4 9 0"/>'),
   arvores: line('<path d="M12 21v-7M12 3l6 11H6z"/>'),
   demolir: line('<path d="M6 6l14 14M20 6L6 20"/>'),
+  transito: line('<path d="M5 17v-4l2.500-6h11l2.500 6v4zM5 13h16M7 17v3M19 17v3"/>'),
+  mapas: line('<path d="M4 7l6-3 6 3 6-3v15l-6 3-6-3-6 3zM10 4v15M16 7v15"/>'),
   desfazer: line('<path d="M5 10h11a5 5 0 0 1 0 10h-5M9 5l-5 5 5 5"/>'),
   refazer: line('<path d="M21 10H10a5 5 0 0 0 0 10h5M17 5l5 5-5 5"/>'),
   ligar: line('<path d="M3 17h20M13 17V5"/>', dot(13, 17)),
@@ -101,6 +119,7 @@ export const ICON = {
   regras: line('<path d="M3 5h20L13 22z"/>'),
   sinal: line('<rect x="8" y="3" width="10" height="20" rx="3"/>', dot(13, 7.5).replace('r="3"', 'r="1.9"') + dot(13, 13).replace('r="3"', 'r="1.9"') + dot(13, 18.5).replace('r="3"', 'r="1.9"')),
   principal: line('<path d="M4 8h15l-4-4M22 18H7l4 4"/>'),
+  confirmar: line('<path d="M5 14l5.500 5.500L21 7"/>'),
   fechar: line('<path d="M7 7l12 12M19 7L7 19"/>'),
   trevo: line('<path d="M13 3v20M3 13h20"/><path d="M13 6c4 0 7 3 7 7M13 20c-4 0-7-3-7-7" stroke-width="1.8"/>'),
 };
