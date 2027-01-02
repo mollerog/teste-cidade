@@ -1,6 +1,7 @@
 import { add, bezier, cross, crossings, dist, dot, lerp, minRadius, neg, Path, right, unit, type V } from "./geo";
 import { clash, routePath } from "./junction";
 import { branchOff, OPEN, type Side, type Strip } from "./tools/branch";
+import { RAIL } from "./rails";
 import { Relief } from "./relief";
 import { BUILD, waysOf, WORLD, type Base, type Cls, type Height, type Level, type Place } from "./levels";
 
@@ -264,6 +265,7 @@ export class Net {
   private paths = new Map<number, Path>();
   readonly river: Path;
   readonly relief: Relief;
+  readonly rails: Path[];
   /** Construções que não podem ser atravessadas. */
   blocks: Block[] = [];
 
@@ -271,6 +273,7 @@ export class Net {
   constructor(readonly level: Level, readonly scenery = false) {
     this.river = new Path(bezierLine(level.river.line));
     this.relief = new Relief(level);
+    this.rails = (level.rails ?? []).map((r) => new Path(r.line));
     if (scenery) this.seedStreets();
     else {
       this.blocks = level.blocks;
@@ -661,6 +664,41 @@ export class Net {
     for (let lane = 0; have && lane <= Math.max(0, have - need); lane++) out.push({ side: { k: leaving ? 1 : -1, lane }, p: add(main.out.at(0), r, laneAt(main.edge.cls, lane) + ((need - 1) * LANE) / 2), d });
     // Faixa que já segue para outra via não aparece de novo.
     return out.filter((g) => !arms.some((a) => a !== main && dist(a.out.at(0), g.p) < a.half + halfOf(cls) - 0.6));
+  }
+
+  private railNear(p: V) {
+    return this.rails.reduce((d, r) => Math.min(d, r.nearest(p).d), Infinity);
+  }
+
+  /** O trilho aceita esta via? No chão ela cruza de frente, com cancela; elevado e túnel precisam passar com folga. */
+  private refuseRail(path: Path, cls: Cls, level: Height, from: Snap, to: Snap): string {
+    const l = path.length;
+    const half = halfOf(cls);
+    for (const rail of this.rails) {
+      const hits = crossings(path, rail);
+      for (const hit of hits) {
+        this.snag = hit.sa;
+        if (level !== 0) {
+          if (Math.abs(this.depthAt(path, level, hit.sa)) < CLEAR) return "Aqui a rampa ainda não tem altura para passar o trem. Afaste a ponta da via do trilho.";
+          continue;
+        }
+        if (Math.abs(cross(path.dir(hit.sa), rail.dir(hit.sb))) < 0.64) return "Cruze o trilho mais de frente.";
+        if (Math.min(hit.sa, l - hit.sa) < RAIL.clear) return "Deixe mais via entre o trilho e a ponta.";
+      }
+      for (let s = 0; s <= l; s += 2.5) {
+        const near = rail.nearest(path.at(s));
+        if (near.d >= half + RAIL.half + 0.5 || Math.abs(this.depthAt(path, level, s)) >= CLEAR) continue;
+        this.snag = s;
+        // Perto de onde cruza é a própria travessia.
+        if (hits.some((h) => Math.abs(h.sa - s) < (half + RAIL.half + 1) * 1.6)) continue;
+        return "Perto demais do trilho.";
+      }
+    }
+    for (const [s, i] of [[from, 0], [to, l]] as const) if (s.kind !== "node" && level === 0 && this.railNear(path.at(i)) < RAIL.clear) {
+      this.snag = i;
+      return `Junto ao trilho não cabe cruzamento nem ponta de via: fique a ${RAIL.clear} m dele.`;
+    }
+    return "";
   }
 
   inWater(p: V, pad = 0) {
@@ -1168,6 +1206,7 @@ export class Net {
     // Entre duas pontas soltas, um remendo curto religa a via.
     const loose = (s: Snap) => s.kind === "node" && this.degree(s.id) === 1;
     if (l < (loose(from) && loose(to) ? 9 : [from, to].some((s) => s.kind !== "free" && s.side) ? 7 : 12)) return SHORT;
+    if (level > 0 && this.level.noViaducts) return "Cidade tombada: viaduto é proibido. Passe pelo chão ou por túnel.";
     if (minRadius(path.pts) < SPEC[cls].tight) return TIGHT;
     if (level && l < spanOf(level)) return `${level > 0 ? "Elevado" : "Túnel"} curto: duas rampas de ${rampOf(level)} m pedem ${spanOf(level)} m de via.`;
     for (const p of path.pts) if (Math.abs(p.x) > BUILD.x - 4 || Math.abs(p.z) > BUILD.z - 4) return "Fora da área de obra.";
@@ -1236,6 +1275,14 @@ export class Net {
       const over = (p: Path) => crossings(p, this.river).length;
       const mine = over(path);
       if (mine && mine + [...this.edges.values()].reduce((sum, e) => sum + over(this.path(e)), 0) > most) return most === 1 ? "Só uma travessia é permitida no canal. Alargue a que já existe ou demola ela antes." : `Só ${most} travessias são permitidas na água.`;
+    }
+    if (this.rails.length) {
+      const why = this.refuseRail(path, cls, level, from, to);
+      if (why) return why;
+      for (const k of knots) if (this.railNear(path.at(k)) < RAIL.clear) {
+        this.snag = k;
+        return "Cruzamento perto demais do trilho.";
+      }
     }
     if (!this.relief.flat) for (let s = 1; s < l; s += 2.5) {
       if (this.hidden(path, level, s) || !this.relief.blocks(path.at(s), half)) continue;
@@ -1364,6 +1411,7 @@ export class Net {
     if (this.blocks.some((b) => dist(b, c) < b.r + half + r)) return "Há construções no caminho.";
     if (this.relief.blocks(c, half + r)) return "A rotatória não cabe na serra.";
     if (this.level.reserves?.some((a) => dist(a, c) < a.r + half + r)) return "A rotatória não cabe na área alagada.";
+    if (this.railNear(c) < r + half + RAIL.clear - 8) return "A rotatória não cabe tão perto do trilho.";
     for (const n of this.nodes.values()) {
       if (n.deco) continue;
       const d = dist(n, c);

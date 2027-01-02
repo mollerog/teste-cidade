@@ -20,6 +20,7 @@ import { finalGeometry, ghostGeometry, poleSpot, roadGeometry, routeGeometry, tr
 import type { Brush } from "./sandbox";
 import { signAt, type Car, type Traffic } from "./traffic";
 import { Ambient } from "./ambient";
+import { Trains } from "./trains";
 import { Weather } from "./weather";
 import { settings } from "./settings";
 import { plantTrees, townGeometry, treeGeometry, vehicleGeometry, type BodyKind, type Tree, type TreeKind } from "./town";
@@ -275,9 +276,11 @@ export class View {
 
   /** Enfeite da obra: veículos passando devagar, fora das contas do jogo. */
   readonly ambient: Ambient;
+  private trains: Trains;
 
   constructor(readonly canvas: HTMLCanvasElement, readonly net: Net, readonly game: Traffic) {
     this.ambient = new Ambient(game);
+    this.trains = new Trains(net);
     const touch = matchMedia("(pointer: coarse)").matches;
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
     const light = settings.grafico === "leve";
@@ -354,7 +357,7 @@ export class View {
     this.grid.visible = false;
     this.scene.add(this.grid);
     this.routes.frustumCulled = false;
-    this.scene.add(this.roads, this.ghost, this.spot, this.control, this.routes, this.trail, this.rail, this.over3, this.model, this.heat.mesh, this.chevrons);
+    this.scene.add(this.trains.group, this.roads, this.ghost, this.spot, this.control, this.routes, this.trail, this.rail, this.over3, this.model, this.heat.mesh, this.chevrons);
     this.model.visible = this.model.frustumCulled = false;
     this.rail.visible = this.rail.frustumCulled = false;
     this.rail.renderOrder = 2;
@@ -1018,6 +1021,7 @@ export class View {
   refresh() {
     this.roads.geometry.dispose();
     this.roads.geometry = roadGeometry(this.net);
+    this.trains.refresh();
     const lines = [...this.net.edges.values()].map((e) => ({ e, path: this.net.path(e), pad: halfOf(e.cls) + 5 }));
     const up = new Vector3(0, 1, 0);
     for (const [kind, mesh] of this.treeMesh) {
@@ -1245,6 +1249,7 @@ export class View {
     if (building) this.ambient.step(dt);
     else this.ambient.clear();
     this.putCars(building ? this.ambient.cars : g.cars);
+    this.trains.update(g.trainTime, dt, now);
     this.steer(dt);
     if (this.fly) {
       const k = 1 - Math.exp(-dt * 7);

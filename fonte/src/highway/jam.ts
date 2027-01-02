@@ -80,6 +80,8 @@ export class Jam {
     };
     for (const c of this.game.cars) {
       if (c.v >= 1) continue;
+      // Quem espera o trem não está preso no cruzamento adiante.
+      if (!c.conn && c.seg.cars.some((o) => o.atRail && o.s >= c.s)) continue;
       const n = c.conn ? (this.full(c.conn.to, c) ? holder(c.conn.to) : c.conn.node) : holder(c.seg);
       if (n.place) continue;
       now.set(n.id, (now.get(n.id) ?? 0) + 1);
