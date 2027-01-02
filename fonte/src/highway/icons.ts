@@ -62,6 +62,7 @@ export const ICON = {
   arvores: line('<path d="M12 21v-7M12 3l6 11H6z"/>'),
   demolir: line('<path d="M6 6l14 14M20 6L6 20"/>'),
   desfazer: line('<path d="M5 10h11a5 5 0 0 1 0 10h-5M9 5l-5 5 5 5"/>'),
+  refazer: line('<path d="M21 10H10a5 5 0 0 0 0 10h5M17 5l5 5-5 5"/>'),
   ligar: line('<path d="M3 17h20M13 17V5"/>', dot(13, 17)),
   guias: line('<path d="M4 22l7-7"/><path d="M14 12l2-2M19 7l3-3"/>', dot(11, 15)),
   angulo: line('<path d="M5 21h16M5 21L17 6M14 21a10 10 0 0 0-3-7"/>'),

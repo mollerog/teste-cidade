@@ -13,6 +13,7 @@ Abra o `index.html` da raiz com dois cliques. É um arquivo só e não precisa d
    - **Altura**: chão, três níveis de elevado e três de túnel, com o custo de cada um. PageUp e PageDown mudam o nível.
 
    Cruzar outra via no chão abre um cruzamento sozinho.
+   Uma via de mão única pode sair do centro da outra ou de uma faixa, em qualquer ângulo. Segure Shift para ela não encaixar na via e ficar solta ao lado.
    Com **Demolir**, um clique tira um pedaço da via. Segure Shift, ou escolha **Só uma faixa**, para tirar só a faixa debaixo do mouse.
 3. Clique num cruzamento para editar:
    - **Rotas**: para quais faixas cada faixa pode ir. Se ninguém mais atravessa, o cruzamento some e a via passa direto.
@@ -20,6 +21,13 @@ Abra o `index.html` da raiz com dois cliques. É um arquivo só e não precisa d
    - **Semáforo**: fases, ordem, tempo de verde, atraso do ciclo e posição do poste.
 4. **Solte o trânsito**. Os carros trocam de faixa no meio da via para pegar a saída, fugir da fila e ultrapassar. Se a fila alcança a placa de uma cidade, o teste acaba.
 5. São três dias, cada um mais cheio: Domingo, Dia útil e Véspera de feriado. Cada dia dá até três estrelas: aguentar o pico, ficar no orçamento e manter a espera média baixa.
+
+No **Sandbox**, em cima do mapa:
+
+- **Trânsito**: quantos veículos saem de cada cidade ou rodovia de fora por minuto, e a parte de caminhões e de ônibus. Quem tem mais trânsito também recebe mais. Dá para mudar com os carros andando.
+- **Mapas**: cria, abre, renomeia, duplica e apaga mapas. O mapa aberto se salva sozinho, no próprio navegador.
+
+**Desfazer** e **Refazer** (Ctrl+Z e Ctrl+Shift+Z ou Ctrl+Y) valem para as vias e os cruzamentos, não para o cenário.
 
 Câmera: WASD ou setas para andar, Q e E para girar, roda do mouse para aproximar, botão direito arrastando para girar e inclinar. Um clique com o botão direito, ou Esc, volta um passo: solta a faixa, fecha o cruzamento, descarta o traçado e larga a ferramenta. No celular, um dedo move e dois giram e aproximam.
 
@@ -41,4 +49,5 @@ Tudo fica em `fonte/src/highway`:
 - `junction.ts`: conflitos e preferência entre as rotas de um cruzamento.
 - `traffic.ts`: a simulação, com a troca de faixa no meio da via. Não depende do desenho.
 - `roads.ts`, `town.ts`, `mesher.ts`, `scene.ts`: o 3D.
+- `sandbox.ts`, `maps.ts`, `panels.ts`: o cenário e o trânsito do Sandbox, os mapas salvos e os painéis dos dois.
 - `main.ts`: a tela.

@@ -160,7 +160,8 @@ export class Traffic {
   /** Primeira viagem sem caminho, ou null se dá para soltar o trânsito. */
   missing(): [string, string] | null {
     this.prepare();
-    for (const [a, b] of this.level.demand) {
+    for (const [a, b, rate] of this.level.demand) {
+      if (!rate) continue;
       const far = this.far.get(b)!;
       if (!this.segs.some((s) => s.from === a && far[s.id] < Infinity)) return [a, b];
     }
@@ -518,6 +519,7 @@ export class Traffic {
     const f = this.clock / this.level.peak;
     const wave = f < 0.4 ? 0.6 + f : 1;
     this.level.demand.forEach(([from, to, perMin], i) => {
+      if (!perMin) return;
       this.wait[i] += (dt * perMin * this.day.load * wave * (0.5 + this.rnd())) / 60;
       if (this.wait[i] < 1) return;
       const far = this.far.get(to)!;
@@ -532,7 +534,7 @@ export class Traffic {
         return;
       }
       const seg = open[0];
-      const kind: Kind = roll < 0.13 ? "moto" : roll > 0.95 ? "onibus" : roll > 0.9 ? "caminhao" : "carro";
+      const kind = kindOf(roll, this.level.mix?.[from]);
       const last = seg.cars[seg.cars.length - 1];
       const ahead = last ? last.s - last.len : 99;
       const car: Car = {
@@ -768,6 +770,12 @@ export class Traffic {
 function slide({ from, to, s0, len }: Shift, s: number): V {
   const k = Math.max(0, Math.min(1, (s - s0) / len));
   return lerp(from.path.at((s * from.path.length) / to.path.length), to.path.at(s), k * k * (3 - 2 * k));
+}
+
+/** Sorteia o veículo. As motos são sempre a mesma parte do que não é caminhão nem ônibus. */
+export function kindOf(roll: number, { truck, bus } = { truck: 0.05, bus: 0.05 }): Kind {
+  const light = Math.max(0, 1 - truck - bus);
+  return roll < light * (0.13 / 0.9) ? "moto" : roll < light ? "carro" : roll < light + truck ? "caminhao" : "onibus";
 }
 
 function drop<T>(list: T[], x: T) {

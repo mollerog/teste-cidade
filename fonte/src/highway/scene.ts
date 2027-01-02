@@ -753,8 +753,8 @@ export class View {
     const plan = this.stale;
     this.stale = null;
     if (!plan || !this.ghost.visible || plan !== this.plan) return;
-    // Por enquanto só na saída e na entrada por faixa; Gabriel quer ver antes de levar para o jogo todo.
-    const whole = plan.ok && !plan.ring && !plan.wider && [plan.from, plan.to].some((s) => s.kind !== "free" && s.side);
+    // Só na via de mão única que sai de outra ou chega nela; nos outros casos, a prévia simples.
+    const whole = plan.ok && !plan.ring && !plan.wider && [plan.from, plan.to].some((s) => s.kind !== "free" && (s.side || (s.kind === "edge" && oneWay(plan.cls) && !this.net.edges.get(s.id)?.ring)));
     this.ghost.geometry.dispose();
     this.ghost.geometry = whole ? finalGeometry(this.net, plan) : ghostGeometry(this.net, plan);
     (this.ghost.material as MeshBasicMaterial).opacity = whole ? 0.88 : 0.72;
@@ -774,7 +774,12 @@ export class View {
     const draw = this.tool.kind === "via" ? this.tool.draw : "reta";
     const origin = draw === "arco" && this.bend ? this.bend : from?.p;
     let s = this.net.snap(p, from, this.aids.ligar);
-    if (s.kind === "node" && !this.shift && this.tool.kind === "via" && this.net.spurAt(this.net.nodes.get(s.id)!)) {
+    // Com Shift a via nova não gruda na que já existe: fica solta, logo ao lado dela.
+    if (this.shift && this.tool.kind === "via" && !(s.kind === "node" && !this.net.spurAt(this.net.nodes.get(s.id)!)) && !(s.kind === "edge" && this.net.edges.get(s.id)!.ring)) {
+      const q = this.net.aside(p, this.tool.cls);
+      if (q !== p || s.kind !== "free") return this.hold({ kind: "free", p: q }, "sem encaixar na via");
+    }
+    if (s.kind === "node" && this.tool.kind === "via" && this.net.spurAt(this.net.nodes.get(s.id)!)) {
       const on = this.net.sided(s, p, this.tool.cls, !this.from || flips(this.from));
       if (on.kind === "edge") s = { kind: "edge", id: on.id, s: on.s, p: on.p };
     }
@@ -791,12 +796,13 @@ export class View {
     if (s.kind === "edge") {
       const cls = this.tool.kind === "via" ? this.tool.cls : null;
       if (cls && oneWay(cls) && !this.net.edges.get(s.id)!.ring) {
-        const on = this.shift ? s : this.net.sided(s, p, cls, !this.from || flips(this.from));
+        const on = this.net.sided(s, p, cls, !this.from || flips(this.from));
         this.choices(on, cls);
         if (on.kind === "edge" && on.side) {
           const n = SPEC[this.net.edges.get(on.id)!.cls].lanes[on.side.k > 0 ? 0 : 1];
-          const which = n < 2 ? "" : on.side.lane === n - 1 ? "na faixa de fora, " : on.side.lane ? "na faixa do meio, " : "na faixa de dentro, ";
-          return this.hold(on, `${which}só deste sentido${matchMedia("(pointer: coarse)").matches ? "" : " (Shift: centro)"}`);
+          const wide = this.from && !flips(this.from) ? 1 : SPEC[cls].lanes[0];
+          const which = n < 2 ? "" : wide > 1 && on.side.lane && on.side.lane + wide === n ? `nas ${wide} faixas de fora, ` : on.side.lane === n - 1 ? "na faixa de fora, " : on.side.lane ? "na faixa do meio, " : "na faixa de dentro, ";
+          return this.hold(on, `${which}só deste sentido${matchMedia("(pointer: coarse)").matches ? "" : " (Shift: não encaixar)"}`);
         }
         return this.hold(on, "no centro, com cruzamento completo");
       }
@@ -844,8 +850,9 @@ export class View {
     const round = (lat: number, rad: number, y: number, color: string) => m.poly(Array.from({ length: 20 }, (_, i) => at(lat, Math.cos((i / 10) * Math.PI) * rad, Math.sin((i / 10) * Math.PI) * rad)), y, color);
     const { lanes } = SPEC[e.cls];
     for (const k of [1, -1] as const) {
-      const n = lanes[k > 0 ? 0 : 1];
-      for (let l = Math.max(0, n - (this.from && !flips(this.from) ? 1 : SPEC[cls].lanes[0])); l < n; l++) {
+      if (!lanes[k > 0 ? 0 : 1]) continue;
+      const [first, last] = this.net.exits(e.cls, k, cls, !this.from || flips(this.from));
+      for (let l = first; l <= last; l++) {
         const lat = k * laneAt(e.cls, l);
         const on = s.side?.k === k && s.side.lane === l;
         round(lat, on ? 2 : 1.45, 0.66, on ? "#1fa37a" : "#14201f");
