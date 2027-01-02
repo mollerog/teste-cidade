@@ -55,6 +55,8 @@ npm run types    # confere os tipos
 npm run build    # gera ../index.html
 ```
 
+O número da versão, no canto da tela de início, é calculado pelo `npm run build`: conta quantas vezes o jogo já entrou na `main` desde a primeira publicação, mais um quando há mudanças novas em `fonte/`. Se a `main` andar antes de o seu pull request entrar, junte-a e gere o `index.html` de novo.
+
 Tudo fica em `fonte/src/highway`:
 
 - `menu.ts`: a tela de início. A foto de fundo é `public/inicio.webp`, tirada do jogo por `scripts/foto.mjs`.
