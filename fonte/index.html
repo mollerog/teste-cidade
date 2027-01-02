@@ -8,6 +8,17 @@
     <meta name="claude:search" content="Highway, jogo de trânsito em 3D. O jogador liga São Paulo, Guarulhos e Osasco com ruas, avenidas, rodovias, pontes e túneis, escolhe a sinalização de cada cruzamento e tenta segurar o horário de pico." />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&display=swap" />
     <!--estilo-->
+    <script>
+      // Vindo da tela de início, a página já abre coberta pelas nuvens.
+      try {
+        if (sessionStorage.getItem("highway:nuvens")) {
+          sessionStorage.removeItem("highway:nuvens");
+          document.documentElement.dataset.nuvens = "fechadas";
+          // Se o jogo não conseguir abrir, as nuvens saem sozinhas.
+          setTimeout(() => delete document.documentElement.dataset.nuvens, 12000);
+        }
+      } catch {}
+    </script>
   </head>
   <body>
     <div id="palco"><canvas id="mapa" aria-label="Mapa 3D da Grande São Paulo"></canvas></div>
@@ -26,6 +37,7 @@
       <span id="dica-shift" hidden><kbd>Shift</kbd><b></b></span>
       <span id="dica-voltar"><svg viewBox="0 0 16 20" width="14" height="18" aria-hidden="true"><path d="M8 1a7 7 0 0 1 7 7v1H8z" fill="currentColor"/><rect x="1" y="1" width="14" height="18" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/></svg><b>Voltar</b></span>
     </div>
+    <div id="nuvens" aria-hidden="true"><img src="/nuvem-esq.webp" alt="" /><img src="/nuvem-dir.webp" alt="" /><img src="/nuvem-esq.webp" alt="" /><img src="/nuvem-dir.webp" alt="" /></div>
     <section id="inicio" aria-label="Tela de início" hidden>
       <img id="inicio-foto" src="/inicio.webp" alt="" />
       <div id="inicio-menu">
