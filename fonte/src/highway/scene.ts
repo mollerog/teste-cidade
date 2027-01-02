@@ -574,12 +574,9 @@ export class View {
         color: tab === "regras" ? RULE_TINT[rule(r)] : tab === "sinal" ? (n.mode === "semaforo" && rule(r) !== "luz" ? RULE_TINT[rule(r)] : "#3ddc84") : ARM_TINT[arms.indexOf(r.from)],
         strong: lane === r.key,
       }));
-    // Com o mouse numa saída: vermelho no que o clique corta, verde no que ele liga.
+    // Com o mouse numa saída ainda desligada, mostra o caminho novo, na cor da própria faixa.
     const aim = lane && tab === "rotas" && this.sheet.hover ? this.net.routeBetween(n, lane, this.sheet.hover) : null;
-    if (aim) {
-      const linked = this.net.routesAt(n).some((r) => r.key === aim.key && r.outKey === aim.outKey);
-      list.push({ path: routePath(this.net, n, aim), color: linked ? "#ff3b30" : "#3ddc84", strong: true });
-    }
+    if (aim) list.push({ path: routePath(this.net, n, aim), color: ARM_TINT[arms.indexOf(aim.from)], strong: true });
     this.routes.geometry.dispose();
     this.routes.geometry = routeGeometry(list);
   }
