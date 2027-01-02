@@ -28,6 +28,7 @@ Abra o `index.html` da raiz com dois cliques. É um arquivo só e não precisa d
    - **Preferência**: qual faixa passa direto, cede a vez ou para sempre.
    - **Semáforo**: fases, ordem, tempo de verde, atraso do ciclo e posição do poste.
 4. **Solte o trânsito**. Se a fila alcança a placa de uma cidade, o teste acaba.
+   Durante o teste, as vias ficam verdes, amarelas ou vermelhas conforme a lentidão, e **Onde a fila trava** numera os cruzamentos que mais seguram o trânsito. O resultado continua no mapa quando você volta à obra.
 5. São três dias, cada um mais cheio (na Grande São Paulo: Domingo, Dia útil e Véspera de feriado). Cada dia dá até três estrelas: aguentar o pico, ficar no orçamento e manter a espera média baixa.
 
 No **Sandbox**, em cima do mapa:
@@ -60,6 +61,8 @@ Tudo fica em `fonte/src/highway`:
 - `net.ts`: as vias, a obra e os ajustes dos cruzamentos.
 - `junction.ts`: conflitos e preferência entre as rotas de um cruzamento.
 - `traffic.ts`: a simulação. Não depende do desenho.
+- `jam.ts`: a lentidão de cada faixa e o cruzamento culpado por cada fila. Só observa a simulação.
+- `heat.ts`: as cores da lentidão sobre as vias.
 - `roads.ts`, `town.ts`, `mesher.ts`, `scene.ts`: o 3D.
 - `sandbox.ts`, `maps.ts`, `panels.ts`: o cenário e o trânsito do Sandbox, os mapas salvos e os painéis dos dois.
 - `main.ts`: a tela.
