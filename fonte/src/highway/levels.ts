@@ -52,7 +52,7 @@ export type Level = {
   /** Dali para o sul é mar. */
   sea?: number;
   /** Cenário em volta da obra; sem valor, o da Grande São Paulo. */
-  theme?: "serra" | "litoral" | "cerrado" | "pantanal" | "amazonia";
+  theme?: "serra" | "litoral" | "cerrado" | "pantanal" | "amazonia" | "rio";
   /** Áreas alagadas: só viaduto passa por cima; rua, túnel e rotatória não entram. */
   reserves?: { x: number; z: number; r: number }[];
   /** Cruzamentos sem semáforo: só preferência, pare, rotatória e trevo. */
