@@ -1,4 +1,4 @@
-import { add, arc, cross, dist, neg, Path, right, type V } from "./geo";
+import { add, arc, bezier, cross, dist, dot, neg, Path, right, type V } from "./geo";
 import { BUILD, type Cls } from "./levels";
 import { axisOf, shapeOf } from "./junction";
 import { Mesher } from "./mesher";
@@ -160,11 +160,14 @@ function junction(m: Mesher, n: Node, arms: Arm[]) {
         const da = a.out.dir(a.setback);
         const db = b.out.dir(b.setback);
         const den = cross(da, db);
-        if (Math.abs(den) < 0.12) return;
-        const t = cross({ x: q.x - p.x, z: q.z - p.z }, db) / den;
+        const t = Math.abs(den) < 0.12 ? 1 : cross({ x: q.x - p.x, z: q.z - p.z }, db) / den;
         const mid = add(p, da, t);
-        // O canto só vale se cai entre as duas bordas.
-        if (t > 0 || dist(mid, centre) > 40) return;
+        // Sem um canto entre as duas bordas, elas se ligam numa curva só, sem quina.
+        if (t > 0 || dist(mid, centre) > 40 || dot({ x: mid.x - q.x, z: mid.z - q.z }, db) > 0) {
+          const k = dist(p, q) / 3;
+          for (const v of bezier(p, add(p, da, -k), add(q, db, -k), q, 12).slice(1, -1)) rim.push(v);
+          return;
+        }
         for (let k = 1; k < 10; k++) {
           const u = k / 10;
           const w = [(1 - u) ** 2, 2 * u * (1 - u), u * u];

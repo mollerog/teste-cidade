@@ -35,6 +35,8 @@ function paint(m: Mesher, net: Net, edge: Edge | undefined, path: Path, s0: numb
 export class StretchHand implements Hand {
   tip = "";
   private start: { run: Run; s: number; along: boolean } | null = null;
+  /** No Construir, um clique marca o começo e o outro termina a faixa. */
+  private held = false;
   private seen = "";
   private last: { at: Stretch; along: boolean; why: string; cost: number } | null = null;
 
@@ -44,7 +46,7 @@ export class StretchHand implements Hand {
     return !!this.start;
   }
   get grabs() {
-    return !!this.start;
+    return !!this.start && !this.held;
   }
 
   private change(at: Stretch, along: boolean) {
@@ -92,7 +94,7 @@ export class StretchHand implements Hand {
     if (oneWay(e.cls) && lat < 0) return false;
     const gap = Math.abs(lat) - sidesOf(e.cls)[lat > 0 ? 1 : 0];
     // Nas pontas quem manda é o encaixe da via, e no cruzamento não há beira livre.
-    const ends = [this.net.trim(e, true, false), this.net.trim(e, false, false)];
+    const ends = ([[e.a, true], [e.b, false]] as const).map(([id, atA]) => (this.net.degree(id) < 3 ? -4.5 : this.net.trim(e, atA, false)));
     return gap > -0.2 && gap < LANE + 0.6 && s > ends[0] + 5 && s < path.length - ends[1] - 5 && SPEC[e.cls].lanes[oneWay(e.cls) || lat > 0 ? 0 : 1] < MAX_LANES;
   }
 
@@ -150,6 +152,7 @@ export class StretchHand implements Hand {
   }
 
   down(e: PointerEvent, p: V | null) {
+    if (this.held) return;
     const aim = p && this.aim(p, e);
     if (!aim) return;
     this.start = { run: aim.at.run, s: aim.s, along: aim.along };
@@ -158,11 +161,15 @@ export class StretchHand implements Hand {
 
   click(p: V) {
     if (!this.start) return this.hooks.note(this.net.edgeAt(p, true) ? "Esta via é da cidade. Só dá para mexer nas que você construiu." : "Toque em cima de uma via construída por você.");
+    if (this === this.view.widener && !this.held) {
+      this.held = true;
+      return this.hooks.redraw();
+    }
     this.commit();
   }
 
   up() {
-    if (this.start) this.commit();
+    if (this.start && !this.held) this.commit();
   }
 
   private commit() {
@@ -183,6 +190,7 @@ export class StretchHand implements Hand {
 
   cancel() {
     this.start = null;
+    this.held = false;
     this.clean();
     this.hooks.redraw();
   }

@@ -3,7 +3,7 @@ import { armKey, LANE, laneAt, lanesIn, lanesOut, laneKey, MAX_LANES, oneWay, si
 import { changeLanes, runOf, stretchOf, WIDEN } from "./stretch";
 
 /** Sentido da via (1 é o do desenho) e faixa, contada de dentro, em que a saída começa ou a entrada chega. */
-export type Side = { k: 1 | -1; lane: number };
+export type Side = { k: 1 | -1; lane: number; /** Rumo dos carros ali. */ flow?: V };
 /** Faixas novas na via que já existia: caminho no sentido dos carros e afastamentos do eixo. */
 export type Strip = { pts: V[]; from: number; to: number; open: boolean; close: boolean };
 
@@ -51,7 +51,7 @@ function join(net: Net, n: Node, side: Side, leaving: boolean, heading: V, strip
     if (arms.length !== 3) return null;
     const own = arms.reduce((a, b) => (dot(a.dir, heading) > dot(b.dir, heading) ? a : b));
     const main = arms.filter((a) => a !== own);
-    const [before, after] = [main.find((a) => a.atA === side.k < 0), main.find((a) => a.atA === side.k > 0)];
+    const [before, after] = [main.find((a) => (side.flow ? dot(a.dir, side.flow) < 0 : a.atA === side.k < 0)), main.find((a) => (side.flow ? dot(a.dir, side.flow) > 0 : a.atA === side.k > 0))];
     return before && after ? { own, before, after } : null;
   };
   let at = find();
