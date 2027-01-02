@@ -20,6 +20,19 @@ function starsOf(id: string) {
   }
 }
 
+/** Estrelas que abrem cada tamanho, contadas na própria missão: as somadas nos tamanhos de `from`. */
+const LOCK: Partial<Record<Difficulty, { need: number; from: Difficulty[]; where: string }>> = {
+  medio: { need: 2, from: ["facil"], where: "no Fácil" },
+  dificil: { need: 4, from: ["facil", "medio"], where: "entre Fácil e Médio" },
+};
+const PADLOCK = '<path d="M9 13V9a6 6 0 0 1 12 0v4h1a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V15a2 2 0 0 1 2-2zm3 0h6V9a3 3 0 0 0-6 0z"/>';
+
+/** Quantas estrelas ainda faltam para abrir o tamanho `d` da missão. */
+function missing(mission: string, d: Difficulty) {
+  const lock = LOCK[d];
+  return lock ? Math.max(0, lock.need - lock.from.reduce((sum, f) => sum + starsOf(levelId(mission, f)), 0)) : 0;
+}
+
 /** Abre a tela de início. `play` recebe o modo escolhido. */
 export function openMenu(play: (mode: Difficulty | "sandbox") => void) {
   const show = (panel: "modos" | "missoes" | "dificuldades", focus = true) => {
@@ -32,11 +45,12 @@ export function openMenu(play: (mode: Difficulty | "sandbox") => void) {
     const places = [...mission.places, ...(more?.places ?? [])];
     const gates = places.filter((p) => p.gate).length;
     const won = starsOf(levelId(mission.id, d));
+    const left = missing(mission.id, d);
     const b = document.createElement("button");
     b.type = "button";
     b.className = "via-placa";
     b.dataset.dificuldade = d;
-    b.innerHTML = `<svg viewBox="0 0 30 30" aria-hidden="true">${TILES[d].map(([x, y]) => `<rect x="${x}" y="${y}" width="12" height="12" rx="2"/>`).join("")}</svg><span><b></b><small></small><small></small></span><i></i>`;
+    b.innerHTML = `<svg viewBox="0 0 30 30" aria-hidden="true">${left ? PADLOCK : TILES[d].map(([x, y]) => `<rect x="${x}" y="${y}" width="12" height="12" rx="2"/>`).join("")}</svg><span><b></b><small></small><small></small></span><i></i>`;
     const [name, size, cities] = b.querySelectorAll("b, small");
     name.textContent = NAME[d];
     size.textContent = SIZE[d];
@@ -44,6 +58,14 @@ export function openMenu(play: (mode: Difficulty | "sandbox") => void) {
     const stars = b.querySelector("i")!;
     stars.textContent = `★ ${won}/${mission.days.length * 3}`;
     stars.setAttribute("aria-label", `${won} de ${mission.days.length * 3} estrelas`);
+    if (left) {
+      // Continua alcançável pelo teclado, para quem usa leitor de tela ouvir o que falta.
+      b.setAttribute("aria-disabled", "true");
+      cities.textContent = `${left === 1 ? "Falta 1 estrela" : `Faltam ${left} estrelas`} ${LOCK[d]!.where}`;
+      stars.textContent = "Bloqueado";
+      stars.removeAttribute("aria-label");
+      return b;
+    }
     b.onclick = () => {
       try {
         sessionStorage.setItem(MISSION_KEY, mission.id);

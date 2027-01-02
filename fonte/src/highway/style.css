@@ -320,6 +320,8 @@ button[aria-pressed="true"] { border-color: var(--tinta); background: var(--escu
 #missoes .via-placa, #dificuldades .via-placa { padding: 13px 20px; margin-bottom: 11px; }
 #missoes .via-placa b, #dificuldades .via-placa b { font-size: 21px; }
 #missoes .via-placa svg, #dificuldades .via-placa svg { width: 38px; height: 38px; fill: #fff; stroke: none; }
+.via-placa[aria-disabled] { background: #3d4743; color: #dfe5e2; cursor: not-allowed; }
+.via-placa[aria-disabled]:hover { transform: none; }
 .voltar { display: flex; gap: 8px; align-items: center; margin-top: 4px; padding: 0 14px 0 6px; border: 0; background: none; color: #fff; }
 .voltar:hover { background: #ffffff26; }
 .voltar svg { width: 22px; height: 22px; }
