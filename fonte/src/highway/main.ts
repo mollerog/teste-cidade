@@ -78,10 +78,11 @@ function restart(brush: Brush) {
   location.reload();
 }
 const SCENERY: Record<Brush, string> = {
-  cidade: "Clique onde fica a cidade. A avenida dela sai em direção ao meio do mapa. Até 8 cidades.",
+  cidade: "Clique onde fica a cidade. A tecla R gira a saída de 15 em 15 graus. Até 8 cidades.",
+  rodovia: "Aponte para uma beira do mapa: a rodovia entra por ali e traz trânsito de fora. A tecla R inclina. Até 6.",
   rio: "Clique nos pontos por onde o rio passa e depois em Terminar rio. Um rio novo troca o antigo.",
   arvores: "Cada clique planta um grupo de árvores.",
-  apagar: "Clique numa cidade, em árvores ou no rio para apagar.",
+  apagar: "Clique numa cidade, rodovia de fora, árvores ou rio para apagar.",
 };
 
 const undo: State[] = [];
@@ -654,7 +655,7 @@ $("fechar").innerHTML = ICON.fechar;
 const setTool = (t: View["tool"]) => () => { view.tool = t; draw(); };
 const copier = () => view.hand as CopyHand;
 const spin = (b: HTMLButtonElement, key: string) => Object.assign(b, { title: `Tecla ${key}` });
-const BRUSHES: [Brush, string, string][] = [["cidade", "Cidade", ICON.cidade], ["rio", "Rio", ICON.rio], ["arvores", "Árvores", ICON.arvores], ["apagar", "Apagar", ICON.demolir]];
+const BRUSHES: [Brush, string, string][] = [["cidade", "Cidade", ICON.cidade], ["rodovia", "Rodovia de fora", ICON.reta], ["rio", "Rio", ICON.rio], ["arvores", "Árvores", ICON.arvores], ["apagar", "Apagar", ICON.demolir]];
 const OPTIONS = {
   faixa: [tool("Pôr faixa", ICON.faixas, setTool({ kind: "faixa", by: 1 })), tool("Tirar faixa", ICON.menosFaixa, setTool({ kind: "faixa", by: -1 }))],
   demolir: [tool("Por trecho", ICON.trecho, setTool({ kind: "demolir", whole: false })), tool("Via inteira", ICON.inteira, setTool({ kind: "demolir", whole: true }))],
@@ -665,6 +666,7 @@ const OPTIONS = {
   cena: [
     ...BRUSHES.map(([brush, name, icon]) => tool(name, icon, setTool({ kind: "cena", brush }))),
     tool("Terminar rio", ICON.manter, () => (view.hand as SceneryHand).finishRiver()),
+    spin(tool("Girar", ICON.girarE, () => (view.hand as SceneryHand).turn(-1)), "["), spin(tool("Girar", ICON.girarD, () => (view.hand as SceneryHand).turn(1)), "] ou R"),
   ],
 };
 OPTIONS.copiar.forEach((b, i) => b.setAttribute("aria-label", ["Girar à esquerda", "Girar à direita", "Espelhar os lados", "Espelhar em cima e embaixo"][i]));
@@ -673,7 +675,9 @@ function options() {
   const t = view.tool;
   for (const [kind, list] of Object.entries(OPTIONS)) for (const b of list) b.hidden = kind !== t.kind;
   BRUSHES.forEach(([brush], i) => press(OPTIONS.cena[i], t.kind === "cena" && t.brush === brush));
-  if (t.kind !== "cena" || t.brush !== "rio") OPTIONS.cena[4].hidden = true;
+  const brush = t.kind === "cena" ? t.brush : "";
+  OPTIONS.cena[5].hidden = brush !== "rio";
+  OPTIONS.cena[6].hidden = OPTIONS.cena[7].hidden = brush !== "cidade" && brush !== "rodovia";
   press(OPTIONS.faixa[0], t.kind === "faixa" && t.by === 1);
   press(OPTIONS.faixa[1], t.kind === "faixa" && t.by === -1);
   press(OPTIONS.demolir[0], t.kind === "demolir" && !t.whole);
@@ -844,7 +848,7 @@ $("camera").onclick = () => view.home();
 $("soltar").onclick = () => {
   if (game.phase === "obra") {
     view.cancel();
-    if (!trips.length) return note("Coloque pelo menos duas cidades em Cenário.");
+    if (!trips.length) return note("Coloque pelo menos duas cidades ou rodovias de fora em Cenário.");
     const miss = game.missing();
     if (miss) return note(`Falta caminho de ${cityName(miss[0])} para ${cityName(miss[1])}.`);
     game.start();
@@ -984,6 +988,10 @@ addEventListener("keydown", (e) => {
     showHeight(last.level, 2500);
   }
   if (e.key === "Escape") goBack();
+  if (view.hand instanceof SceneryHand && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    if (e.key === "[") view.hand.turn(-1);
+    if (e.key === "]" || e.code === "KeyR") view.hand.turn(1);
+  }
   if (view.tool.kind === "copiar" && copier()?.clip && !e.ctrlKey && !e.metaKey) {
     if (e.key === "[") copier().turn(-1);
     if (e.key === "]") copier().turn(1);
