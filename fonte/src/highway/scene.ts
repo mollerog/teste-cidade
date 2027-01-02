@@ -223,6 +223,8 @@ export class View {
   private ghost = new Mesh(undefined, new MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.72, side: DoubleSide }));
   /** Destaque das ferramentas por cima das vias. */
   private over3 = new Mesh(undefined, new MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.7, side: DoubleSide, depthTest: false }));
+  private model = new Mesh(undefined, new MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: 0.8, side: DoubleSide }));
+  private hasModel = false;
   private spot = new Group();
   private grid = new Group();
   private trees: Tree[];
@@ -320,7 +322,8 @@ export class View {
     this.grid.visible = false;
     this.scene.add(this.grid);
     this.routes.frustumCulled = false;
-    this.scene.add(this.roads, this.ghost, this.spot, this.control, this.routes, this.trail, this.rail, this.over3);
+    this.scene.add(this.roads, this.ghost, this.spot, this.control, this.routes, this.trail, this.rail, this.over3, this.model);
+    this.model.visible = this.model.frustumCulled = false;
     this.rail.visible = this.rail.frustumCulled = false;
     this.rail.renderOrder = 2;
     this.over3.visible = this.over3.frustumCulled = false;
@@ -411,6 +414,18 @@ export class View {
     if (points.length > 1) m.ribbon(points, -3, 3, 0.5, "#3b8690");
     for (const p of points) m.rod(p.x, 0.5, p.z, 5, 5, 0.4, "#2f7fe0", 16);
     this.paintOver(points.length ? m : null);
+  }
+
+  /** Prévia de um pedaço de cenário, montada em volta do zero e posta em `at`. */
+  showModel(m: Mesher | null) {
+    this.hasModel = !!m;
+    if (!m) return;
+    this.model.geometry.dispose();
+    this.model.geometry = m.build();
+  }
+  moveModel(at: V, ok: boolean) {
+    this.model.position.set(at.x, 0, at.z);
+    this.model.material.color.set(ok ? "#ffffff" : "#ff6a5a");
   }
 
   private disc(color: string) {
@@ -1059,6 +1074,7 @@ export class View {
       h.g.scale.setScalar(this.from?.kind === "node" && this.from.id === h.node ? 1.25 : pulse);
     }
     this.showGrid();
+    this.model.visible = this.hasModel && building && this.selected === null && this.over !== null;
     this.over3.visible &&= building && this.selected === null;
     this.controls.enablePan = !(this.down?.touch && this.from) && !(this.handy && this.hand!.grabs);
     if (!building) this.spot.visible = this.ghost.visible = false;

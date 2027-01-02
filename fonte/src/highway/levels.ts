@@ -13,6 +13,8 @@ export type Place = {
   road: string;
   tint: string;
   cls: Cls;
+  /** Rodovia que chega de fora do mapa livre, sem cidade. */
+  gate?: boolean;
   /** Da origem dos carros, fora da área de obra, até a ponta solta dentro dela. */
   line: V[];
 };

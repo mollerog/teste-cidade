@@ -1,23 +1,28 @@
+import { Mesher } from "./mesher";
+import { district } from "./town";
 import { dist, Path, rng, unit, type V } from "./geo";
 import { BUILD, LEVELS, WORLD, type Level, type Place } from "./levels";
-import type { Net } from "./net";
+import { halfOf, type Net } from "./net";
 import type { Hand, View } from "./scene";
 import type { Tree, TreeKind } from "./town";
 
 /** O que o jogador pôs no mapa livre, fora as vias. */
-type Scenery = { cities: { name: number; p: V }[]; river: V[]; trees: Tree[] };
-export type Brush = "cidade" | "rio" | "arvores" | "apagar";
+type Scenery = { cities: { name: number; p: V; /** Rumo da avenida, em radianos. */ a?: number }[]; gates: { name: number; p: V; a: number }[]; river: V[]; trees: Tree[] };
+export type Brush = "cidade" | "rodovia" | "rio" | "arvores" | "apagar";
 
 const KEY = "highway:sandbox:cena";
 const NAMES = ["São Paulo", "Guarulhos", "Osasco", "Campinas", "Santos", "Sorocaba", "Jundiaí", "São José dos Campos"];
 const ROADS = ["Av. Tiradentes", "Via Dutra", "Rod. Castello Branco", "Via Anhanguera", "Via Anchieta", "Rod. Raposo Tavares", "Via Bandeirantes", "Rod. dos Tamoios"];
 const TINTS = ["#b3261e", "#1d5fa8", "#1f7a4d", "#8a4fa3", "#c77700", "#00838f", "#7a5230", "#c2377a"];
+const GATES = ["Fernão Dias", "Régis Bittencourt", "Ayrton Senna", "Imigrantes", "Rodoanel", "Rio-Santos"];
+const GATE_TINTS = ["#4b5d67", "#6b4f3a", "#39656b", "#7d3c4f", "#55603a", "#4a4a78"];
 /** Raio do bairro e comprimento da avenida que sai dele. */
 export const TOWN = 44;
 const EXIT = 130;
+const STEP = Math.PI / 12;
 const MAX_TREES = 1500;
 
-let scenery: Scenery = { cities: [], river: [], trees: [] };
+let scenery: Scenery = { cities: [], gates: [], river: [], trees: [] };
 try {
   scenery = { ...scenery, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") };
 } catch {
@@ -25,7 +30,8 @@ try {
 }
 
 /** A avenida sai da cidade em direção ao meio do mapa. */
-function exit(p: V): V[] {
+function exit(p: V, a?: number): V[] {
+  if (a !== undefined) return [p, { x: p.x + Math.cos(a) * EXIT, z: p.z + Math.sin(a) * EXIT }];
   const d = Math.hypot(p.x, p.z) < 20 ? { x: 1, z: 0 } : unit(p, { x: 0, z: 0 });
   return [p, { x: p.x + d.x * EXIT, z: p.z + d.z * EXIT }];
 }
@@ -38,7 +44,8 @@ function toEdge(p: V): V {
 
 export function sandboxLevel(): Level {
   const { cities, river, trees } = scenery;
-  const places: Place[] = cities.map(({ name, p }) => ({ id: `c${name}`, name: NAMES[name], road: ROADS[name], tint: TINTS[name], cls: "avenida", line: exit(p) }));
+  const places: Place[] = cities.map(({ name, p, a }) => ({ id: `c${name}`, name: NAMES[name], road: ROADS[name], tint: TINTS[name], cls: "avenida", line: exit(p, a) }));
+  places.push(...scenery.gates.map(({ name, p, a }): Place => ({ id: `g${name}`, name: GATES[name], road: "Rodovia", tint: GATE_TINTS[name], cls: "rodovia", gate: true, line: exit(p, a) })));
   return {
     id: "sandbox", title: "Sandbox", free: true, trees,
     brief: "Mapa livre. Abra Cenário para colocar cidades, rio e árvores.",
@@ -57,20 +64,72 @@ export function sandboxLevel(): Level {
 /** Coloca e tira cidades, rio e árvores. Cidade e rio mudam o chão, então o mapa recarrega. */
 export class SceneryHand implements Hand {
   private points: V[] = [];
+  /** Rumo escolhido com o giro; sem ele, a cidade aponta para o meio do mapa. */
+  private angle: number | null = null;
+  /** Passos de giro da rodovia, a partir de reto para dentro do mapa. */
+  private lean = 0;
+  private last: V | null = null;
+  private shown = "";
+  private why = "";
   constructor(readonly view: View, readonly net: Net, readonly brush: Brush, readonly note: (text: string) => void, readonly reload: () => void) {}
 
   get tip() {
-    return { cidade: "Colocar cidade", rio: "Marcar ponto do rio", arvores: "Plantar árvores", apagar: "Apagar o que está aqui" }[this.brush];
+    if (this.why) return this.why;
+    return { cidade: "Colocar cidade", rodovia: "Colocar rodovia", rio: "Marcar ponto do rio", arvores: "Plantar árvores", apagar: "Apagar o que está aqui" }[this.brush];
   }
   get busy() {
     return this.points.length > 0;
   }
-  move() {
+  move(p: V) {
+    this.last = p;
+    if (this.brush !== "cidade" && this.brush !== "rodovia") return true;
+    const { at, a, name } = this.spot(p);
+    const key = `${a.toFixed(3)},${name}`;
+    if (key !== this.shown) {
+      this.shown = key;
+      const line = exit({ x: 0, z: 0 }, a);
+      const gate = this.brush === "rodovia";
+      const m = new Mesher();
+      if (!gate) district(m, line, name);
+      const half = halfOf(gate ? "rodovia" : "avenida");
+      m.ribbon(line, -half, half, 0.3, "#50545a");
+      // Ponta da seta: onde a via do jogador se liga.
+      m.place(line[1].x, line[1].z, -a).poly([{ x: 0, z: -half - 4 }, { x: 14, z: 0 }, { x: 0, z: half + 4 }], 0.5, "#ff8a1f");
+      this.view.showModel(m);
+    }
+    this.why = this.refuse(at, a, name);
+    this.view.moveModel(at, !this.why);
     return true;
+  }
+
+  /** Gira 15 graus por passo. */
+  turn(by: 1 | -1) {
+    if (this.brush === "rodovia") this.lean = Math.max(-3, Math.min(3, this.lean + by));
+    else if (this.brush === "cidade") this.angle = (this.angle ?? this.spot(this.last ?? { x: 0, z: 0 }).a) + by * STEP;
+    if (this.last) this.move(this.last);
+  }
+
+  /** Onde e em que rumo fica o que será colocado. */
+  private spot(p: V) {
+    const free = (names: string[], used: { name: number }[]) => names.findIndex((_, i) => !used.some((c) => c.name === i));
+    if (this.brush === "cidade") {
+      const [, tip] = exit(p);
+      const auto = Math.round(Math.atan2(tip.z - p.z, tip.x - p.x) / STEP) * STEP;
+      return { at: p, a: this.angle ?? auto, name: free(NAMES, scenery.cities) };
+    }
+    // A rodovia nasce sempre na beira do mapa, no lado mais perto do mouse.
+    const e = toEdge(p);
+    const side = Math.abs(e.x) === WORLD.x;
+    const hold = (v: number, max: number) => Math.max(-max, Math.min(max, v));
+    const at = side ? { x: e.x, z: hold(e.z, BUILD.z - 20) } : { x: hold(e.x, BUILD.x - 20), z: e.z };
+    const inward = side ? (e.x > 0 ? Math.PI : 0) : e.z > 0 ? -Math.PI / 2 : Math.PI / 2;
+    return { at, a: inward + this.lean * STEP, name: free(GATES, scenery.gates) };
   }
   cancel() {
     this.points = [];
     this.view.marks([]);
+    this.view.showModel(null);
+    this.shown = this.why = "";
   }
 
   private store(reload = true) {
@@ -83,8 +142,8 @@ export class SceneryHand implements Hand {
   }
 
   click(p: V) {
+    if (this.brush === "cidade" || this.brush === "rodovia") return this.put(p);
     if (Math.abs(p.x) > BUILD.x || Math.abs(p.z) > BUILD.z) return this.note("Coloque dentro da linha tracejada.");
-    if (this.brush === "cidade") return this.city(p);
     if (this.brush === "arvores") return this.plant(p);
     if (this.brush === "apagar") return this.erase(p);
     this.points.push(p);
@@ -98,7 +157,7 @@ export class SceneryHand implements Hand {
     scenery.river = this.points;
     const river = sandboxLevel().river.line;
     const path = new Path(river);
-    const hit = scenery.cities.some(({ p }) => path.nearest(p).d < TOWN + 22 || path.nearest(exit(p)[1]).d < 34);
+    const hit = scenery.cities.some(({ p, a }) => path.nearest(p).d < TOWN + 22 || path.nearest(exit(p, a)[1]).d < 34) || scenery.gates.some(({ p, a }) => path.nearest(exit(p, a)[1]).d < 34);
     const wet = [...this.net.nodes.values()].some((n) => !n.place && path.nearest(n).d < 30);
     if (hit || wet) {
       scenery.river = old;
@@ -109,22 +168,33 @@ export class SceneryHand implements Hand {
     this.store();
   }
 
-  private city(p: V) {
-    const { cities } = scenery;
-    const name = NAMES.findIndex((_, i) => !cities.some((c) => c.name === i));
-    if (name < 0) return this.note("O mapa aceita até 8 cidades.");
-    if (Math.abs(p.x) > BUILD.x - TOWN || Math.abs(p.z) > BUILD.z - TOWN) return this.note("Perto demais da beira do mapa.");
-    const line = exit(p);
+  /** Por que não cabe ali; vazio quando cabe. */
+  private refuse(p: V, a: number, name: number): string {
+    const gate = this.brush === "rodovia";
+    const line = exit(p, a);
+    const tip = line[1];
     const path = new Path(line);
-    if (this.net.inWater(p, TOWN + 4) || this.net.inWater(line[1], 16)) return this.note("A cidade ou a saída dela cairia na água.");
-    if (cities.some((c) => path.nearest(c.p).d < TOWN + 16)) return this.note("Perto demais de outra cidade.");
+    if (name < 0) return gate ? "O mapa aceita até 6 rodovias de fora." : "O mapa aceita até 8 cidades.";
+    if (!gate && (Math.abs(p.x) > BUILD.x - TOWN || Math.abs(p.z) > BUILD.z - TOWN)) return "Perto demais da beira do mapa.";
+    if (Math.abs(tip.x) > BUILD.x - 15 || Math.abs(tip.z) > BUILD.z - 15) return "A via sairia do mapa. Gire para outro lado.";
+    if ((!gate && this.net.inWater(p, TOWN + 4)) || this.net.inWater(tip, 16)) return gate ? "A ponta cairia na água." : "A cidade ou a saída dela cairia na água.";
+    if (scenery.cities.some((c) => path.nearest(c.p).d < TOWN + 16)) return "Perto demais de outra cidade.";
     for (const e of this.net.edges.values()) {
       const road = this.net.path(e);
-      for (let s = 0; s <= EXIT; s += 5) if (road.nearest(path.at(s)).d < 24) return this.note("A saída desta cidade bateria numa via. Escolha outro lugar.");
-      if (road.nearest(p).d < TOWN + 12) return this.note("Há uma via passando aqui.");
+      for (let s = 0; s <= EXIT; s += 5) if (road.nearest(path.at(s)).d < 24) return "Bateria numa via que já existe.";
+      if (!gate && road.nearest(p).d < TOWN + 12) return "Há uma via passando aqui.";
     }
-    cities.push({ name, p });
-    scenery.trees = scenery.trees.filter((t) => dist(t, p) > TOWN + 4 && path.nearest(t).d > 12);
+    return "";
+  }
+
+  private put(p: V) {
+    const { at, a, name } = this.spot(p);
+    const why = this.refuse(at, a, name);
+    if (why) return this.note(why);
+    const gate = this.brush === "rodovia";
+    (gate ? scenery.gates : scenery.cities).push({ name, p: at, a });
+    const path = new Path(exit(at, a));
+    scenery.trees = scenery.trees.filter((t) => (gate || dist(t, at) > TOWN + 4) && path.nearest(t).d > 14);
     this.store();
   }
 
@@ -146,6 +216,11 @@ export class SceneryHand implements Hand {
     const city = scenery.cities.findIndex((c) => dist(c.p, p) < TOWN);
     if (city >= 0) {
       scenery.cities.splice(city, 1);
+      return this.store();
+    }
+    const gate = scenery.gates.findIndex((g) => new Path(exit(g.p, g.a)).nearest(p).d < 12);
+    if (gate >= 0) {
+      scenery.gates.splice(gate, 1);
       return this.store();
     }
     const near = scenery.trees.filter((t) => dist(t, p) < 14);

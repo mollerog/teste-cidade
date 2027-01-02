@@ -305,7 +305,7 @@ function road(m: Mesher, net: Net, e: Edge) {
   let [s0, s1] = [cut(true), path.length - cut(false)];
   const root = net.nodes.get(e.a)!;
   // Fora da área de obra quem desenha esta pista é o cenário.
-  if (root.place) while (Math.abs(path.at(s0).x) > BUILD.x || Math.abs(path.at(s0).z) > BUILD.z) s0 += 0.25;
+  if (root.place && !net.level.free) while (Math.abs(path.at(s0).x) > BUILD.x || Math.abs(path.at(s0).z) > BUILD.z) s0 += 0.25;
   const half = halfOf(e.cls);
   const [left, side] = sidesOf(e.cls);
   const d = new Deck(m, path, (s) => net.heightAt(path, e.level, s), net.scenery ? 7 : e.pts.length < 3 && e.level === 0 ? 4 : 2.5);
