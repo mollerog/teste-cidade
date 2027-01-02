@@ -1,6 +1,7 @@
 import { add, cross, dot, Path, right, unit, type V } from "../geo";
 import { Mesher } from "../mesher";
-import { halfOf, LANE, Net, oneWay, type Edge } from "../net";
+import { LANE, MAX_LANES, Net, oneWay, sidesOf, SPEC, type Edge } from "../net";
+import { taper } from "../roads";
 import type { Hand, View } from "../scene";
 import { copyEdges, flipClip, paste, settle, turnClip, type Clip } from "./clip";
 import { attempt, BITE, changeLanes, demolish, runOf, stretchOf, WIDEN, type Run, type Stretch } from "./stretch";
@@ -52,7 +53,7 @@ export class StretchHand implements Hand {
 
   private aim(p: V, e: PointerEvent) {
     const { net, job } = this;
-    const edge = this.start ? null : net.edgeAt(p);
+    const edge = this.start ? null : net.edgeAt(p, false, job === 1 ? 16 : 7);
     const run = this.start?.run ?? (edge && runOf(net, edge.id));
     if (!run) return null;
     const { s } = run.path.nearest(p);
@@ -72,6 +73,29 @@ export class StretchHand implements Hand {
     return path.dir(path.nearest(p).s);
   }
 
+  /** Bordas da via à esquerda e à direita da corrida. */
+  private sides(e: Edge, run: Run, s: number): [number, number] {
+    const own = this.net.path(e);
+    const same = dot(own.dir(own.nearest(run.path.at(s)).s), run.path.dir(s)) > 0;
+    const [l, r] = sidesOf(e.cls);
+    return same ? [l, r] : [r, l];
+  }
+
+  /** O ponto está logo ao lado do asfalto de uma via que pode ganhar faixa ali? */
+  beside(p: V) {
+    const e = this.net.edgeAt(p, false, 16);
+    if (!e || e.ring || e.level !== 0) return false;
+    const path = this.net.path(e);
+    const { s } = path.nearest(p);
+    const c = path.at(s);
+    const lat = cross(path.dir(s), { x: p.x - c.x, z: p.z - c.z });
+    if (oneWay(e.cls) && lat < 0) return false;
+    const gap = Math.abs(lat) - sidesOf(e.cls)[lat > 0 ? 1 : 0];
+    // Nas pontas quem manda é o encaixe da via, e no cruzamento não há beira livre.
+    const ends = [this.net.trim(e, true, false), this.net.trim(e, false, false)];
+    return gap > -0.2 && gap < LANE + 0.6 && s > ends[0] + 5 && s < path.length - ends[1] - 5 && SPEC[e.cls].lanes[oneWay(e.cls) || lat > 0 ? 0 : 1] < MAX_LANES;
+  }
+
   private show(aim: NonNullable<ReturnType<StretchHand["aim"]>>) {
     const { at, along } = aim;
     const key = [...at.run.ids, at.s0.toFixed(0), at.s1.toFixed(0), along].join();
@@ -80,7 +104,7 @@ export class StretchHand implements Hand {
     const { why, cost } = attempt(this.net, this.change(at, along), false);
     const meters = Math.round(at.s1 - at.s0);
     const price = this.hooks.money(Math.abs(Math.round(cost)));
-    const name = this.job === "demolir" ? "Demolir" : this.job > 0 ? "Pôr uma faixa em" : "Tirar uma faixa de";
+    const name = this.job === "demolir" ? "Demolir" : this.job > 0 ? "Adicionar faixa em" : "Tirar uma faixa de";
     this.tip = why || `${name} ${meters} m, ${cost > 0 ? `custa ${price}` : `volta ${price}`}`;
     this.last = { at, along, why, cost };
     const m = new Mesher();
@@ -93,15 +117,22 @@ export class StretchHand implements Hand {
       const [a, b] = edges.length === 1 ? [0, path.length] : [Math.min(...ends), Math.max(...ends)];
       const [s0, s1] = [Math.max(a, at.s0), Math.min(b, at.s1)];
       if (s1 <= s0) continue;
-      const half = halfOf(e.cls);
-      const k = along ? 1 : -1;
-      if (this.job === "demolir") paint(m, this.net, e, path, s0, s1, -half, half, STOP);
+      const [left, side] = this.sides(e, at.run, (s0 + s1) / 2);
+      if (this.job === "demolir") paint(m, this.net, e, path, s0, s1, -left, side, STOP);
       else {
-        const lats = this.job > 0 ? [half - 0.3, half + LANE - 0.3] : [half - LANE, half];
-        const [l, r] = lats.map((x) => x * k).sort((x, y) => x - y);
+        // Na mão única a faixa entra e sai pela direita de quem anda.
+        const out = along ? side : -left;
+        const k = Math.sign(out);
         // O trecho inteiro aparece de leve, porque de longe uma faixa só é fina demais.
-        paint(m, this.net, e, path, s0, s1, -half, half, PICK);
-        paint(m, this.net, e, path, s0, s1, l, r, why ? STOP : this.job > 0 ? GO : STOP);
+        paint(m, this.net, e, path, s0, s1, -left, side, PICK);
+        if (this.job < 0) paint(m, this.net, e, path, s0, s1, Math.min(out, out - k * LANE), Math.max(out, out - k * LANE), STOP);
+        else if (e.level === 0) {
+          // A ponta que cai numa emenda ou cruzamento não afunila.
+          const open = s0 === at.s0 && s0 > 1;
+          const close = s1 === at.s1 && s1 < path.length - 1;
+          const piece = new Path(path.cut(Math.max(0, s0 - (open ? 9 : 0)), Math.min(path.length, s1 + (close ? 9 : 0))));
+          taper(m, piece, out, out + k * LANE, open, close, why ? STOP : GO);
+        } else paint(m, this.net, e, path, s0, s1, Math.min(out, out + k * LANE), Math.max(out, out + k * LANE), why ? STOP : GO);
       }
     }
     this.view.paintOver(m);
@@ -228,7 +259,7 @@ export class CopyHand implements Hand {
     for (const id of ids) {
       const edge = this.net.edges.get(id)!;
       const path = this.net.path(edge);
-      paint(m, this.net, edge, path, 0, path.length, -halfOf(edge.cls), halfOf(edge.cls), PICK);
+      paint(m, this.net, edge, path, 0, path.length, -sidesOf(edge.cls)[0], sidesOf(edge.cls)[1], PICK);
     }
     this.view.paintOver(m);
   }
@@ -295,8 +326,8 @@ export class CopyHand implements Hand {
     const m = new Mesher();
     for (const e of this.clip!.edges) {
       const path = new Path(e.pts.map((p) => add(p, this.spot, 1)));
-      const half = halfOf(e.cls);
-      paint(m, this.net, undefined, path, 0, path.length, -half, half, this.ok.why ? STOP : GO);
+      const [left, side] = sidesOf(e.cls);
+      paint(m, this.net, undefined, path, 0, path.length, -left, side, this.ok.why ? STOP : GO);
       if (!oneWay(e.cls)) continue;
       // Seta de sentido na mão única.
       const mid = path.at(path.length / 2);
