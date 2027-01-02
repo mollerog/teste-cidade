@@ -152,7 +152,7 @@ export const moveKey = (a: Arm, turn: Turn) => `${armKey(a)}:${turn}`;
 export const laneKey = (a: Arm, lane: number) => `${armKey(a)}${lane}`;
 
 export type Snap =
-  | { kind: "node"; id: number; p: V }
+  | { kind: "node"; id: number; p: V; side?: Side }
   | { kind: "edge"; id: number; s: number; p: V; side?: Side }
   | { kind: "free"; p: V };
 export type Plan = { pts: V[]; ok: boolean; why: string; cost: number; meters: number; from: Snap; to: Snap; cls: Cls; level: Height; ring?: { c: V; r: number }; /** Rotatória que precisa abrir para esta via caber. */ wider?: Wider; /** Faixas que a via de onde ela sai, ou onde entra, ganha junto. */ strips?: Strip[] };
@@ -375,6 +375,9 @@ export class Net {
       const now = signature(arms);
       if (n.custom && n.custom.arms !== now) delete n.custom;
       for (const k of Object.keys(n.stop ?? {})) if (!arms.some((a) => armKey(a) === k)) delete n.stop![k];
+      const fork = this.forkAt(n);
+      // Na ponta repartida os braços saem lado a lado: quem dá a ordem é o lugar, não o rumo.
+      if (fork) for (const a of arms) { const q = a.out.at(10); a.angle = Math.atan2(q.z - n.z, q.x - n.x); }
       arms.sort((a, b) => a.angle - b.angle);
       // Sobrou só uma emenda: sem cruzamento não há placa nem semáforo.
       if (arms.length < 3 && !arms.some((a) => a.edge.ring)) n.mode = "livre";
@@ -384,6 +387,10 @@ export class Net {
         const phi = Math.acos(Math.max(-1, Math.min(1, dot(a.dir, b.dir))));
         if (phi > 2.9) a.setback = b.setback = a.edge.cls === b.edge.cls ? 1.5 : 9;
         else for (const [x, y] of [[a, b], [b, a]]) x.setback = Math.max(3, (y.half + x.half * Math.cos(phi)) / Math.sin(phi) + 9 / Math.tan(phi / 2));
+        continue;
+      }
+      if (fork) {
+        for (const a of arms) a.setback = 9;
         continue;
       }
       arms.forEach((a, i) => {
@@ -396,6 +403,31 @@ export class Net {
         b.setback = Math.max(b.setback, reach(b.left, a.right));
       });
     }
+  }
+
+  /** Ponta de via repartida por faixa: a via que chega e as de mão única que seguem dela, lado a lado. */
+  forkAt(n: Node): { main: Arm; kids: Arm[] } | null {
+    const arms = this.armsOf(n.id);
+    if (arms.length < 2 || n.deco || !arms.some((a) => dist(a.out.at(0), n) > 0.5)) return null;
+    for (const main of arms) {
+      const kids = arms.filter((a) => a !== main);
+      if (kids.every((a) => oneWay(a.edge.cls) && dot(a.dir, main.dir) < -0.8)) return arms.length > 2 ? { main, kids } : dist(main.out.at(0), n) < 0.5 ? { main, kids } : null;
+    }
+    return null;
+  }
+
+  /** Lugares, um por faixa, em que uma via de mão única continua a partir de uma ponta. */
+  gates(id: number, cls: Cls, leaving: boolean): { side: Side; p: V }[] {
+    const arms = this.armsOf(id);
+    const n = this.nodes.get(id)!;
+    const main = arms.length === 1 ? arms[0] : this.forkAt(n)?.main;
+    if (!main || !oneWay(cls) || n.deco || n.place || main.edge.ring || main.edge.level !== 0) return [];
+    const have = leaving ? lanesIn(main) : lanesOut(main);
+    const need = SPEC[cls].lanes[0];
+    const r = right(leaving ? neg(main.dir) : main.dir);
+    const out: { side: Side; p: V }[] = [];
+    for (let lane = 0; have && lane <= Math.max(0, have - need); lane++) out.push({ side: { k: leaving ? 1 : -1, lane }, p: add(main.out.at(0), r, laneAt(main.edge.cls, lane) + ((need - 1) * LANE) / 2) });
+    return out;
   }
 
   inWater(p: V, pad = 0) {
@@ -553,13 +585,14 @@ export class Net {
       const arms = this.armsOf(n.id);
       if (n.place || n.deco || arms.length !== 1) continue;
       const own = from?.kind === "node" && from.id === n.id;
+      const o = own ? from.p : n;
       const ahead = neg(arms[0].dir);
       for (const d of own ? [ahead] : [ahead, right(ahead)]) {
-        const run = dot(d, { x: p.x - n.x, z: p.z - n.z });
+        const run = dot(d, { x: p.x - o.x, z: p.z - o.z });
         if (Math.abs(run) < 10 || Math.abs(run) > 150 || (d === ahead && run < 0)) continue;
-        const q = add(n, d, run);
+        const q = add(o, d, run);
         const gap = dist(p, q);
-        if (gap < 5) near.push({ root: { x: n.x, z: n.z }, d, q, gap });
+        if (gap < 5) near.push({ root: { x: o.x, z: o.z }, d, q, gap });
       }
     }
     near.sort((a, b) => a.gap - b.gap);
@@ -605,6 +638,8 @@ export class Net {
     const arms = this.armsOf(s.id);
     if (!arms.length) return null;
     if (arms.length === 1) return neg(arms[0].dir);
+    const fork = s.kind === "node" && s.side && this.forkAt(this.nodes.get(s.id)!);
+    if (fork) return neg(fork.main.dir);
     const a = Math.atan2(aim.z, aim.x);
     for (let i = 0; i < arms.length; i++) {
       const gap = (arms[(i + 1) % arms.length].angle - arms[i].angle + Math.PI * 2) % (Math.PI * 2);
@@ -655,6 +690,13 @@ export class Net {
 
   /** Escolhe o sentido e a faixa sob o mouse para uma via de mão única; perto do meio, a via inteira. */
   sided(s: Snap, p: V, cls: Cls, leaving = true): Snap {
+    if (s.kind === "node") {
+      const list = this.gates(s.id, cls, leaving);
+      const near = list.reduce((a, b) => (a && dist(a.p, p) <= dist(b.p, p) ? a : b), list[0]);
+      // Na ponta ainda inteira, o meio continua valendo.
+      if (!near || dist(near.p, s.p) < 0.5 || (this.degree(s.id) === 1 && dist(near.p, p) > dist(s.p, p))) return s;
+      return { ...s, ...near };
+    }
     if (s.kind !== "edge" || !oneWay(cls) || this.edges.get(s.id)!.ring) return s;
     const e = this.edges.get(s.id)!;
     const lat = dot(right(this.path(e).dir(s.s)), { x: p.x - s.p.x, z: p.z - s.p.z });
@@ -779,6 +821,8 @@ export class Net {
       const doors = new Set([...this.edges.values()].filter((e) => e.ring === ring).map((e) => e.a));
       for (const e of this.edges.values()) if (doors.has(e.a) || doors.has(e.b)) shared.add(e.id);
     }
+    // Vias que saem da mesma ponta podem seguir coladas.
+    const kin = new Set([from, to].flatMap((s) => (s.kind === "node" && s.side ? this.armsOf(s.id).map((a) => a.edge.id) : [])));
     const knots: number[] = [];
     for (const e of this.edges.values()) {
       const other = this.path(e);
@@ -806,7 +850,7 @@ export class Net {
       for (const e of this.edges.values()) {
         const other = this.path(e);
         const hit = other.nearest(p);
-        if (hit.d > half + halfOf(e.cls) + 1.5 || this.buried(other, e.level, hit.s)) continue;
+        if (hit.d > half + halfOf(e.cls) + (kin.has(e.id) ? -0.4 : 1.5) || this.buried(other, e.level, hit.s)) continue;
         if (Math.abs(h - this.heightAt(other, e.level, hit.s)) > 4) continue;
         const known = shared.has(e.id) || knots.length > 0;
         if (known && fromKnot < 24) continue;
@@ -841,6 +885,13 @@ export class Net {
       const arms = this.armsOf(n.id);
       if (arms.length > 4) why ||= "Esse cruzamento já tem quatro vias.";
       if (arms.length < 2 || n.deco) continue;
+      const fork = arms.length > 2 && this.forkAt(n);
+      if (fork) {
+        const r = right(fork.main.dir);
+        const spans = fork.kids.map((a) => { const o = a.out.at(0); const c = dot(r, { x: o.x - n.x, z: o.z - n.z }); return [c - a.half, c + a.half]; }).sort((a, b) => a[0] - b[0]);
+        if (spans.some((x, i) => i && x[0] < spans[i - 1][1] - 0.6)) why ||= "Já tem uma via nesta faixa. Escolha outra, ou demola a que está no meio.";
+        continue;
+      }
       arms.forEach((a, i) => {
         const gap = (arms[(i + 1) % arms.length].angle - a.angle + Math.PI * 2) % (Math.PI * 2);
         if (gap < (arms.length === 2 ? 1.2 : 0.75)) why ||= "As vias se encontram num ângulo fechado demais.";
@@ -982,11 +1033,13 @@ export class Net {
     }
     cuts.sort((x, y) => x.s - y.s);
     const stops = [{ s: 0, id: a }, ...cuts, { s: path.length, id: b }];
+    // Encaixada numa faixa da ponta, a via começa no meio da faixa, e não no eixo.
+    const tip = (s: Snap, n: V) => (s.kind === "node" && s.side ? s.p : { x: n.x, z: n.z });
     for (let i = 1; i < stops.length; i++) {
       const part = path.cut(stops[i - 1].s, stops[i].s);
       const [na, nb] = [this.nodes.get(stops[i - 1].id)!, this.nodes.get(stops[i].id)!];
-      part[0] = { x: na.x, z: na.z };
-      part[part.length - 1] = { x: nb.x, z: nb.z };
+      part[0] = i === 1 ? tip(from, na) : { x: na.x, z: na.z };
+      part[part.length - 1] = i === stops.length - 1 ? tip(to, nb) : { x: nb.x, z: nb.z };
       this.addEdge(na.id, nb.id, part, cls, level, { cost: this.price(new Path(part), cls, level) });
     }
     this.layout();

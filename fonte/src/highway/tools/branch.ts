@@ -1,5 +1,5 @@
-import { dot, neg, Path, unit, type V } from "../geo";
-import { armKey, LANE, lanesIn, lanesOut, laneKey, MAX_LANES, oneWay, sidesOf, type Arm, type Net, type Node, type Snap } from "../net";
+import { dot, neg, Path, right, unit, type V } from "../geo";
+import { armKey, LANE, laneAt, lanesIn, lanesOut, laneKey, MAX_LANES, oneWay, sidesOf, type Arm, type Net, type Node, type Snap } from "../net";
 import { changeLanes, runOf, stretchOf, WIDEN } from "./stretch";
 
 /** Sentido da via (1 é o do desenho) e faixa, contada de dentro, em que a saída começa ou a entrada chega. */
@@ -14,6 +14,7 @@ const ROOM = 48;
 export function branchOff(net: Net, pts: V[], from: Snap, to: Snap): { why: string; strips: Strip[] } {
   const strips: Strip[] = [];
   for (const [s, p, leaving] of [[from, pts[0], true], [to, pts[pts.length - 1], false]] as const) {
+    if (s.kind === "node" && s.side) share(net, s.id);
     if (s.kind !== "edge" || !s.side) continue;
     const n = [...net.nodes.values()].find((x) => !x.deco && Math.hypot(x.x - p.x, x.z - p.z) < 0.5);
     const path = new Path(pts);
@@ -22,6 +23,26 @@ export function branchOff(net: Net, pts: V[], from: Snap, to: Snap): { why: stri
     if (why) return { why, strips };
   }
   return { why: "", strips };
+}
+
+/** Na ponta repartida, cada faixa segue para a via que está na frente dela. */
+function share(net: Net, id: number) {
+  const n = net.nodes.get(id)!;
+  const fork = net.forkAt(n);
+  if (!fork || fork.kids.length < 2) return;
+  const { main, kids } = fork;
+  const r = right(neg(main.dir));
+  const lat = (a: Arm, lane: number, k: number) => dot(r, { x: a.out.at(0).x - n.x, z: a.out.at(0).z - n.z }) + k * laneAt(a.edge.cls, lane);
+  const list = (arms: Arm[], count: (a: Arm) => number, k: number) => arms.flatMap((a) => Array.from({ length: count(a) }, (_, l) => ({ key: laneKey(a, l), at: lat(a, l, k) })));
+  const near = <T extends { at: number }>(all: T[], x: number) => all.reduce((a, b) => (Math.abs(a.at - x) <= Math.abs(b.at - x) ? a : b));
+  // k é o lado do eixo em que esses carros andam.
+  for (const [ins, outs] of [[list([main], lanesIn, 1), list(kids, lanesOut, 1)], [list(kids, lanesIn, -1), list([main], lanesOut, -1)]]) {
+    if (!ins.length || !outs.length) continue;
+    const links = new Map(ins.map((i) => [i.key, new Set([near(outs, i.at).key])]));
+    // Faixa de saída que ninguém escolheu recebe da mais próxima.
+    for (const o of outs) if (![...links.values()].some((x) => x.has(o.key))) links.get(near(ins, o.at).key)!.add(o.key);
+    for (const [key, to] of links) net.setRoutes(n, key, [...to]);
+  }
 }
 
 function join(net: Net, n: Node, side: Side, leaving: boolean, heading: V, strips: Strip[]): string {

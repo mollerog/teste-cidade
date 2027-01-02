@@ -1,6 +1,6 @@
 // Confere as ferramentas de editar a obra sem abrir a tela. Rode com: npm run check:tools
 import { LEVELS, type Cls, type Height } from "../src/highway/levels";
-import { Net, SPEC } from "../src/highway/net";
+import { Net, SPEC, type Snap } from "../src/highway/net";
 import { copyEdges, flipClip, paste, turnClip } from "../src/highway/tools/clip";
 import { allowReturns, choices, cutRoutes, jammed, keepLanes, movements, reserve, resetRoutes, returns, setMovement, signOf, turnSign } from "../src/highway/tools/links";
 import { attempt, changeLanes, demolish, runOf, stretchOf } from "../src/highway/tools/stretch";
@@ -257,6 +257,40 @@ const pick = (net: Net, x: number, z: number, X: number, Z: number, min: number)
     check(`trânsito usa a alça de ${cls} sem bater`, ok && sides && !r.crash && r.t.served >= plain.t.served, [plan.why, sides, r.crash]);
     console.log("     com alça:", r.t.phase, r.t.served, r.t.meanWait.toFixed(1), "| sem:", plain.t.phase, plain.t.served, plain.t.meanWait.toFixed(1));
   }
+}
+
+// ---- Ponta repartida por faixa ----
+{
+  const road: Step[] = [[-136, -50, -50, -30, "avenida"]];
+  const go = (net: Net, cls: Cls, leaving: boolean, lane: number, end: V) => {
+    const tip = net.snap({ x: -50, z: -30 }) as Snap & { kind: "node" };
+    const g = net.gates(tip.id, cls, leaving).find((x) => x.side.lane === lane)!;
+    const on = net.sided(tip, g.p, cls, leaving);
+    const far = { kind: "free" as const, p: end };
+    const plan = leaving ? net.plan(on, far, cls, 0) : net.plan(far, on, cls, 0);
+    return { ok: net.build(plan) && on.kind === "node" && !!on.side, why: plan.why, n: net.nodes.get(tip.id)! };
+  };
+  const a = build(road);
+  const [r1, r2] = [go(a, "rua-unica", true, 1, { x: -10, z: -11 }), go(a, "rua-unica", true, 0, { x: -5, z: -32 })];
+  check("cada faixa da ponta vira uma via", r1.ok && r2.ok && a.routesAt(r2.n).length === 2 && !shapeOf(a, r2.n).pairs.length, [r1.why, r2.why, a.routesAt(r2.n).length]);
+  const r3 = go(a, "rua-unica", true, 1, { x: -14, z: -10 });
+  check("faixa ocupada não recebe outra via", !r3.ok, r3.why);
+  const b = build(road);
+  const [q1, q2] = [go(b, "avenida-unica", true, 0, { x: -10, z: -14 }), go(b, "avenida-unica", false, 0, { x: -10, z: -45 })];
+  check("avenida se reparte em duas vias de duas faixas", q1.ok && q2.ok && b.routesAt(q2.n).length === 4 && !shapeOf(b, q2.n).pairs.length, [q1.why, q2.why, b.routesAt(q2.n).length]);
+  const keep = b.save(); b.load(keep);
+  check("salvar e abrir mantém a ponta repartida", b.routesAt(b.nodes.get(q2.n.id)!).length === 4 && !b.unsound());
+  // A avenida do leste vira duas vias separadas e volta a se juntar.
+  const c = build([T[0], [0, -34, 30, -40, "avenida"], [80, -50, 136, -62, "avenida"], T[2]]);
+  const join = (x: number, z: number, X: number, Z: number) => {
+    const [from, to] = [c.snap({ x, z }), c.snap({ x: X, z: Z })] as (Snap & { kind: "node" })[];
+    const ends = [[from, true], [to, false]].map(([t, out]) => { const q = t as Snap & { kind: "node" }; return c.sided(q, c.gates(q.id, "avenida-unica", out as boolean)[0].p, "avenida-unica", out as boolean); });
+    const plan = c.plan(ends[0], ends[1], "avenida-unica", 0);
+    return c.build(plan) ? "" : plan.why;
+  };
+  const whys = [join(30, -40, 80, -50), join(80, -50, 30, -40)];
+  const r = run(c, 0);
+  check("trânsito passa pela via repartida sem bater", !whys.join("") && !r.crash && r.t.served > 40, [whys, r.crash, r.t.phase, r.t.served]);
 }
 
 // ---- Copiar ----
