@@ -12,6 +12,7 @@ import { gapOf, halfOf, laneKey, lanesIn, LANE, laneAt, Net, type Arm, type Node
 import { movements, type Movement } from "./tools/links";
 import { routePath, shapeOf } from "./junction";
 import { ghostGeometry, poleSpot, roadGeometry, routeGeometry, tripGeometry, Y } from "./roads";
+import type { Brush } from "./sandbox";
 import { SIGN, type Car, type Traffic } from "./traffic";
 import { plantTrees, townGeometry, treeGeometry, vehicleGeometry, type BodyKind, type Tree, type TreeKind } from "./town";
 
@@ -162,10 +163,12 @@ const MOVE: Record<string, [number, number, number]> = {
 
 /** Passo da grade, em metros, e do encaixe de ângulo. */
 const GRID = 10;
+/** Até onde o centro da câmera vai. */
+const REACH = { x: Math.max(230, BUILD.x), z: Math.max(170, BUILD.z) };
 const STEP = Math.PI / 12;
 
 export type Draw = "reta" | "curva" | "arco" | "rotatoria";
-export type Tool = { kind: "via"; cls: Cls; level: Height; draw: Draw } | { kind: "trocar"; cls: Cls } | { kind: "demolir"; whole: boolean } | { kind: "faixa"; by: 1 | -1 } | { kind: "copiar" } | { kind: "nada" };
+export type Tool = { kind: "via"; cls: Cls; level: Height; draw: Draw } | { kind: "trocar"; cls: Cls } | { kind: "demolir"; whole: boolean } | { kind: "faixa"; by: 1 | -1 } | { kind: "copiar" } | { kind: "cena"; brush: Brush } | { kind: "nada" };
 /** Ferramenta que trata o próprio mouse no mapa. */
 export interface Hand {
   /** O que o clique faria agora. */
@@ -285,7 +288,7 @@ export class View {
 
     this.trees = plantTrees(town.taken, around);
     for (const kind of ["mangueira", "ipe", "palmeira", "mata"] as TreeKind[]) {
-      const mesh = new InstancedMesh(treeGeometry(kind), this.paint, this.trees.filter((t) => t.kind === kind).length);
+      const mesh = new InstancedMesh(treeGeometry(kind), this.paint, net.level.free ? 1500 : this.trees.filter((t) => t.kind === kind).length);
       mesh.castShadow = mesh.receiveShadow = true;
       mesh.frustumCulled = false;
       this.treeMesh.set(kind, mesh);
@@ -309,7 +312,7 @@ export class View {
     this.routes.visible = false;
     const mesh = new Mesher();
     for (let x = -BUILD.x; x <= BUILD.x; x += GRID) mesh.ribbon([{ x, z: -BUILD.z }, { x, z: BUILD.z }], -0.1, 0.1, 0.12, "#fffaf0");
-    for (let z = -110; z <= 110; z += GRID) mesh.ribbon([{ x: -BUILD.x, z }, { x: BUILD.x, z }], -0.1, 0.1, 0.12, "#fffaf0");
+    for (let z = -Math.floor(BUILD.z / GRID) * GRID; z <= BUILD.z; z += GRID) mesh.ribbon([{ x: -BUILD.x, z }, { x: BUILD.x, z }], -0.1, 0.1, 0.12, "#fffaf0");
     this.grid.add(new Mesh(mesh.build(), new MeshBasicMaterial({ color: "#fffaf0", transparent: true, opacity: 0.45, depthWrite: false, side: DoubleSide })));
     this.grid.visible = false;
     this.scene.add(this.grid);
@@ -387,6 +390,14 @@ export class View {
     this.over3.geometry = m.build();
   }
 
+  /** Pontos marcados no chão, ligados por uma linha. */
+  marks(points: V[]) {
+    const m = new Mesher();
+    if (points.length > 1) m.ribbon(points, -3, 3, 0.5, "#3b8690");
+    for (const p of points) m.rod(p.x, 0.5, p.z, 5, 5, 0.4, "#2f7fe0", 16);
+    this.paintOver(points.length ? m : null);
+  }
+
   private disc(color: string) {
     const g = new Group();
     const ring = new Mesh(this.ringGeo, new MeshBasicMaterial({ color, transparent: true, opacity: 0.95, depthTest: false }));
@@ -454,8 +465,8 @@ export class View {
     const step = (arm.length() * 0.75 * dt) / size;
     const dx = (ahead.x * v[1] - ahead.z * v[0]) * step;
     const dz = (ahead.z * v[1] + ahead.x * v[0]) * step;
-    const x = Math.max(-230, Math.min(230, target.x + dx)) - target.x;
-    const z = Math.max(-170, Math.min(170, target.z + dz)) - target.z;
+    const x = Math.max(-REACH.x, Math.min(REACH.x, target.x + dx)) - target.x;
+    const z = Math.max(-REACH.z, Math.min(REACH.z, target.z + dz)) - target.z;
     target.x += x;
     target.z += z;
     arm.applyAxisAngle(new Vector3(0, 1, 0), v[2] * dt * 1.4);
@@ -1012,8 +1023,8 @@ export class View {
     }
     this.controls.update();
     const t = this.controls.target;
-    t.x = Math.max(-230, Math.min(230, t.x));
-    t.z = Math.max(-170, Math.min(170, t.z));
+    t.x = Math.max(-REACH.x, Math.min(REACH.x, t.x));
+    t.z = Math.max(-REACH.z, Math.min(REACH.z, t.z));
     this.renderer.render(this.scene, this.camera);
   }
 }

@@ -1,10 +1,11 @@
 import "./style.css";
 import { Path } from "./geo";
 import { ICON, heightIcon, profileIcon, roadIcon, SIGNS, TURN_ICON } from "./icons";
-import { LEVELS, type Cls, type Height } from "./levels";
+import { LEVELS, MODE_KEY, PLAY, type Cls, type Height } from "./levels";
 import { buildInterchange } from "./interchange";
 import { atGrade, laneNames, shapeOf } from "./junction";
 import { lanesIn, lanesOut, laneKey, rampOf, RISE, spanOf, TIMES, MAX_PHASES, Net, oneWay, SPEC, type Arm, type Mode, type Node, type Rule, type State } from "./net";
+import { sandboxLevel, SceneryHand, type Brush } from "./sandbox";
 import { ARM_TINT, View, type Draw, type Tab } from "./scene";
 import { CopyHand, StretchHand } from "./tools/hands";
 import { allowReturns, canReturn, choices, cutRoutes, jammed, keepLanes, movements, NEXT, reserve, resetRoutes, returns, sameForAll, setMovement, signOf, turnMovement, turnSign, type Movement } from "./tools/links";
@@ -12,7 +13,7 @@ import { SIGN, Traffic } from "./traffic";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const all = (q: string) => [...document.querySelectorAll<HTMLButtonElement>(q)];
-const level = LEVELS[0];
+const level = PLAY === "sandbox" ? sandboxLevel() : LEVELS[0];
 const net = new Net(level);
 const game = new Traffic(net, level);
 const cityName = (id: string) => level.places.find((p) => p.id === id)!.name;
@@ -35,7 +36,10 @@ const KEY = `highway:${level.id}:1`;
 let saved: Saved = { stars: {} };
 try {
   saved = { stars: {}, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") };
-  if (saved.net) net.load(saved.net);
+  if (saved.net) {
+    net.load(saved.net);
+    if (level.free) net.syncPlaces();
+  }
 } catch {
   // Sem armazenamento, ou obra de uma versão antiga: começa do zero.
 }
@@ -54,6 +58,31 @@ try {
   $("falha").hidden = false;
   throw error;
 }
+
+const RESUME = "highway:volta";
+/** Lê, grava ou apaga (null) um valor que dura até fechar a aba. */
+function session(key: string, value?: string | null) {
+  try {
+    if (value === undefined) return sessionStorage.getItem(key);
+    if (value === null) sessionStorage.removeItem(key);
+    else sessionStorage.setItem(key, value);
+  } catch {
+    // Sem armazenamento, o menu aparece de novo.
+  }
+  return null;
+}
+function restart(brush: Brush) {
+  keep();
+  session(MODE_KEY, "sandbox");
+  session(RESUME, JSON.stringify({ at: view.camera.position.toArray(), target: view.controls.target.toArray(), brush }));
+  location.reload();
+}
+const SCENERY: Record<Brush, string> = {
+  cidade: "Clique onde fica a cidade. A avenida dela sai em direção ao meio do mapa. Até 8 cidades.",
+  rio: "Clique nos pontos por onde o rio passa e depois em Terminar rio. Um rio novo troca o antigo.",
+  arvores: "Cada clique planta um grupo de árvores.",
+  apagar: "Clique numa cidade, em árvores ou no rio para apagar.",
+};
 
 const undo: State[] = [];
 let speed = 1;
@@ -90,7 +119,7 @@ view.onBuild = (plan) => {
   const fresh = [...net.nodes.values()].filter((n) => net.isJunction(n)).length > before;
   changed();
   if (fresh && worst()) note("Essa via cruza a rodovia no chão, e a rodovia trava ali. Clique no aviso e monte um trevo.", 9);
-  else if (!game.missing()) note("As três cidades estão ligadas. Escolha a sinalização e solte o trânsito.", 7);
+  else if (trips.length && !game.missing()) note("As cidades estão ligadas. Escolha a sinalização e solte o trânsito.", 7);
   else if (plan.ring) note("Rotatória pronta. Quem já está nela passa primeiro. Ligue as vias pela borda: ela abre sozinha se precisar.", 7);
   else if (plan.wider) note(`A rotatória abriu para ${plan.wider.r} m de raio para caber essa via.${plan.wider.tuned ? " Refaça os ajustes dela: eles voltaram ao padrão." : ""}`, 7);
   else if (fresh) note("Cruzamento novo. Clique nele para editar rotas, preferência e semáforo.", 7);
@@ -611,7 +640,9 @@ const TOOLS = {
   faixa: tool("Faixas", ICON.faixas, () => choose({ kind: "faixa", by: 1 })),
   copiar: tool("Copiar", ICON.copiar, () => choose({ kind: "copiar" })),
   demolir: tool("Demolir", ICON.demolir, () => choose({ kind: "demolir", whole: false })),
+  cena: tool("Cenário", ICON.cena, () => choose({ kind: "cena", brush: "cidade" })),
 };
+TOOLS.cena.hidden = !level.free;
 const undoer = tool("Desfazer", ICON.desfazer, () => {});
 undoer.id = "desfazer";
 $("tracos").append(...Object.values(shapes));
@@ -623,6 +654,7 @@ $("fechar").innerHTML = ICON.fechar;
 const setTool = (t: View["tool"]) => () => { view.tool = t; draw(); };
 const copier = () => view.hand as CopyHand;
 const spin = (b: HTMLButtonElement, key: string) => Object.assign(b, { title: `Tecla ${key}` });
+const BRUSHES: [Brush, string, string][] = [["cidade", "Cidade", ICON.cidade], ["rio", "Rio", ICON.rio], ["arvores", "Árvores", ICON.arvores], ["apagar", "Apagar", ICON.demolir]];
 const OPTIONS = {
   faixa: [tool("Pôr faixa", ICON.faixas, setTool({ kind: "faixa", by: 1 })), tool("Tirar faixa", ICON.menosFaixa, setTool({ kind: "faixa", by: -1 }))],
   demolir: [tool("Por trecho", ICON.trecho, setTool({ kind: "demolir", whole: false })), tool("Via inteira", ICON.inteira, setTool({ kind: "demolir", whole: true }))],
@@ -630,12 +662,18 @@ const OPTIONS = {
     spin(tool("Girar", ICON.girarE, () => copier().turn(-1)), "["), spin(tool("Girar", ICON.girarD, () => copier().turn(1)), "]"),
     spin(tool("Espelhar", ICON.espelharX, () => copier().flip("x")), "F"), spin(tool("Espelhar", ICON.espelharZ, () => copier().flip("z")), "G"),
   ],
+  cena: [
+    ...BRUSHES.map(([brush, name, icon]) => tool(name, icon, setTool({ kind: "cena", brush }))),
+    tool("Terminar rio", ICON.manter, () => (view.hand as SceneryHand).finishRiver()),
+  ],
 };
 OPTIONS.copiar.forEach((b, i) => b.setAttribute("aria-label", ["Girar à esquerda", "Girar à direita", "Espelhar os lados", "Espelhar em cima e embaixo"][i]));
 $("opcoes").append(...Object.values(OPTIONS).flat());
 function options() {
   const t = view.tool;
   for (const [kind, list] of Object.entries(OPTIONS)) for (const b of list) b.hidden = kind !== t.kind;
+  BRUSHES.forEach(([brush], i) => press(OPTIONS.cena[i], t.kind === "cena" && t.brush === brush));
+  if (t.kind !== "cena" || t.brush !== "rio") OPTIONS.cena[4].hidden = true;
   press(OPTIONS.faixa[0], t.kind === "faixa" && t.by === 1);
   press(OPTIONS.faixa[1], t.kind === "faixa" && t.by === -1);
   press(OPTIONS.demolir[0], t.kind === "demolir" && !t.whole);
@@ -806,10 +844,11 @@ $("camera").onclick = () => view.home();
 $("soltar").onclick = () => {
   if (game.phase === "obra") {
     view.cancel();
+    if (!trips.length) return note("Coloque pelo menos duas cidades em Cenário.");
     const miss = game.missing();
     if (miss) return note(`Falta caminho de ${cityName(miss[0])} para ${cityName(miss[1])}.`);
     game.start();
-    note("Trânsito solto. Não deixe a fila chegar à placa de nenhuma cidade.");
+    note(level.free ? "Trânsito solto. Ele roda até você parar." : "Trânsito solto. Não deixe a fila chegar à placa de nenhuma cidade.");
   } else game.togglePause();
   draw();
   sheet();
@@ -965,7 +1004,8 @@ function grip() {
   const was = view.hand;
   view.hand = tool.kind === "demolir" ? new StretchHand(view, net, hooks, "demolir", tool.whole)
     : tool.kind === "faixa" ? new StretchHand(view, net, hooks, tool.by)
-    : tool.kind === "copiar" ? new CopyHand(view, net, hooks) : null;
+    : tool.kind === "copiar" ? new CopyHand(view, net, hooks)
+    : tool.kind === "cena" ? new SceneryHand(view, net, tool.brush, note, () => restart(tool.brush)) : null;
   was?.cancel();
 }
 const press = (b: HTMLElement, on: boolean) => b.setAttribute("aria-pressed", String(on));
@@ -979,7 +1019,7 @@ function draw() {
   $("passaram").textContent = String(game.served);
   $("espera").textContent = `${Math.round(game.meanWait)} s`;
   $("gasto").textContent = money(net.spent);
-  $("teto").textContent = money(level.budget);
+  $("teto").textContent = level.free ? "" : money(level.budget);
   $("painel").classList.toggle("estourou", net.spent > level.budget);
   $("painel").classList.toggle("emobra", building);
 
@@ -1006,6 +1046,8 @@ function draw() {
     ? purpose(peek)
     : !building
     ? "Clique num cruzamento para mexer na preferência e no semáforo sem parar o trânsito."
+    : tool.kind === "cena"
+      ? SCENERY[tool.brush]
     : tool.kind === "nada"
       ? "Nada na mão. Escolha uma via para construir ou clique num cruzamento para editar."
     : tool.kind === "demolir"
@@ -1025,7 +1067,7 @@ function draw() {
         : net.spent ? purpose(last.cls) : `Toque num círculo laranja ou numa via para começar. ${HOW}`;
 
   routeStats();
-  $("rotas").hidden = !!n;
+  $("rotas").hidden = !!n || !trips.length;
   // Sem isto, a etiqueta taparia o centro do cruzamento que vira rotatória.
   $("nos").hidden = building && tool.kind === "via" && tool.draw === "rotatoria";
   day.disabled = !building;
@@ -1157,6 +1199,32 @@ draw();
 note(level.brief, 14);
 view.cover($("mesa").offsetHeight + 12);
 view.home();
+document.body.classList.toggle("sandbox", !!level.free);
+// Depois de mudar o cenário, a página volta no mesmo lugar e com a mesma ferramenta.
+const resume = session(RESUME);
+session(RESUME, null);
+if (level.free && resume) {
+  const { at, target, brush } = JSON.parse(resume);
+  view.camera.position.fromArray(at);
+  view.controls.target.fromArray(target);
+  view.tool = { kind: "cena", brush };
+  draw();
+  note("Cenário atualizado.");
+}
+$("inicio").hidden = !!PLAY;
+$("carreira").onclick = () => {
+  session(MODE_KEY, "carreira");
+  $("inicio").hidden = true;
+};
+$("livre").onclick = () => {
+  session(MODE_KEY, "sandbox");
+  location.reload();
+};
+$("menu").onclick = () => {
+  session(MODE_KEY, null);
+  if (location.hash) location.hash = "";
+  location.reload();
+};
 new ResizeObserver(() => view.cover($("mesa").offsetHeight + 12)).observe($("mesa"));
 requestAnimationFrame(loop);
 

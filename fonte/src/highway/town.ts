@@ -232,6 +232,21 @@ export function townGeometry(level: Level, net: Net) {
     !net.inWater({ x, z }, rad + 4) &&
     ![...net.edges.values()].some((e) => net.path(e).nearest({ x, z }).d < halfOf(e.cls) + 2.4 + rad);
 
+  if (level.free) {
+    for (const p of level.places) {
+      const [c, road] = [p.line[0], new Path(p.line)];
+      for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) {
+        const q = { x: c.x + i * 17, z: c.z + j * 17 };
+        const d = dist(c, q);
+        if (d > 40 || road.nearest(q).d < halfOf(p.cls) + 11) continue;
+        if (d < 30) tower(m, q.x, q.z, 0, 5 + Math.floor(r() * 9), r);
+        else if (r() < 0.5) shop(m, q.x, q.z, j < 0 ? Math.PI : 0, r);
+        else house(m, q.x, q.z, j < 0 ? Math.PI : 0, r);
+      }
+    }
+    ground(m, level);
+    return { geometry: m.build(), taken };
+  }
   museum(m, 30, 190);
   keep(30, 190, 15);
   landmark(m, -90, 153);
@@ -281,20 +296,22 @@ function ground(m: Mesher, level: Level) {
   const full = bezierLine(level.river.line);
   const path = new Path(full);
   // Só a parte do rio que cabe na maquete.
-  let [a, b] = [0, path.length];
-  while (Math.abs(path.at(a).x) > bx) a += 0.25;
-  while (Math.abs(path.at(b).x) > bx) b -= 0.25;
+  let [a, b] = level.river.width ? [0, path.length] : [0, 0];
+  if (!level.free) while (Math.abs(path.at(a).x) > bx) a += 0.25;
+  if (!level.free) while (Math.abs(path.at(b).x) > bx) b -= 0.25;
   const line = path.cut(a, b);
   const w = level.river.width / 2;
-  m.ribbon(line, -w - 3.4, w + 3.4, 0.05, "#a7ad6a");
-  m.ribbon(line, -w - 1.5, w + 1.5, 0.065, "#c9b48c");
-  m.ribbon(line, -w, w, 0.08, "#4f9a9a");
-  m.ribbon(line, -w * 0.68, w * 0.68, 0.095, "#3b8690");
-  const r = rng(9);
-  for (let s = a + 10; s < b - 14; s += 9 + r() * 9) {
-    const lat = (r() - 0.5) * w * 1.3;
-    const bit = path.cut(s, s + 4 + r() * 6);
-    m.ribbon(bit, lat - 0.16, lat + 0.16, 0.11, "#8cc4c0");
+  if (level.river.width) {
+    m.ribbon(line, -w - 3.4, w + 3.4, 0.05, "#a7ad6a");
+    m.ribbon(line, -w - 1.5, w + 1.5, 0.065, "#c9b48c");
+    m.ribbon(line, -w, w, 0.08, "#4f9a9a");
+    m.ribbon(line, -w * 0.68, w * 0.68, 0.095, "#3b8690");
+    const r = rng(9);
+    for (let s = a + 10; s < b - 14; s += 9 + r() * 9) {
+      const lat = (r() - 0.5) * w * 1.3;
+      const bit = path.cut(s, s + 4 + r() * 6);
+      m.ribbon(bit, lat - 0.16, lat + 0.16, 0.11, "#8cc4c0");
+    }
   }
 
   // Divisa da área de obra, tracejada.
@@ -317,6 +334,7 @@ function ground(m: Mesher, level: Level) {
     m.quad([bx, y0, bz], [bx, y0, -bz], [bx, y1, -bz], [bx, y1, bz], tone);
     m.quad([-bx, y0, -bz], [-bx, y0, bz], [-bx, y1, bz], [-bx, y1, -bz], tone);
   }
+  if (level.free) return;
   // O rio cortado na beira da maquete.
   for (const s of [-1, 1]) {
     const p = s < 0 ? line[0] : line[line.length - 1];
@@ -391,6 +409,7 @@ export function treeGeometry(kind: TreeKind) {
 export type Tree = { x: number; z: number; size: number; turn: number; kind: TreeKind };
 
 export function plantTrees(taken: Spot[], net: Net): Tree[] {
+  if (net.level.trees) return net.level.trees;
   const r = rng(1234);
   const out: Tree[] = [];
   const roads = [...net.edges.values()].map((e) => ({ path: net.path(e), pad: halfOf(e.cls) + 5 }));

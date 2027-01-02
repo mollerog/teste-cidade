@@ -208,7 +208,32 @@ export class Net {
     this.layout();
   }
 
+  /** Mapa livre: põe as cidades novas numa obra salva e solta as vias das que saíram. */
+  syncPlaces() {
+    const lines = this.level.places.map((p) => new Path(p.line));
+    const known = (id?: string) => this.level.places.some((p) => p.id === id);
+    for (const n of [...this.nodes.values()]) {
+      if (!n.place || known(n.place)) continue;
+      for (const e of [...this.edges.values()]) if (e.a === n.id || e.b === n.id) this.edges.delete(e.id);
+      this.nodes.delete(n.id);
+    }
+    const owned = (p: V) => lines.some((l) => l.nearest(p).d < 1);
+    for (const e of this.edges.values()) if (e.fixed && !owned(this.path(e).at(this.path(e).length / 2))) delete e.fixed;
+    for (const n of [...this.nodes.values()]) {
+      if (n.fixed && !owned(n)) delete n.fixed;
+      if (!this.degree(n.id)) this.nodes.delete(n.id);
+    }
+    for (const p of this.level.places) {
+      if ([...this.nodes.values()].some((n) => n.place === p.id)) continue;
+      const root = this.addNode(p.line[0], { place: p.id, fixed: true });
+      const tip = this.addNode(p.line[p.line.length - 1], { fixed: true });
+      this.addEdge(root.id, tip.id, p.line, p.cls, 0, { fixed: true });
+    }
+    this.layout();
+  }
+
   private seedStreets() {
+    if (this.level.free) return;
     const lines: { a: V; b: V; cls: Cls }[] = [
       ...this.level.streets.map((s) => ({ a: s.from, b: s.to, cls: s.cls ?? ("rua" as Cls) })),
       ...this.level.places.map((p) => {
