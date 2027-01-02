@@ -38,7 +38,7 @@ button[aria-pressed="true"] { border-color: var(--tinta); background: var(--tint
 #rotas-titulo[aria-expanded="true"] svg { transform: rotate(180deg); }
 #rotas:not([data-falta="0"]) #rotas-titulo span { color: #b3261e; }
 #rotas[data-falta="0"] #rotas-titulo span { color: #14613a; }
-#rotas-lista { padding-bottom: 6px; }
+#rotas-lista { max-height: max(120px, calc(100vh - 290px)); padding-bottom: 6px; overflow-y: auto; }
 #rotas-lista b { display: block; padding: 4px 12px 2px; color: var(--suave); font-size: 12px; font-weight: 500; }
 #rotas-lista button::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--cor); }
 #rotas-lista span { flex: 1; white-space: nowrap; }

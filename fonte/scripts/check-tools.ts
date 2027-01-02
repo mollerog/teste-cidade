@@ -273,15 +273,17 @@ const pick = (net: Net, x: number, z: number, X: number, Z: number, min: number)
   const a = build(road);
   const [r1, r2] = [go(a, "rua-unica", true, 1, { x: -10, z: -11 }), go(a, "rua-unica", true, 0, { x: -5, z: -32 })];
   check("cada faixa da ponta vira uma via", r1.ok && r2.ok && a.routesAt(r2.n).length === 2 && !shapeOf(a, r2.n).pairs.length, [r1.why, r2.why, a.routesAt(r2.n).length]);
-  const r3 = go(a, "rua-unica", true, 1, { x: -14, z: -10 });
-  check("faixa ocupada não recebe outra via", !r3.ok, r3.why);
+  check("faixa ocupada não aparece de novo", !a.gates(r2.n.id, "rua-unica", true).length);
+  const g = build([[-136, -50, -50, -30, "avenida-unica"]]);
+  const [s1, left, s2] = [go(g, "rua-unica", true, 0, { x: -5, z: -32 }), g.gates(g.snap({ x: -50, z: -30 }).kind === "node" ? (g.snap({ x: -50, z: -30 }) as { id: number }).id : 0, "rua-unica", true).length, go(g, "rua-unica", true, 1, { x: -10, z: -11 })];
+  check("via de mão única ramifica as duas faixas", s1.ok && left === 1 && s2.ok, [s1.why, left, s2.why]);
   const b = build(road);
   const [q1, q2] = [go(b, "avenida-unica", true, 0, { x: -10, z: -14 }), go(b, "avenida-unica", false, 0, { x: -10, z: -45 })];
   check("avenida se reparte em duas vias de duas faixas", q1.ok && q2.ok && b.routesAt(q2.n).length === 4 && !shapeOf(b, q2.n).pairs.length, [q1.why, q2.why, b.routesAt(q2.n).length]);
   const f = build(road);
   for (const [lane, x, z] of [[0, -10, -42], [1, -20, -52]]) {
     const tip = f.snap({ x: -50, z: -30 }) as Snap & { kind: "node" };
-    const on = f.sided(tip, f.gates(tip.id, "rua-unica", false)[lane].p, "rua-unica", true, true);
+    const on = f.sided(tip, f.gates(tip.id, "rua-unica", false).find((q) => q.side.lane === lane)!.p, "rua-unica", true, true);
     const plan = f.plan(on, { kind: "free", p: { x, z } }, "rua-unica", 0);
     const end = plan.pts[plan.pts.length - 1];
     check(`começar na contramão, faixa ${lane + 1}, faz a via chegar na ponta`, f.build(plan) && Math.hypot(end.x + 50, end.z + 30) < 7, plan.why);

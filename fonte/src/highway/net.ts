@@ -413,7 +413,7 @@ export class Net {
     if (arms.length < 2 || n.deco || !arms.some((a) => dist(a.out.at(0), n) > 0.5)) return null;
     for (const main of arms) {
       const kids = arms.filter((a) => a !== main);
-      if (kids.every((a) => oneWay(a.edge.cls) && dot(a.dir, main.dir) < -0.8)) return arms.length > 2 ? { main, kids } : dist(main.out.at(0), n) < 0.5 ? { main, kids } : null;
+      if (kids.every((a) => oneWay(a.edge.cls) && dot(a.dir, main.dir) < -0.8) && (arms.length > 2 || dist(main.out.at(0), n) < 0.5)) return { main, kids };
     }
     return null;
   }
@@ -432,7 +432,8 @@ export class Net {
     const r = right(d);
     const out: { side: Side; p: V; d: V }[] = [];
     for (let lane = 0; have && lane <= Math.max(0, have - need); lane++) out.push({ side: { k: leaving ? 1 : -1, lane }, p: add(main.out.at(0), r, laneAt(main.edge.cls, lane) + ((need - 1) * LANE) / 2), d });
-    return out;
+    // Faixa que já segue para outra via não aparece de novo.
+    return out.filter((g) => !arms.some((a) => a !== main && dist(a.out.at(0), g.p) < a.half + halfOf(cls) - 0.6));
   }
 
   inWater(p: V, pad = 0) {
@@ -704,7 +705,7 @@ export class Net {
       const list = this.gates(s.id, cls, start ? undefined : leaving);
       const near = list.reduce((a, b) => (a && dist(a.p, p) <= dist(b.p, p) ? a : b), list[0]);
       // Na ponta ainda inteira, o meio continua valendo.
-      if (!near || (dist(near.p, s.p) < 0.5 && near.side.k > 0) || (this.degree(s.id) === 1 && dist(near.p, p) > dist(s.p, p))) return s;
+      if (!near || (dist(near.p, s.p) < 0.5 && near.side.k > 0) || (this.degree(s.id) === 1 && !oneWay(this.armsOf(s.id)[0].edge.cls) && dist(near.p, p) > dist(s.p, p))) return s;
       return { ...s, side: near.side, p: near.p };
     }
     if (s.kind !== "edge" || !oneWay(cls) || this.edges.get(s.id)!.ring) return s;
