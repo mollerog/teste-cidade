@@ -128,7 +128,11 @@ function shapeModel(shape: Shape): Model {
   const m = new Mesher();
   ground(m, 9, 9);
   if (shape === "reta") path(m, curve((t) => ({ x: -9 + 18 * t, z: 6 - 12 * t })));
-  if (shape === "curva") path(m, curve((t) => ({ x: -9 + 18 * t, z: 5 - 10 * t * t * (3 - 2 * t) })));
+  // Um S bem marcado, para não se confundir com a reta.
+  if (shape === "curva") path(m, curve((t) => {
+    const u = 1 - t;
+    return { x: -9 * u * u * u + 9 * u * u * t - 9 * u * t * t + 9 * t * t * t, z: 5 * (u * u * (u + 3 * t) - t * t * (t + 3 * u)) };
+  }));
   if (shape === "arco") path(m, curve((t) => ({ x: -9 + 14 * Math.sin((t * Math.PI) / 2), z: -5 + 14 * Math.cos((t * Math.PI) / 2) })));
   if (shape === "rotatoria") {
     for (const a of [0, 1, 2, 3]) {
