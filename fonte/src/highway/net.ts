@@ -115,15 +115,15 @@ export const cutOf = (a: Arm, arriving = true) => (arriving ? a.clear?.in : a.cl
 export const LEAD = 16;
 /** Metros que cada nível sobe ou desce. */
 export const RISE = 5;
-/** Inclinação máxima de uma ponte: quanto sobe por metro andado, no trecho mais forte da rampa. */
+/** Inclinação máxima de ponte e túnel: quanto sobe por metro andado, no trecho mais forte da rampa. */
 export const MAX_GRADE = 0.12;
 /** Parte de cada ponta da subida em que a inclinação vai entrando ou saindo, para não ter quina. */
 const EASE = 1 / 6;
 /** Metros de subida por nível para a ponte não passar da inclinação máxima. */
 const CLIMB = Math.round(RISE / (1 - EASE) / MAX_GRADE);
 /** Da ponta da via até chegar na altura do nível: o trecho plano e a subida; no túnel, a boca e a descida. */
-export const rampOf = (h: number) => (h > 0 ? LEAD + CLIMB * h : h < 0 ? 10 - 40 * h : 0);
-/** Subida da ponte, de 0 a 1: inclinação constante no meio, arredondada nas pontas. */
+export const rampOf = (h: number) => (h ? (h > 0 ? LEAD : PORTAL) + CLIMB * Math.abs(h) : 0);
+/** Subida ou descida, de 0 a 1: inclinação constante no meio, arredondada nas pontas. */
 const incline = (t: number) => {
   const k = Math.max(0, Math.min(1, t));
   const edge = (d: number) => (d * d) / (2 * EASE * (1 - EASE));
@@ -649,7 +649,7 @@ export class Net {
   private climb(path: Path, level: Height, s: number, flat: number) {
     const l = path.length;
     const ramp = Math.min(rampOf(level), l / 2 - 3);
-    return RISE * level * (level > 0 ? incline : smooth)((Math.min(s, l - s) - flat) / Math.max(1, ramp - flat));
+    return RISE * level * incline((Math.min(s, l - s) - flat) / Math.max(1, ramp - flat));
   }
 
   /** Altura da pista que se vê em cada ponto da via. */
