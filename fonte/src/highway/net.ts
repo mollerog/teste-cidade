@@ -156,6 +156,7 @@ export type Snap =
   | { kind: "edge"; id: number; s: number; p: V; side?: Side }
   | { kind: "free"; p: V };
 /** Começou numa faixa em que os carros vêm da via nova: ela é construída ao contrário do desenho. */
+export const tipOf = (s: Snap): V => (s.kind === "edge" && s.side?.at) || s.p;
 export const flips = (s: Snap | null) => s?.kind === "node" && s.side?.k === -1;
 export type Plan = { pts: V[]; ok: boolean; why: string; cost: number; meters: number; from: Snap; to: Snap; cls: Cls; level: Height; ring?: { c: V; r: number }; /** Rotatória que precisa abrir para esta via caber. */ wider?: Wider; /** Faixas que a via de onde ela sai, ou onde entra, ganha junto. */ strips?: Strip[] };
 export type Wider = { ring: number; r: number; rim: V[]; cls: Cls; /** Ela tinha ajustes de cruzamento, que se perdem. */ tuned: boolean };
@@ -170,7 +171,9 @@ export function turnOf(from: Arm, to: Arm, arms: number): Turn {
   if (from === to) return "esquerda";
   const head = neg(from.dir);
   const a = Math.atan2(cross(head, to.dir), dot(head, to.dir));
-  return Math.abs(a) < 0.62 || arms === 2 ? "reto" : a > 0 ? "direita" : "esquerda";
+  // Quem nasce ao lado do eixo é saída ou entrada, mesmo quase paralela.
+  const aside = dist(from.out.at(0), to.out.at(0)) > 0.5;
+  return Math.abs(a) < (aside ? 0.15 : 0.62) || arms === 2 ? "reto" : a > 0 ? "direita" : "esquerda";
 }
 
 export type Block = { x: number; z: number; r: number };
@@ -402,9 +405,12 @@ export class Net {
         // Entrada inclinada de mão única encosta logo, sem um bico comprido.
         const sharp = phi < 1.2 && (oneWay(a.edge.cls) || oneWay(b.edge.cls));
         const fillet = (a.edge.ring || b.edge.ring ? 3.5 : sharp ? 2 : 6.5) / Math.tan(phi / 2);
-        const reach = (mine: number, its: number) => Math.min(26, (its + mine * Math.cos(phi)) / Math.sin(phi) + fillet);
-        a.setback = Math.max(a.setback, reach(a.right, b.left));
-        b.setback = Math.max(b.setback, reach(b.left, a.right));
+        const reach = (mine: number, its: number) => Math.min(26, (its + mine * Math.cos(phi)) / Math.sin(phi) + Math.min(fillet, sharp ? 6 : 99));
+        // Quem nasce na faixa, e não no eixo, já começa perto da borda.
+        const from = (x: Arm) => ({ x: x.out.at(0).x - n.x, z: x.out.at(0).z - n.z });
+        const [ea, eb] = [a.right - dot(right(a.dir), from(b)), b.left + dot(right(b.dir), from(a))];
+        a.setback = Math.max(a.setback, reach(ea, eb));
+        b.setback = Math.max(b.setback, reach(eb, ea));
       });
     }
   }
@@ -415,6 +421,8 @@ export class Net {
     if (arms.length < 2 || n.deco || !arms.some((a) => dist(a.out.at(0), n) > 0.5)) return null;
     for (const main of arms) {
       const kids = arms.filter((a) => a !== main);
+      // A própria via segue adiante: é uma saída lateral, e não uma ponta repartida.
+      if (arms.length > 2 && kids.some((a) => dist(a.out.at(0), n) < 0.5 && baseOf(a.edge.cls) === baseOf(main.edge.cls))) continue;
       if (kids.every((a) => oneWay(a.edge.cls) && dot(a.dir, main.dir) < -0.8) && (arms.length > 2 || dist(main.out.at(0), n) < 0.5)) return { main, kids };
     }
     return null;
@@ -637,8 +645,15 @@ export class Net {
   }
 
   leave(s: Snap, toward: V, ramp?: "sai" | "entra"): V | null {
-    const aim = unit(s.p, toward);
+    const aim = unit(tipOf(s), toward);
     if (s.kind === "free") return null;
+    if (s.kind === "edge" && s.side?.flow && ramp) {
+      // A saída nasce rente à faixa e abre conforme o lado para onde o mouse vai.
+      const go = ramp === "sai" ? s.side.flow : neg(s.side.flow);
+      const open = Math.max(0.28, Math.min(1.25, Math.acos(Math.max(-1, Math.min(1, dot(go, aim)))) * 0.55));
+      const out = right(s.side.flow);
+      return { x: go.x * Math.cos(open) + out.x * Math.sin(open), z: go.z * Math.cos(open) + out.z * Math.sin(open) };
+    }
     const through = s.kind === "node" && ramp ? this.armsOf(s.id).filter((a) => isHighway(a.edge.cls)) : [];
     if (s.kind === "edge" || through.length === 2) {
       // Uma alça pode entrar no mesmo ponto em que outra sai, do lado oposto da rodovia.
@@ -667,8 +682,11 @@ export class Net {
   }
 
   plan(from: Snap, to: Snap, cls: Cls, level: Height, shape: "reta" | "curva" | V = "curva", even = false, wide = false): Plan {
-    const a = from.p;
-    const b = to.p;
+    // Se a via sai para o outro lado, ela atravessa a pista: vira cruzamento completo.
+    const turnAt = typeof shape === "object" ? shape : null;
+    [from, to] = [this.keepSide(from, turnAt ?? to.p), this.keepSide(to, turnAt ?? from.p)];
+    const a = tipOf(from);
+    const b = tipOf(to);
     const d = dist(a, b);
     const aside = (s: Snap) => s.kind === "edge" && !!s.side;
     const bend = typeof shape === "object" ? shape : null;
@@ -695,9 +713,6 @@ export class Net {
       [from, to] = [to, from];
     }
     const path = new Path(pts);
-    // Se a via sai para o outro lado, ela atravessa a pista: vira cruzamento completo.
-    const near = Math.min(8, path.length / 3);
-    [from, to] = [this.keepSide(from, path.at(near)), this.keepSide(to, path.at(path.length - near))];
     const extra: { cost: number; strips: Strip[] } = { cost: 0, strips: [] };
     const why = this.refuse(path, from, to, cls, level, extra);
     const plan: Plan = { pts, ok: !why, why, cost: Math.round(this.price(path, cls, level) + extra.cost), meters: Math.round(path.length), from, to, cls, level, strips: extra.strips };
@@ -707,7 +722,7 @@ export class Net {
   private keepSide(s: Snap, next: V): Snap {
     if (s.kind !== "edge" || !s.side) return s;
     const t = this.path(this.edges.get(s.id)!).dir(s.s);
-    return dot(right(t), unit(s.p, next)) * s.side.k > 0.1 ? s : { kind: "edge", id: s.id, s: s.s, p: s.p };
+    return dot(right(t), unit(s.p, next)) * s.side.k > 0.03 ? s : { kind: "edge", id: s.id, s: s.s, p: s.p };
   }
 
   /** Escolhe o sentido e a faixa sob o mouse para uma via de mão única; perto do meio, a via inteira. */
@@ -730,7 +745,8 @@ export class Net {
     // Uma via estreita sai sempre da faixa de fora.
     const lane = Math.max(0, lanes - (leaving ? SPEC[cls].lanes[0] : 1), Math.min(lanes - 1, Math.floor(over / LANE)));
     const t = this.path(e).dir(s.s);
-    return { ...s, side: { k, lane, flow: { x: t.x * k, z: t.z * k } } };
+    const flow = { x: t.x * k, z: t.z * k };
+    return { ...s, side: { k, lane, flow, at: add(s.p, right(flow), laneAt(e.cls, lane) + ((SPEC[cls].lanes[0] - 1) * LANE) / 2) } };
   }
 
   private ringAtSnap(s: Snap) {
@@ -920,7 +936,8 @@ export class Net {
       }
       arms.forEach((a, i) => {
         const gap = (arms[(i + 1) % arms.length].angle - a.angle + Math.PI * 2) % (Math.PI * 2);
-        if (gap < (arms.length === 2 ? 1.2 : 0.75)) why ||= "As vias se encontram num ângulo fechado demais.";
+        const own = [a, arms[(i + 1) % arms.length]].some((x) => dist(x.out.at(0), n) > 0.5);
+        if (gap < (arms.length === 2 ? 1.2 : own ? 0.2 : 0.75)) why ||= "As vias se encontram num ângulo fechado demais.";
       });
     }
     for (const e of this.edges.values()) {
@@ -1062,7 +1079,7 @@ export class Net {
     cuts.sort((x, y) => x.s - y.s);
     const stops = [{ s: 0, id: a }, ...cuts, { s: path.length, id: b }];
     // Encaixada numa faixa da ponta, a via começa no meio da faixa, e não no eixo.
-    const tip = (s: Snap, n: V) => (s.kind === "node" && s.side ? s.p : { x: n.x, z: n.z });
+    const tip = (s: Snap, n: V) => (s.kind !== "free" && s.side ? tipOf(s) : { x: n.x, z: n.z });
     for (let i = 1; i < stops.length; i++) {
       const part = path.cut(stops[i - 1].s, stops[i].s);
       const [na, nb] = [this.nodes.get(stops[i - 1].id)!, this.nodes.get(stops[i].id)!];

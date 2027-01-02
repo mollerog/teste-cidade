@@ -3,7 +3,7 @@ import { armKey, LANE, laneAt, lanesIn, lanesOut, laneKey, MAX_LANES, oneWay, si
 import { changeLanes, runOf, stretchOf, WIDEN } from "./stretch";
 
 /** Sentido da via (1 é o do desenho) e faixa, contada de dentro, em que a saída começa ou a entrada chega. */
-export type Side = { k: 1 | -1; lane: number; /** Rumo dos carros ali. */ flow?: V };
+export type Side = { k: 1 | -1; lane: number; /** Rumo dos carros ali. */ flow?: V; /** Meio da faixa, onde a via nova começa ou termina. */ at?: V };
 /** Faixas novas na via que já existia: caminho no sentido dos carros e afastamentos do eixo. */
 export type Strip = { pts: V[]; from: number; to: number; open: boolean; close: boolean };
 
@@ -13,10 +13,10 @@ const ROOM = 48;
 /** Saída ou entrada de mão única por um lado só: ninguém do outro sentido entra nela, e faltando faixa a via se alarga. */
 export function branchOff(net: Net, pts: V[], from: Snap, to: Snap): { why: string; strips: Strip[] } {
   const strips: Strip[] = [];
-  for (const [s, p, leaving] of [[from, pts[0], true], [to, pts[pts.length - 1], false]] as const) {
+  for (const [s, leaving] of [[from, true], [to, false]] as const) {
     if (s.kind === "node" && s.side) share(net, s.id);
     if (s.kind !== "edge" || !s.side) continue;
-    const n = [...net.nodes.values()].find((x) => !x.deco && Math.hypot(x.x - p.x, x.z - p.z) < 0.5);
+    const n = [...net.nodes.values()].find((x) => !x.deco && Math.hypot(x.x - s.p.x, x.z - s.p.z) < 0.5);
     const path = new Path(pts);
     const heading = leaving ? unit(path.at(0), path.at(7)) : neg(unit(path.at(path.length - 7), path.at(path.length)));
     const why = n ? join(net, n, s.side, leaving, heading, strips) : "";
