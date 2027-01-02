@@ -432,6 +432,53 @@ export function taper(m: Mesher, path: Path, from: number, to: number, open: boo
   }
 }
 
+/** A obra como ela vai ficar: constrói de verdade, desenha só o que é novo ou mudou e desfaz. */
+export function finalGeometry(net: Net, plan: Plan) {
+  const keep = net.save();
+  const old = [...net.edges.values()].filter((e) => !e.deco).map((e) => ({ id: e.id, cls: e.cls, path: new Path(e.pts) }));
+  const had = new Set(net.nodes.keys());
+  const m = new Mesher().tint("#1fa37a", 0.62, 0.3, C.white);
+  net.build(plan);
+  const fresh = [...net.edges.values()].filter((e) => {
+    if (e.deco) return false;
+    const path = net.path(e);
+    const mid = path.at(path.length / 2);
+    // Metade de uma via que só foi dividida continua igual.
+    return !old.some((o) => o.cls === e.cls && (o.id === e.id || (o.path.nearest(mid).d < 0.3 && o.path.nearest(path.at(path.length / 4)).d < 0.3)));
+  });
+  const nodes = new Set(fresh.flatMap((e) => [e.a, e.b]));
+  for (const id of net.nodes.keys()) if (!had.has(id)) nodes.add(id);
+  for (const e of fresh) {
+    road(m, net, e);
+    const path = net.path(e);
+    if (e.level < 0) new Deck(m, path, () => 0.2, 2.5).dashes(PORTAL + 2, path.length - PORTAL - 2, 0, halfOf(e.cls) * 1.2, 3, 2.5, C.kerb);
+  }
+  for (const id of nodes) {
+    const n = net.nodes.get(id)!;
+    const arms = net.armsOf(id);
+    if (!arms.length || n.place || n.deco) continue;
+    if (arms.length === 2) {
+      if (!elbow(m, n, arms)) jointMarks(m, net, n, arms);
+      continue;
+    }
+    junction(m, n, arms);
+    if (arms.length > 2) crossMarks(m, net, n, arms);
+  }
+  net.load(keep);
+  // De onde a via sai e até onde ela vai.
+  const path = new Path(plan.pts);
+  for (const s of [0, path.length]) {
+    const [o, t] = [path.at(s), path.dir(s)];
+    const r = right(t);
+    const y = Math.max(0, net.heightAt(path, plan.level, s)) + 0.7;
+    const disc = (rad: number, h: number, color: string) => m.poly(Array.from({ length: 20 }, (_, i) => ({ x: o.x + Math.cos((i / 10) * Math.PI) * rad, z: o.z + Math.sin((i / 10) * Math.PI) * rad })), y + h, color);
+    disc(1.7, 0, "#0d5c43");
+    if (oneWay(plan.cls)) for (const w of [-1, 1]) m.ribbon([add(add(o, t, -0.5), r, w * 0.95), add(o, t, 0.6)], -0.22, 0.22, y + 0.05, C.white);
+    else disc(0.7, 0.05, C.white);
+  }
+  return m.build();
+}
+
 /** Desenho transparente da via que o jogador está puxando. */
 export function ghostGeometry(net: Net, plan: Plan) {
   const m = new Mesher();
@@ -455,6 +502,11 @@ export function ghostGeometry(net: Net, plan: Plan) {
   for (const [a, b] of spans) {
     d.band(a, b, -left, side, 0.5, c0);
     for (const k of [-left - 0.25, side + 0.25]) d.band(a, b, k - 0.25, k + 0.25, 0.52, "#fff6dd");
+  }
+  // Listras no trecho que impede a obra.
+  if (plan.snag !== undefined) for (let s = Math.max(1, plan.snag - 6); s < Math.min(path.length - 1, plan.snag + 6); s += 1.5) {
+    const [o, t] = [path.at(s), path.dir(s)];
+    m.ribbon([add(add(o, t, -1), right(t), -left + 0.2), add(add(o, t, 1), right(t), side - 0.2)], -0.22, 0.22, 0.6, "#ffffff");
   }
   if (plan.ring) for (let l = 0; l < SPEC[plan.cls].lanes[0]; l++) for (const k of [0.1, 0.6]) d.arrow(path.length * k, laneAt(plan.cls, l), "#ffffff", 0.56);
   else if (oneWay(plan.cls)) for (let s = 8; s < path.length - 6; s += 16) d.arrow(s, 0, "#ffffff", 0.56);

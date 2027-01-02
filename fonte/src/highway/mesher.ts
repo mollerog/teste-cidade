@@ -12,6 +12,13 @@ export class Mesher {
   private oz = 0;
   private cos = 1;
   private sin = 0;
+  private glow: { c: Color; k: number; lift: number; keep: string } | null = null;
+
+  /** Próximas peças saem puxadas para uma cor e um pouco acima do lugar; `keep` fica como é. */
+  tint(color: string, k: number, lift: number, keep: string) {
+    this.glow = { c: new Color(color), k, lift, keep };
+    return this;
+  }
 
   /** Próximas peças ficam relativas a este ponto, giradas em torno de y. */
   place(x = 0, z = 0, rot = 0) {
@@ -24,8 +31,10 @@ export class Mesher {
 
   tri(a: P3, b: P3, c: P3, color: string) {
     this.c.set(color);
+    const g = this.glow;
+    if (g && color !== g.keep) this.c.lerp(g.c, g.k);
     for (const [x, y, z] of [a, b, c]) {
-      this.pos.push(this.ox + x * this.cos + z * this.sin, y, this.oz - x * this.sin + z * this.cos);
+      this.pos.push(this.ox + x * this.cos + z * this.sin, y + (g?.lift ?? 0), this.oz - x * this.sin + z * this.cos);
       this.col.push(this.c.r, this.c.g, this.c.b);
     }
   }

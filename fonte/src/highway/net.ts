@@ -158,7 +158,7 @@ export type Snap =
 /** Começou numa faixa em que os carros vêm da via nova: ela é construída ao contrário do desenho. */
 export const tipOf = (s: Snap): V => (s.kind === "edge" && s.side?.at) || s.p;
 export const flips = (s: Snap | null) => s?.kind === "node" && s.side?.k === -1;
-export type Plan = { pts: V[]; ok: boolean; why: string; cost: number; meters: number; from: Snap; to: Snap; cls: Cls; level: Height; ring?: { c: V; r: number }; /** Rotatória que precisa abrir para esta via caber. */ wider?: Wider; /** Faixas que a via de onde ela sai, ou onde entra, ganha junto. */ strips?: Strip[] };
+export type Plan = { pts: V[]; ok: boolean; why: string; cost: number; meters: number; from: Snap; to: Snap; cls: Cls; level: Height; ring?: { c: V; r: number }; /** Rotatória que precisa abrir para esta via caber. */ wider?: Wider; /** Onde está o problema, em metros desde o começo. */ snag?: number; /** Faixas que a via de onde ela sai, ou onde entra, ganha junto. */ strips?: Strip[] };
 export type Wider = { ring: number; r: number; rim: V[]; cls: Cls; /** Ela tinha ajustes de cruzamento, que se perdem. */ tuned: boolean };
 
 const smooth = (t: number) => {
@@ -561,6 +561,9 @@ export class Net {
     return arms.length === 2 && !n.deco && !n.place && arms.every((a) => !a.edge.ring && a.edge.level === 0) && dot(arms[0].dir, arms[1].dir) < -0.9 && !this.forkAt(n);
   }
 
+  /** Onde a última recusa aconteceu. */
+  private snag = -1;
+
   /** De quão longe um nó puxa a ponta da via; na rotatória pequena, menos, para a entrada do lado continuar livre. */
   private pull(id: number, usual: number) {
     const ring = this.armsOf(id).find((a) => a.edge.ring)?.edge.ring;
@@ -714,8 +717,17 @@ export class Net {
     }
     const path = new Path(pts);
     const extra: { cost: number; strips: Strip[] } = { cost: 0, strips: [] };
+    this.snag = -1;
     const why = this.refuse(path, from, to, cls, level, extra);
-    const plan: Plan = { pts, ok: !why, why, cost: Math.round(this.price(path, cls, level) + extra.cost), meters: Math.round(path.length), from, to, cls, level, strips: extra.strips };
+    if (why === TIGHT) {
+      // O ponto mais fechado da curva.
+      let worst = 1;
+      for (let s = 3; s < path.length - 3; s++) {
+        const bend = dot(path.dir(s - 2), path.dir(s + 2));
+        if (bend < worst) [worst, this.snag] = [bend, s];
+      }
+    }
+    const plan: Plan = { ...(why && this.snag >= 0 ? { snag: this.snag } : {}), pts, ok: !why, why, cost: Math.round(this.price(path, cls, level) + extra.cost), meters: Math.round(path.length), from, to, cls, level, strips: extra.strips };
     return why === NO_DOOR && !wide ? (this.planWider(plan, shape, even) ?? plan) : plan;
   }
 
@@ -832,7 +844,7 @@ export class Net {
     if (from.kind === "edge" && to.kind === "edge" && from.id === to.id) return "Ligue a outra via, não à mesma.";
     // Entre duas pontas soltas, um remendo curto religa a via.
     const loose = (s: Snap) => s.kind === "node" && this.degree(s.id) === 1;
-    if (l < (loose(from) && loose(to) ? 9 : 20)) return SHORT;
+    if (l < (loose(from) && loose(to) ? 9 : 12)) return SHORT;
     if (minRadius(path.pts) < SPEC[cls].tight) return TIGHT;
     if (level && l < spanOf(level)) return `${level > 0 ? "Elevado" : "Túnel"} curto: duas rampas de ${rampOf(level)} m pedem ${spanOf(level)} m de via.`;
     for (const p of path.pts) if (Math.abs(p.x) > BUILD.x - 4 || Math.abs(p.z) > BUILD.z - 4) return "Fora da área de obra.";
@@ -871,6 +883,7 @@ export class Net {
       for (const hit of crossings(path, other)) {
         if (shared.has(e.id) && (hit.sa < 2 || hit.sa > l - 2)) continue;
         if (this.clears(path, level, cls, hit.sa, other, e.level, e.cls, hit.sb)) continue;
+        this.snag = hit.sa;
         const mine = this.depthAt(path, level, hit.sa);
         const its = this.depthAt(other, e.level, hit.sb);
         if (mine < 0 && its < 0 && level === e.level) return "Já passa um túnel nessa profundidade.";
@@ -887,6 +900,7 @@ export class Net {
       if (this.buried(path, level, s)) continue;
       const p = path.at(s);
       const h = this.heightAt(path, level, s);
+      this.snag = s;
       for (const b of this.blocks) if (dist(b, p) < b.r + half) return "Há construções no caminho.";
       const fromKnot = Math.min(...knots.map((k) => Math.abs(k - s)), s, l - s);
       for (const e of this.edges.values()) {
@@ -902,6 +916,7 @@ export class Net {
         return "Perto demais de outra via.";
       }
     }
+    this.snag = -1;
     return this.tryBuild(path, from, to, cls, level, extra);
   }
 
@@ -942,7 +957,7 @@ export class Net {
     }
     for (const e of this.edges.values()) {
       if (e.deco || why) continue;
-      if (this.path(e).length - this.trim(e, true) - this.trim(e, false) < (e.ring ? RING_STRETCH : 7)) why = e.ring ? RING_TIGHT : "Pouco espaço entre os cruzamentos.";
+      if (this.path(e).length - this.trim(e, true) - this.trim(e, false) < (e.ring ? RING_STRETCH : this.degree(e.a) === 1 || this.degree(e.b) === 1 ? 2 : 7)) why = e.ring ? RING_TIGHT : "Pouco espaço entre os cruzamentos.";
     }
     return why;
   }

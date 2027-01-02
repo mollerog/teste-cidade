@@ -11,7 +11,7 @@ import { Mesher } from "./mesher";
 import { flips, gapOf, halfOf, laneKey, lanesIn, LANE, laneAt, Net, oneWay, SPEC, type Arm, type Node, type Plan, type Route, type Snap, type Turn } from "./net";
 import { movements, type Movement } from "./tools/links";
 import { routePath, shapeOf } from "./junction";
-import { ghostGeometry, poleSpot, roadGeometry, routeGeometry, tripGeometry, Y } from "./roads";
+import { finalGeometry, ghostGeometry, poleSpot, roadGeometry, routeGeometry, tripGeometry, Y } from "./roads";
 import type { Brush } from "./sandbox";
 import { signAt, type Car, type Traffic } from "./traffic";
 import { plantTrees, townGeometry, treeGeometry, vehicleGeometry, type BodyKind, type Tree, type TreeKind } from "./town";
@@ -716,9 +716,21 @@ export class View {
     }
   }
 
-  private show(plan: Plan) {
+  /** Prévia ainda por desenhar; sai uma vez por quadro, por mais que o mouse ande. */
+  private stale: Plan | null = null;
+  private trace() {
+    const plan = this.stale;
+    this.stale = null;
+    if (!plan || !this.ghost.visible || plan !== this.plan) return;
+    // Por enquanto só na saída e na entrada por faixa; Gabriel quer ver antes de levar para o jogo todo.
+    const whole = plan.ok && !plan.ring && !plan.wider && [plan.from, plan.to].some((s) => s.kind !== "free" && s.side);
     this.ghost.geometry.dispose();
-    this.ghost.geometry = ghostGeometry(this.net, plan);
+    this.ghost.geometry = whole ? finalGeometry(this.net, plan) : ghostGeometry(this.net, plan);
+    (this.ghost.material as MeshBasicMaterial).opacity = whole ? 0.88 : 0.72;
+  }
+
+  private show(plan: Plan) {
+    this.stale = plan;
     this.ghost.visible = true;
     this.onPlan(plan);
   }
@@ -1097,6 +1109,7 @@ export class View {
   }
 
   render(now: number) {
+    this.trace();
     const g = this.game;
     const building = g.phase === "obra";
     const pulse = 1 + Math.sin(now / 260) * 0.09;
