@@ -1310,7 +1310,7 @@ function draw() {
         ? "Marque o canto do arco, depois o fim."
       : view.from
         ? pricing || (oneWay(last.cls) ? "Agora escolha o fim: os carros andam do começo para o fim." : "Agora escolha onde a via termina.")
-        : net.spent ? purpose(last.cls) : `Toque numa seta laranja ou numa via para começar. ${HOW}`;
+        : net.spent ? purpose(last.cls) : `Toque numa setinha azul ou numa via para começar. ${HOW}`;
 
   routeStats();
   rank();
