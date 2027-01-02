@@ -22,6 +22,13 @@ Abra o `index.html` da raiz com dois cliques. É um arquivo só e não precisa d
 4. **Solte o trânsito**. Se a fila alcança a placa de uma cidade, o teste acaba.
 5. São três dias, cada um mais cheio: Domingo, Dia útil e Véspera de feriado. Cada dia dá até três estrelas: aguentar o pico, ficar no orçamento e manter a espera média baixa.
 
+No **Sandbox**, em cima do mapa:
+
+- **Trânsito**: quantos veículos saem de cada cidade ou rodovia de fora por minuto, e a parte de caminhões e de ônibus. Quem tem mais trânsito também recebe mais. Dá para mudar com os carros andando.
+- **Mapas**: cria, abre, renomeia, duplica e apaga mapas. O mapa aberto se salva sozinho, no próprio navegador.
+
+**Desfazer** e **Refazer** (Ctrl+Z e Ctrl+Shift+Z ou Ctrl+Y) valem para as vias e os cruzamentos, não para o cenário.
+
 Câmera: WASD ou setas para andar, Q e E para girar, roda do mouse para aproximar, botão direito arrastando para girar e inclinar. Um clique com o botão direito, ou Esc, volta um passo: solta a faixa, fecha o cruzamento, descarta o traçado e larga a ferramenta. No celular, um dedo move e dois giram e aproximam.
 
 ## Código
@@ -42,4 +49,5 @@ Tudo fica em `fonte/src/highway`:
 - `junction.ts`: conflitos e preferência entre as rotas de um cruzamento.
 - `traffic.ts`: a simulação. Não depende do desenho.
 - `roads.ts`, `town.ts`, `mesher.ts`, `scene.ts`: o 3D.
+- `sandbox.ts`, `maps.ts`, `panels.ts`: o cenário e o trânsito do Sandbox, os mapas salvos e os painéis dos dois.
 - `main.ts`: a tela.

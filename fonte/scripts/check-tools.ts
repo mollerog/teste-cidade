@@ -6,7 +6,8 @@ import { allowReturns, choices, cutRoutes, jammed, keepLanes, movements, reserve
 import { attempt, changeLanes, demolish, demolishLane, laneUnder, runOf, stretchOf } from "../src/highway/tools/stretch";
 import { routePath, shapeOf } from "../src/highway/junction";
 import { minRadius } from "../src/highway/geo";
-import { Traffic } from "../src/highway/traffic";
+import { spread } from "../src/highway/sandbox";
+import { kindOf, Traffic } from "../src/highway/traffic";
 
 const level = LEVELS[0];
 let failed = 0;
@@ -554,6 +555,17 @@ for (const cls of ["rua", "avenida"] as Cls[]) {
   console.log("     raio no T", ring.ring!.r, "passaram", t.served);
   check(`a menor rotatória de ${cls} não trava nem bate`, ring.ok && t.phase === "venceu" && t.served > 35 && !crash, [ring.why, t.phase, t.served, crash]);
 }
+
+// ---- Trânsito do Sandbox ----
+const rates = (...f: number[]) => spread(f.map((v, i) => [`p${i}`, v])).map((d) => d[2]);
+check("trânsito igual se divide por igual", rates(24, 24, 24).every((r) => r === 12), rates(24, 24, 24));
+check("quem tem mais trânsito recebe mais", rates(30, 20, 40).slice(0, 2).join() === "10,20", rates(30, 20, 40));
+check("lugar sem trânsito não manda nem recebe", rates(24, 0, 24).join() === "0,24,0,0,24,0", rates(24, 0, 24));
+check("tudo em zero não pede rota", rates(0, 0).join() === "0,0");
+const rolls = Array.from({ length: 1000 }, (_, i) => kindOf((i + 0.5) / 1000, { truck: 0.3, bus: 0.2 }));
+const part = (k: string) => rolls.filter((x) => x === k).length;
+check("caminhões e ônibus na parte escolhida", part("caminhao") === 300 && part("onibus") === 200, [part("caminhao"), part("onibus")]);
+check("sem escolha, a mistura é a de sempre", [0.12, 0.14, 0.89, 0.91, 0.96].map((r) => kindOf(r)).join() === "moto,carro,carro,caminhao,onibus");
 
 console.log(failed ? `${failed} falharam` : "tudo certo");
 process.exit(failed ? 1 : 0);
