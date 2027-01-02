@@ -16,6 +16,8 @@ type Deps = {
   keep: () => void;
   /** Recarrega a página no Sandbox. */
   reload: () => void;
+  /** Pega a ferramenta Cenário. */
+  scenery: () => void;
 };
 
 const make = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = "") => {
@@ -67,19 +69,38 @@ export function sandboxPanels(box: HTMLElement, tabs: Record<Panel, HTMLButtonEl
 
   // ---- Trânsito ----
   function traffic(): HTMLElement[] {
-    if (!level.places.length) return [make("p", "", "Coloque cidades ou rodovias de fora em Cenário. Cada uma aparece aqui com o trânsito dela.")];
+    if (!level.places.length) {
+      const go = button("Colocar cidades", () => {
+        show(null);
+        deps.scenery();
+      });
+      go.className = "forte";
+      return [make("p", "", "Coloque cidades ou rodovias de fora em Cenário. Cada uma aparece aqui com o trânsito dela."), go];
+    }
     const reset = button("Tudo no padrão", () => {
       for (const p of level.places) setTraffic(level, p.id, NORMAL);
       done();
       render();
     });
+    const total = make("div", "total");
+    const sum = make("b");
+    const add = () => {
+      const all = level.places.reduce((s, p) => s + Math.round(trafficOf(p.id).flow * deps.load()), 0);
+      sum.textContent = `${all}/min`;
+    };
+    add();
+    refreshers.push(add);
+    total.append(make("span", "", "Saindo no mapa todo"), sum);
     return [
       make("p", "", "Veículos que saem de cada lugar por minuto. Quem tem mais trânsito também recebe mais."),
+      total,
       ...level.places.map((p) => {
         const row = make("section", "fluxo");
         row.style.setProperty("--cor", p.tint);
+        const title = make("h3", "", p.name);
+        title.append(make("small", "", p.id[0] === "g" ? "Rodovia de fora" : "Cidade"));
         row.append(
-          make("h3", "", p.name),
+          title,
           slider("Veículos", p, "flow", 60, 2, (v) => (v ? `${Math.round(v * deps.load())}/min` : "nenhum")),
           slider("Caminhões", p, "truck", 0.5, 0.05, (v) => `${Math.round(v * 100)}%`),
           slider("Ônibus", p, "bus", 0.5, 0.05, (v) => `${Math.round(v * 100)}%`),
@@ -109,6 +130,8 @@ export function sandboxPanels(box: HTMLElement, tabs: Record<Panel, HTMLButtonEl
     input.oninput = () => {
       setTraffic(level, place.id, { [key]: Number(input.value) });
       tell();
+      // O total também muda enquanto arrasta.
+      refreshers.forEach((f) => f());
       deps.retraffic(false);
     };
     input.onchange = done;
@@ -168,7 +191,9 @@ export function sandboxPanels(box: HTMLElement, tabs: Record<Panel, HTMLButtonEl
       }, `Duplicar ${m.name}`));
       if (!open) acts.append(button("Apagar", () => { doomed = m.id; render(); }, `Apagar ${m.name}`));
     }
-    row.append(picture, name, make("small", "", open ? `Aberto agora, ${about}` : about), acts);
+    const info = make("small", "", about);
+    if (open) info.prepend(make("em", "", "Aberto"));
+    row.append(picture, name, info, acts);
     return row;
   }
 

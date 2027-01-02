@@ -1,6 +1,6 @@
 import "./style.css";
 import { Path } from "./geo";
-import { ICON, heightIcon, profileIcon, roadIcon, SIGNS, TURN_ICON } from "./icons";
+import { ICON, sceneIcon, heightIcon, profileIcon, roadIcon, SIGNS, TURN_ICON } from "./icons";
 import { LEVELS, MODE_KEY, PLAY, saveKey, type Cls, type Height } from "./levels";
 import { Jam, type Culprit } from "./jam";
 import { buildInterchange } from "./interchange";
@@ -742,7 +742,7 @@ $("fechar").innerHTML = ICON.fechar;
 const setTool = (t: View["tool"]) => () => { view.tool = t; draw(); };
 const copier = () => view.hand as CopyHand;
 const spin = (b: HTMLButtonElement, key: string) => Object.assign(b, { title: `Tecla ${key}` });
-const BRUSHES: [Brush, string, string][] = [["cidade", "Cidade", ICON.cidade], ["rodovia", "Rodovia de fora", ICON.reta], ["rio", "Rio", ICON.rio], ["arvores", "Árvores", ICON.arvores], ["apagar", "Apagar", ICON.demolir]];
+const BRUSHES: [Brush, string][] = [["cidade", "Cidade"], ["rodovia", "Rodovia de fora"], ["rio", "Rio"], ["arvores", "Árvores"], ["apagar", "Apagar"]];
 const OPTIONS = {
   faixa: [tool("Pôr faixa", ICON.faixas, setTool({ kind: "faixa", by: 1 })), tool("Tirar faixa", ICON.menosFaixa, setTool({ kind: "faixa", by: -1 }))],
   demolir: [tool("Por trecho", ICON.trecho, setTool({ kind: "demolir", whole: false })), tool("Via inteira", ICON.inteira, setTool({ kind: "demolir", whole: true })), tool("Só uma faixa", ICON.menosFaixa, setTool({ kind: "demolir", whole: false, single: true }))],
@@ -751,10 +751,10 @@ const OPTIONS = {
     spin(tool("Espelhar", ICON.espelharX, () => copier().flip("x")), "F"), spin(tool("Espelhar", ICON.espelharZ, () => copier().flip("z")), "G"),
   ],
   cena: [
-    ...BRUSHES.map(([brush, name, icon]) => tool(name, icon, setTool({ kind: "cena", brush }))),
-    tool("Terminar rio", ICON.manter, () => (view.hand as SceneryHand).finishRiver()),
+    ...BRUSHES.map(([brush, name]) => tool(name, sceneIcon(brush), setTool({ kind: "cena", brush }))),
+    tool("Terminar rio", ICON.confirmar, () => (view.hand as SceneryHand).finishRiver()),
     spin(tool("Girar", ICON.girarE, () => (view.hand as SceneryHand).turn(-1)), "["), spin(tool("Girar", ICON.girarD, () => (view.hand as SceneryHand).turn(1)), "R"),
-    tool("Confirmar", ICON.manter, () => (view.hand as SceneryHand).apply()),
+    tool("Confirmar", ICON.confirmar, () => (view.hand as SceneryHand).apply()),
   ],
 };
 OPTIONS.copiar.forEach((b, i) => b.setAttribute("aria-label", ["Girar à esquerda", "Girar à direita", "Espelhar os lados", "Espelhar em cima e embaixo"][i]));
@@ -1179,8 +1179,12 @@ addEventListener("keydown", (e) => {
 
 // ---- Painéis do Sandbox ----
 $("livre-botoes").hidden = !level.free;
+$("selo").hidden = !level.free;
+$("transito").insertAdjacentHTML("afterbegin", ICON.transito);
+$("mapas").insertAdjacentHTML("afterbegin", ICON.mapas);
 const panels = sandboxPanels($("folha"), { transito: $<HTMLButtonElement>("transito"), mapas: $<HTMLButtonElement>("mapas") }, {
   level, note, keep,
+  scenery: () => choose({ kind: "cena", brush: "cidade" }),
   load: () => game.day.load,
   retraffic: (done) => {
     level.demand.forEach(([, , rate], i) => (trips[i].rate = rate));
@@ -1230,6 +1234,7 @@ function draw() {
 
   const editing = building && !!n;
   $("mesa").classList.toggle("ponto", !!n);
+  $("mesa").dataset.ferramenta = building && !n ? view.tool.kind : "";
   $("obra").hidden = !building || !!n || (view.tool.kind !== "via" && view.tool.kind !== "trocar");
   $("obra").dataset.so = view.tool.kind;
   $("ferramentas").hidden = !building || !!n;
