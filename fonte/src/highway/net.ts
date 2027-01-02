@@ -213,6 +213,21 @@ export class Net {
   /** Mapa livre: põe as cidades novas numa obra salva e solta as vias das que saíram. */
   syncPlaces() {
     const lines = this.level.places.map((p) => new Path(p.line));
+    // Saída que era mais comprida: encurta, e o resto fica como via do jogador, sem soltar nada.
+    this.level.places.forEach((p, i) => {
+      const root = [...this.nodes.values()].find((n) => n.place === p.id);
+      const e = root && [...this.edges.values()].find((x) => x.a === root.id);
+      if (!root || !e) return;
+      const path = this.path(e);
+      const [from, to] = [path.nearest(p.line[0]), path.nearest(p.line[1])];
+      if (from.d > 1 || to.d > 1) return;
+      if (from.s > 0.5) {
+        e.pts = path.cut(from.s, path.length);
+        Object.assign(root, { x: p.line[0].x, z: p.line[0].z });
+      }
+      // Sobra curta demais não vira via.
+      if (this.path(e).length - lines[i].length > 12) this.split(e, lines[i].length);
+    });
     // Cidade ou rodovia girada conta como nova: a avenida antiga sai.
     const known = (n: Node) => {
       const i = this.level.places.findIndex((p) => p.id === n.place);

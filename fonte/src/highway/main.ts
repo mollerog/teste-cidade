@@ -9,7 +9,7 @@ import { sandboxLevel, SceneryHand, type Brush } from "./sandbox";
 import { ARM_TINT, View, type Draw, type Tab } from "./scene";
 import { CopyHand, StretchHand } from "./tools/hands";
 import { allowReturns, canReturn, choices, cutRoutes, jammed, keepLanes, movements, NEXT, reserve, resetRoutes, returns, sameForAll, setMovement, signOf, turnMovement, turnSign, type Movement } from "./tools/links";
-import { SIGN, Traffic } from "./traffic";
+import { signAt, Traffic } from "./traffic";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const all = (q: string) => [...document.querySelectorAll<HTMLButtonElement>(q)];
@@ -147,7 +147,7 @@ const tags = level.places.map((p) => {
   bar.append(fill);
   el.append(name, bar);
   $("lugares").append(el);
-  return { id: p.id, el, fill, spot: new Path(p.line).at(SIGN + 6) };
+  return { id: p.id, el, fill, spot: new Path(p.line).at(signAt(p.line) + 6) };
 });
 /** Nome dos lugares onde ninguém atravessa. */
 const kinds = new Map<number, string>();
