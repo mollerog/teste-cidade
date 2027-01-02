@@ -1,9 +1,10 @@
 import "./style.css";
 import { Path } from "./geo";
 import { ICON, heightIcon, profileIcon, roadIcon, SIGNS, TURN_ICON } from "./icons";
-import { LEVELS, MODE_KEY, PLAY, type Cls, type Height } from "./levels";
+import { LEVELS, MODE_KEY, PLAY, saveKey, type Cls, type Height } from "./levels";
 import { Jam, type Culprit } from "./jam";
 import { buildInterchange } from "./interchange";
+import { openMenu } from "./menu";
 import { atGrade, laneNames, shapeOf } from "./junction";
 import { lanesIn, lanesOut, laneKey, rampOf, RISE, spanOf, TIMES, MAX_PHASES, Net, oneWay, SPEC, type Arm, type Mode, type Node, type Rule, type State } from "./net";
 import { KEYS } from "./maps";
@@ -36,7 +37,7 @@ const RULE: Record<Rule, string> = { segue: "passa direto", cede: "cede a vez", 
 
 // ---- Obra salva no navegador ----
 type Saved = { net?: State; stars: Record<string, number> };
-const KEY = level.free ? KEYS.roads : `highway:${level.id}:1`;
+const KEY = level.free ? KEYS.roads : saveKey(level.id);
 let saved: Saved = { stars: {} };
 try {
   saved = { stars: {}, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") };
@@ -1374,22 +1375,18 @@ if (level.free && resume) {
   draw();
   note("Cenário atualizado.");
 }
-$("inicio").hidden = !!PLAY;
-$("carreira").onclick = () => {
-  session(MODE_KEY, "carreira");
-  $("inicio").hidden = true;
-};
-$("livre").onclick = () => {
-  session(MODE_KEY, "sandbox");
-  location.reload();
-};
 $("menu").onclick = () => {
   session(MODE_KEY, null);
   if (location.hash) location.hash = "";
   location.reload();
 };
 new ResizeObserver(() => view.cover($("mesa").offsetHeight + 12)).observe($("mesa"));
-requestAnimationFrame(loop);
+// Na tela de início o 3D nem se desenha: atrás dela fica a foto. Cada modo tem um mapa, então a página recarrega.
+if (PLAY) requestAnimationFrame(loop);
+else openMenu((mode) => {
+  session(MODE_KEY, mode);
+  location.reload();
+});
 
 /** Usado só pelas conferências automáticas. */
 Object.assign(window, { highway: { game, net, view, jam } });

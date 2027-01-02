@@ -26,11 +26,20 @@
       <span id="dica-shift" hidden><kbd>Shift</kbd><b></b></span>
       <span id="dica-voltar"><svg viewBox="0 0 16 20" width="14" height="18" aria-hidden="true"><path d="M8 1a7 7 0 0 1 7 7v1H8z" fill="currentColor"/><rect x="1" y="1" width="14" height="18" rx="7" fill="none" stroke="currentColor" stroke-width="1.6"/></svg><b>Voltar</b></span>
     </div>
-    <section id="inicio" aria-label="Menu inicial" hidden>
-      <div>
+    <section id="inicio" aria-label="Tela de início" hidden>
+      <img id="inicio-foto" src="/inicio.webp" alt="" />
+      <div id="inicio-menu">
         <h2>Highway</h2>
-        <button id="carreira" type="button"><b>Carreira</b><small>Missão 1: Grande São Paulo</small></button>
-        <button id="livre" type="button"><b>Sandbox</b><small>Mapa 4 vezes maior, com cidades, rio e árvores onde você quiser</small></button>
+        <div id="modos">
+          <p>Ligue as cidades e segure o horário de pico.</p>
+          <button id="campanha" class="via-placa" type="button"><span><b>Campanha</b><small>Três dias de trânsito, em três tamanhos de mapa</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg></button>
+          <button id="livre" class="via-placa" type="button"><span><b>Sandbox</b><small>Mapa livre, com tudo onde você quiser</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg></button>
+        </div>
+        <div id="dificuldades" hidden>
+          <p>Campanha: escolha o tamanho do mapa.</p>
+          <div id="dificuldades-lista"></div>
+          <button id="menu-voltar" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H5M11 6l-6 6 6 6"/></svg>Voltar</button>
+        </div>
       </div>
     </section>
     <div id="topo">

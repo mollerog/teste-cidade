@@ -55,7 +55,7 @@ function grassTexture() {
   const t = new CanvasTexture(c);
   t.colorSpace = SRGBColorSpace;
   t.wrapS = t.wrapT = RepeatWrapping;
-  t.repeat.set(7, 5.4);
+  t.repeat.set(7 * Math.max(1, WORLD.x / 340), 5.4 * Math.max(1, WORLD.z / 260));
   t.anisotropy = 8;
   return t;
 }
@@ -274,11 +274,13 @@ export class View {
     this.scene.background = new Color("#bfe0e4");
 
     this.scene.add(new HemisphereLight("#dff1ff", "#a98d5c", 1.7));
-    this.sun.position.set(-237, 300, -150);
+    // A sombra cobre a maquete inteira, também nos mapas maiores.
+    const big = Math.max(1, WORLD.x / 340, WORLD.z / 260);
+    this.sun.position.set(-237 * big, 300 * big, -150 * big);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.setScalar(touch ? 2048 : 4096);
     const sc = this.sun.shadow.camera;
-    sc.left = -370; sc.right = 370; sc.top = 300; sc.bottom = -300; sc.near = 20; sc.far = 800;
+    sc.left = -370 * big; sc.right = 370 * big; sc.top = 300 * big; sc.bottom = -300 * big; sc.near = 20; sc.far = 800 * big;
     this.sun.shadow.normalBias = 0.5;
     this.sun.shadow.bias = -0.0004;
     this.scene.add(this.sun);
