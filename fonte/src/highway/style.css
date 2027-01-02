@@ -245,10 +245,43 @@ button[aria-pressed="true"] { border-color: var(--tinta); background: var(--tint
 }
 @media (prefers-reduced-motion: reduce) { #nota { transition: none; } }
 #mesa .mov ~ button { min-width: 130px; }
-#inicio { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; padding: 16px; background: #23302f8c; }
-#inicio > div { display: grid; gap: 12px; width: min(380px, 100%); padding: 24px; border-radius: 14px; background: var(--papel); }
-#inicio h2 { margin: 0 0 4px; font-size: 32px; line-height: 1.1; }
-#inicio button { display: grid; gap: 2px; padding: 12px 16px; text-align: left; }
-#inicio button b { font-size: 18px; }
-#inicio button small { color: var(--suave); font-size: 13.5px; font-weight: 500; }
+/* Tela de início: a foto do jogo e, por cima, placas como as das estradas daqui. */
+.no-menu > :not(#inicio) { visibility: hidden; }
+#inicio { position: fixed; inset: 0; z-index: 5; display: flex; align-items: center; padding: 24px clamp(20px, 7vw, 120px); overflow-y: auto; background: #4f86b0; }
+#inicio-foto { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 62% 50%; }
+#inicio::before { content: ""; position: fixed; inset: 0; z-index: 1; background: linear-gradient(90deg, #0d1f2bd9 0%, #0d1f2b99 32%, #0d1f2b00 62%); }
+#inicio-menu { position: relative; z-index: 2; width: min(430px, 100%); margin: auto 0; color: #fff; }
+#inicio h2 { margin: 0; font-size: clamp(52px, 8vw, 92px); font-weight: 700; line-height: 0.95; letter-spacing: -0.03em; }
+#inicio p { margin: 14px 0 26px; font-size: 18px; }
+#modos, #dificuldades { animation: chega 0.28s ease-out; }
+@keyframes chega { from { opacity: 0; transform: translateX(-14px); } }
+.via-placa { position: relative; display: flex; gap: 16px; align-items: center; justify-content: space-between; width: 100%; margin-bottom: 14px; padding: 17px 22px; border: 0; border-radius: 12px; background: var(--placa, #0c5f3b); color: #fff; text-align: left; box-shadow: 0 6px 18px #0006; transition: transform 0.15s, background 0.15s; }
+.via-placa::before { content: ""; position: absolute; inset: 4px; border: 2px solid #fff; border-radius: 9px; pointer-events: none; }
+.via-placa:hover { background: var(--placa-viva, #0f7549); transform: translateX(6px); }
+.via-placa:focus-visible { outline: 3px solid #ffc531; outline-offset: 3px; }
+.via-placa span { flex: 1; }
+.via-placa b { display: block; font-size: 25px; font-weight: 700; line-height: 1.15; }
+.via-placa small { display: block; margin-top: 2px; font-size: 14.5px; font-weight: 500; line-height: 1.3; }
+.via-placa svg, #menu-voltar svg { flex: none; width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.via-placa i { align-self: flex-start; font-size: 14.5px; font-style: normal; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#livre { --placa: #1b5596; --placa-viva: #2268b5; }
+#dificuldades .via-placa { padding: 13px 20px; margin-bottom: 11px; }
+#dificuldades .via-placa b { font-size: 21px; }
+#dificuldades .via-placa svg { width: 38px; height: 38px; fill: #fff; stroke: none; }
+#menu-voltar { display: flex; gap: 8px; align-items: center; margin-top: 4px; padding: 0 14px 0 6px; border: 0; background: none; color: #fff; }
+#menu-voltar:hover { background: #ffffff26; }
+#menu-voltar svg { width: 22px; height: 22px; }
+@media (max-width: 720px) and (orientation: portrait) {
+  #inicio { padding: 28px 16px 22px; }
+  #inicio-menu { margin: auto 0 0; }
+  #inicio::before { background: linear-gradient(0deg, #0d1f2be6 0%, #0d1f2bb3 45%, #0d1f2b00 80%); }
+  #inicio p { margin: 10px 0 18px; font-size: 16px; }
+}
+@media (max-height: 480px) {
+  #inicio { padding-block: 12px; }
+  #inicio h2 { font-size: 40px; }
+  #inicio p { margin: 4px 0 10px; font-size: 15px; }
+  #dificuldades .via-placa { padding: 8px 18px; margin-bottom: 7px; }
+}
+@media (prefers-reduced-motion: reduce) { #modos, #dificuldades { animation: none; } .via-placa { transition: none; } }
 .sandbox #de, .sandbox #dias-lista small, .sandbox #painel span:has(#relogio) { display: none; }
