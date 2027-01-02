@@ -658,7 +658,7 @@ const spin = (b: HTMLButtonElement, key: string) => Object.assign(b, { title: `T
 const BRUSHES: [Brush, string, string][] = [["cidade", "Cidade", ICON.cidade], ["rodovia", "Rodovia de fora", ICON.reta], ["rio", "Rio", ICON.rio], ["arvores", "Árvores", ICON.arvores], ["apagar", "Apagar", ICON.demolir]];
 const OPTIONS = {
   faixa: [tool("Pôr faixa", ICON.faixas, setTool({ kind: "faixa", by: 1 })), tool("Tirar faixa", ICON.menosFaixa, setTool({ kind: "faixa", by: -1 }))],
-  demolir: [tool("Por trecho", ICON.trecho, setTool({ kind: "demolir", whole: false })), tool("Via inteira", ICON.inteira, setTool({ kind: "demolir", whole: true }))],
+  demolir: [tool("Por trecho", ICON.trecho, setTool({ kind: "demolir", whole: false })), tool("Via inteira", ICON.inteira, setTool({ kind: "demolir", whole: true })), tool("Só uma faixa", ICON.menosFaixa, setTool({ kind: "demolir", whole: false, single: true }))],
   copiar: [
     spin(tool("Girar", ICON.girarE, () => copier().turn(-1)), "["), spin(tool("Girar", ICON.girarD, () => copier().turn(1)), "]"),
     spin(tool("Espelhar", ICON.espelharX, () => copier().flip("x")), "F"), spin(tool("Espelhar", ICON.espelharZ, () => copier().flip("z")), "G"),
@@ -682,8 +682,9 @@ function options() {
   for (const b of OPTIONS.cena.slice(6)) b.hidden = !(view.hand instanceof SceneryHand && view.hand.picked);
   press(OPTIONS.faixa[0], t.kind === "faixa" && t.by === 1);
   press(OPTIONS.faixa[1], t.kind === "faixa" && t.by === -1);
-  press(OPTIONS.demolir[0], t.kind === "demolir" && !t.whole);
+  press(OPTIONS.demolir[0], t.kind === "demolir" && !t.whole && !t.single);
   press(OPTIONS.demolir[1], t.kind === "demolir" && t.whole);
+  press(OPTIONS.demolir[2], t.kind === "demolir" && !!t.single);
   for (const b of OPTIONS.copiar) b.disabled = !(t.kind === "copiar" && copier()?.clip);
 }
 const AIDS = { ligar: "Ligar", guias: "Guias", angulo: "Ângulo", grade: "Grade", emendar: "Emendar" } as const;
@@ -961,6 +962,9 @@ function pointerAids() {
     const [l, r] = [$("dica-clique"), $("dica-voltar")];
     l.hidden = !left;
     r.hidden = !right;
+    const more = left && mouse.el?.id === "mapa" && view.over === "via" ? view.hand?.more ?? "" : "";
+    $("dica-shift").hidden = !more;
+    if (more) $("dica-shift").lastElementChild!.textContent = more;
     const undoes = unsign ? "Tirar as placas" : "Voltar";
     if (r.lastElementChild!.textContent !== undoes) r.lastElementChild!.textContent = undoes;
     if (l.lastElementChild!.textContent !== left) l.lastElementChild!.textContent = left;
@@ -1013,7 +1017,7 @@ function grip() {
   if (key === held) return;
   held = key;
   const was = view.hand;
-  view.hand = tool.kind === "demolir" ? new StretchHand(view, net, hooks, "demolir", tool.whole)
+  view.hand = tool.kind === "demolir" ? new StretchHand(view, net, hooks, "demolir", tool.whole, tool.single)
     : tool.kind === "faixa" ? new StretchHand(view, net, hooks, tool.by)
     : tool.kind === "copiar" ? new CopyHand(view, net, hooks)
     : tool.kind === "cena" ? new SceneryHand(view, net, tool.brush, note, () => restart(tool.brush), () => draw()) : null;
@@ -1063,7 +1067,7 @@ function draw() {
     : tool.kind === "nada"
       ? "Nada na mão. Escolha uma via para construir ou clique num cruzamento para editar."
     : tool.kind === "demolir"
-      ? tool.whole ? "Clique numa via sua para demolir ela inteira, de cruzamento a cruzamento." : "Clique num pedaço da via para demolir só ele, ou arraste para pegar mais."
+      ? tool.whole ? "Clique numa via sua para demolir ela inteira, de cruzamento a cruzamento." : tool.single ? `${TOUCH ? "Toque" : "Clique"} na faixa que sai, ou arraste por ela para pegar mais. As outras ficam onde estão.` : `Clique num pedaço da via para demolir só ele, ou arraste para pegar mais.${TOUCH ? "" : " Segure Shift para escolher uma faixa só."}`
     : tool.kind === "faixa"
       ? `${TOUCH ? "Toque no lado" : "Passe o mouse do lado"} da via em que a faixa ${tool.by > 0 ? "entra" : "sai"}${TOUCH ? "" : " e clique"}, ou arraste para pegar mais. Até 3 por sentido.`
     : tool.kind === "copiar"

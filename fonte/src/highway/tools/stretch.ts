@@ -1,5 +1,5 @@
-import { dot, Path, type V } from "../geo";
-import { armKey, lanesIn, lanesOut, MAX_LANES, Net, oneWay, signature, SPEC, withLanes, type Edge, type Node } from "../net";
+import { cross, dist, dot, Path, right, type V } from "../geo";
+import { armKey, lanesIn, lanesOut, lostLeft, MAX_LANES, Net, oneWay, sidesOf, signature, SPEC, withLanes, type Edge, type Node } from "../net";
 import { widenEnds } from "./branch";
 
 /** Via contínua de um cruzamento a outro, mesmo que tenha emendas no meio. */
@@ -109,10 +109,94 @@ export function demolish(net: Net, at: Stretch): string {
   return net.unsound() && "Sobraria um pedaço curto demais. Marque até a ponta.";
 }
 
+/** Faixa de uma ponta da pista: de que lado da corrida ela fica (1 é a direita) e a que distância do eixo está a borda dela. */
+export type Lane = { side: 1 | -1; rim: number };
+
+/** A via foi desenhada no mesmo rumo da corrida? */
+export function sameWay(net: Net, run: Run, e: Edge) {
+  const path = net.path(e);
+  const mid = path.length / 2;
+  return dot(path.dir(mid), run.path.dir(run.path.nearest(path.at(mid)).s)) > 0;
+}
+
+/** A faixa debaixo de `p`. Só as de fora saem, senão ficaria um buraco: no meio da pista vale a borda do mesmo lado. */
+export function laneUnder(net: Net, run: Run, e: Edge, p: V): Lane {
+  const { s } = run.path.nearest(p);
+  const c = run.path.at(s);
+  const lat = cross(run.path.dir(s), { x: p.x - c.x, z: p.z - c.z });
+  const [l, r] = sidesOf(e.cls);
+  const [left, side] = sameWay(net, run, e) ? [l, r] : [r, l];
+  // Na mão dupla a divisa separa os lados; na única, o meio da pista.
+  const k = lat > (oneWay(e.cls) ? (side - left) / 2 : 0) ? 1 : -1;
+  return { side: k, rim: k > 0 ? side : left };
+}
+
+/** Este trecho tem a faixa marcada? Onde ela já saiu, a borda está em outro lugar. */
+export function hasLane(net: Net, run: Run, e: Edge, { side, rim }: Lane) {
+  return Math.abs(sidesOf(e.cls)[sameWay(net, run, e) === side > 0 ? 1 : 0] - rim) < 0.5;
+}
+
+/** Demole uma faixa só; as outras ficam onde estavam. */
+export function demolishLane(net: Net, at: Stretch, lane: Lane): string {
+  const parts = carve(net, at).filter((e) => hasLane(net, at.run, e, lane));
+  if (parts.some((e) => e.ring)) return "A rotatória só sai inteira. Solte o Shift para demolir.";
+  const ends = new Set(parts.flatMap((e) => [e.a, e.b]));
+  // Saídas e entradas que nascem numa faixa, e a via em que cada uma se apoia.
+  const hung = [...ends].flatMap((id) => {
+    const n = net.nodes.get(id)!;
+    const spur = net.spurAt(n);
+    const fork = net.forkAt(n);
+    const list = spur ? [[spur.kid, spur.other.dir] as const] : fork ? fork.kids.map((k) => [k, fork.main.dir] as const) : [];
+    return list.filter(([k]) => dist(k.out.at(0), n) > 0.5).map(([k, dir]) => ({ n: id, p: k.out.at(0), dir }));
+  });
+  const gone: number[] = [];
+  for (let e of parts) {
+    const [go, back] = SPEC[e.cls].lanes;
+    if (go + back === 1) {
+      gone.push(e.id);
+      continue;
+    }
+    const was = SPEC[e.cls].rate;
+    const atRight = sameWay(net, at.run, e) === lane.side > 0;
+    const first = oneWay(e.cls) && !atRight;
+    if (atRight && back && go === 1) {
+      // Sobrou só o sentido contrário: a mão única é sempre desenhada no rumo dos carros.
+      e = net.reverse(e);
+      net.layout();
+      e.cls = withLanes(e.cls, [back, 0]);
+    } else e.cls = oneWay(e.cls) ? withLanes(e.cls, [go - 1, 0], lostLeft(e.cls) + +first) : withLanes(e.cls, atRight ? [go - 1, back] : [go, back - 1]);
+    e.cost *= SPEC[e.cls].rate / was;
+    for (const id of [e.a, e.b]) carry(net, net.nodes.get(id)!, e, false, first);
+  }
+  net.layout();
+  for (const h of hung) {
+    const n = net.nodes.get(h.n)!;
+    const base = net.armsOf(h.n).filter((a) => !gone.includes(a.edge.id)).find((a) => dist(a.out.at(0), n) < 0.5 && dot(a.dir, h.dir) > 0.99);
+    const lat = base && dot(right(base.dir), { x: h.p.x - n.x, z: h.p.z - n.z });
+    if (!base || lat! < -base.left || lat! > base.right) return "Uma saída ou entrada usa esta faixa. Demola ela primeiro, ou pare antes dela.";
+  }
+  for (const id of gone) net.erase(id);
+  for (const id of ends) if (net.nodes.has(id) && !net.nodes.get(id)!.custom) net.dissolve(id);
+  net.layout();
+  return net.unsound() && "Sobraria um pedaço curto demais. Marque um trecho maior ou até a ponta.";
+}
+
 /** Ajustes do cruzamento que sobrevivem quando um braço ganha ou perde faixa. */
-function carry(net: Net, n: Node, edge: Edge, plus: boolean) {
-  const c = n.custom;
+function carry(net: Net, n: Node, edge: Edge, plus: boolean, first = false) {
+  let c = n.custom;
   if (!c) return;
+  // Saiu a faixa da esquerda: as outras andam uma casa na contagem.
+  if (first) {
+    const mine = net.armsOf(n.id).filter((a) => a.edge === edge).map(armKey);
+    const key = (k: string) => (mine.includes(k.slice(0, -1)) ? (+k.slice(-1) ? `${k.slice(0, -1)}${+k.slice(-1) - 1}` : "") : k);
+    const keys = <T>(x: Record<string, T>) => Object.fromEntries(Object.entries(x).map(([k, v]) => [key(k), v]).filter(([k]) => k)) as Record<string, T>;
+    c = n.custom = {
+      ...c, rules: keys(c.rules),
+      // Quem só ia para a faixa que saiu fica com uma saída que não existe, e volta ao padrão logo abaixo.
+      routes: Object.fromEntries(Object.entries(keys(c.routes)).map(([k, list]) => [k, list.map(key)])),
+      phases: c.phases && c.phases.map((p) => ({ ...p, open: p.open.map(key).filter(Boolean) })),
+    };
+  }
   const arms = net.armsOf(n.id);
   for (const a of arms) {
     if (a.edge !== edge || !plus) continue;
