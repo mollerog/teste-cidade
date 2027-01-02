@@ -267,6 +267,23 @@ function opera(m: Mesher, x: number, z: number, keep: Keep) {
   keep(x, z, 24);
 }
 
+/** Igreja barroca: nave branca, duas torres e o adro de pedra. */
+function chapel(m: Mesher, x: number, z: number, keep: Keep) {
+  m.place(x, z);
+  m.box(0, 0, 2, 26, 0.5, 30, "#b7aa94");
+  m.box(0, 0.5, -3, 11, 8, 18, "#f8f3e6");
+  m.roof(0, 8.5, -3, 12, 4, 19, 0, "#a4462e", "#f8f3e6");
+  for (const s of [-1, 1]) {
+    m.box(s * 6.4, 0.5, 5, 4.6, 13, 4.6, "#f8f3e6");
+    m.box(s * 6.4, 9.6, 7.35, 1.4, 2.4, 0.1, "#3a4142");
+    m.rod(s * 6.4, 13.5, 5, 3.4, 0.2, 4.4, "#a4462e", 4);
+    m.box(s * 6.4, 13.4, 5, 5.2, 0.5, 5.2, "#e9b02c");
+  }
+  m.box(0, 0.5, 6.1, 3, 4.4, 0.2, "#2f5d8a");
+  m.place();
+  keep(x, z + 2, 19);
+}
+
 /** Pão de Açúcar, com o Morro da Urca ao lado e o bondinho entre os dois. */
 function sugarloaf(m: Mesher, x: number, z: number) {
   const hill = (cx: number, cz: number, rad: number, height: number) => {
@@ -303,6 +320,20 @@ export function themed(m: Mesher, level: Level, keep: Keep) {
     refinery(m, plant.x, plant.z, keep);
     const stop = out(214, -176);
     station(m, stop.x, stop.z, keep);
+    return;
+  }
+  if (level.theme === "interior") {
+    const stop = out(-215, 158);
+    station(m, stop.x, stop.z, keep);
+    const mill = out(228, -184);
+    refinery(m, mill.x, mill.z, keep);
+    return;
+  }
+  if (level.theme === "ouro") {
+    for (const [x, z] of [[-196, 150], [204, -158], [178, 162]]) {
+      const p = out(x, z);
+      chapel(m, p.x, p.z, keep);
+    }
     return;
   }
   if (level.theme === "cerrado") {
@@ -371,6 +402,10 @@ export function themed(m: Mesher, level: Level, keep: Keep) {
 export function downtown(level: Level, p: V) {
   const spots: [number, number, number][] = level.theme === "serra"
     ? [[-20, -190 - PUSH.z, 0.5], [0, 172 + PUSH.z, 0.35]]
+    : level.theme === "interior"
+    ? [[-40, -180 - PUSH.z, 0.7], [210 + PUSH.x, 130 + PUSH.z, 0.2]]
+    : level.theme === "ouro"
+    ? [[0, 0, 0.05]]
     : level.theme === "cerrado"
     ? [[-190 - PUSH.x / 2, 132 + PUSH.z, 0.5], [210 + PUSH.x, 120 + PUSH.z, 0.4]]
     : level.theme === "pantanal"

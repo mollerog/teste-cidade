@@ -36,6 +36,7 @@ export class Ambient {
     // Depois de um teste as ligações voltam vazias até a próxima mudança.
     if (!g.segs.length && g.net.edges.size) g.survey();
     if (g.segs !== this.segs) this.resettle();
+    g.trainTime += dt;
     this.wait -= dt;
     if (this.wait <= 0 && this.cars.length < this.most) this.spawn();
     for (const c of this.cars) this.drive(c, dt);
@@ -99,7 +100,9 @@ export class Ambient {
     const front = this.place(c, c.len / 2 + 3);
     const blocked = this.cars.some((o) => o !== c && o.id < c.id && near(this.place(o, -o.len / 2), front, o.len / 2 + 2));
     c.held = blocked ? c.held + dt : 0;
-    const want = blocked && c.held < 2 ? 0 : Math.min(way.vmax, heavy ? 11 : 14) * c.pace;
+    // Na cancela, o passeio também espera o trem.
+    const shut = !c.conn && c.seg.tracks.length > 0 && this.game.barrier(c.seg, c) < (c.v * c.v) / 14 + 1.5;
+    const want = shut || (blocked && c.held < 2) ? 0 : Math.min(way.vmax, heavy ? 11 : 14) * c.pace;
     c.v += Math.max(-9 * dt, Math.min(3 * dt, want - c.v));
     c.s += c.v * dt;
     c.run += c.v * dt;

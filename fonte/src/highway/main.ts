@@ -1392,7 +1392,7 @@ function finish() {
   $("fim-titulo").textContent = won ? `${day.name}: a cidade andou` : `A fila chegou a ${cityName(game.lostAt!)}`;
   $("fim-texto").textContent = won
     ? `Passaram ${game.served} veículos.`
-    : `Travou aos ${Math.round(game.clock)} s${game.broken ? ", com um carro quebrado na pista" : game.rain > 0 ? ", debaixo de chuva" : ""}. ${ranking.length ? `Quem segurou a fila de ${cityName(game.lostAt!)} foi o número 1. ${remedy(ranking[0].node)}` : "Pode faltar faixa, outro caminho ou uma sinalização melhor."}`;
+    : `Travou aos ${Math.round(game.clock)} s${game.broken ? ", com um carro quebrado na pista" : game.rain > 0 ? ", debaixo de chuva" : ""}. ${game.railDelay > game.delay * 0.2 ? "A cancela do trem segurou muita gente: passe por cima ou por baixo da linha onde o movimento é maior. " : ""}${ranking.length ? `Quem segurou a fila de ${cityName(game.lostAt!)} foi o número 1. ${remedy(ranking[0].node)}` : "Pode faltar faixa, outro caminho ou uma sinalização melhor."}`;
   $("fim-piores").hidden = !ranking.length;
   $("fim-piores").replaceChildren(...culpritRows((id) => {
     back();

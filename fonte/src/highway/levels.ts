@@ -1,4 +1,5 @@
 import { add, right, unit, type V } from "./geo";
+import type { RailLine } from "./rails";
 
 export type Base = "rua" | "rua-unica" | "avenida" | "avenida-canteiro" | "avenida-unica" | "avenida-tripla" | "rodovia" | "alca" | "rodovia-unica" | "rodovia-tripla" | "rodovia-larga" | "rodovia-quadrupla";
 /**
@@ -51,8 +52,12 @@ export type Level = {
   crossings?: number;
   /** Dali para o sul é mar. */
   sea?: number;
+  /** Linhas de trem no chão. */
+  rails?: RailLine[];
+  /** Cidade tombada: nada de elevado, só chão e túnel. */
+  noViaducts?: boolean;
   /** Cenário em volta da obra; sem valor, o da Grande São Paulo. */
-  theme?: "serra" | "litoral" | "cerrado" | "pantanal" | "amazonia" | "rio";
+  theme?: "serra" | "litoral" | "cerrado" | "pantanal" | "amazonia" | "interior" | "ouro" | "rio";
   /** Áreas alagadas: só viaduto passa por cima; rua, túnel e rotatória não entram. */
   reserves?: { x: number; z: number; r: number }[];
   /** Cruzamentos sem semáforo: só preferência, pare, rotatória e trevo. */

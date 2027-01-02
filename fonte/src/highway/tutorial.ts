@@ -288,6 +288,10 @@ function chapters(s: Stage): Chapter[] {
           "Na tela de início, Campanha mostra as missões. Cada uma tem um desafio próprio:",
           ...MISSIONS.map((m, i) => `${i + 1}. ${m.level.title}: ${m.challenge.toLowerCase()}.`),
         ] },
+        { title: "Trem e cidade tombada", text: [
+          "Em Campinas passa trem. Onde a via cruza o trilho no chão há cancela, e os carros esperam. Com elevado ou túnel ninguém para. Perto do trilho não cabe cruzamento nem ponta de via.",
+          "Em Ouro Preto não se constrói viaduto: só chão e túnel.",
+        ] },
         { title: "Fácil, Médio e Difícil", text: [
           "São três tamanhos do mapa da missão. O Médio tem o dobro da área e o Difícil quatro vezes, com mais cidades ou rodovias de fora. Cada um guarda a própria obra.",
           "O Médio abre com 2 estrelas no Fácil. O Difícil abre com 4 estrelas somando Fácil e Médio.",
