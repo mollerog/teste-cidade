@@ -10,6 +10,7 @@ import { Path, rng, type V } from "./geo";
 import { addClouds, EDGE } from "./clouds";
 import { BUILD, WORLD, type Cls, type Height, type Place } from "./levels";
 import { HeatMap } from "./heat";
+import { lightFor } from "./light";
 import { groundTexture, textured } from "./look";
 import { Mesher } from "./mesher";
 import { cutOf, flips, gapOf, halfOf, laneKey, lanesIn, lanesOut, LANE, laneAt, Net, oneWay, SPEC, type Arm, type Node, type Plan, type Route, type Snap, type Turn } from "./net";
@@ -19,6 +20,7 @@ import { finalGeometry, ghostGeometry, poleSpot, roadGeometry, routeGeometry, tr
 import type { Brush } from "./sandbox";
 import { signAt, type Car, type Traffic } from "./traffic";
 import { Ambient } from "./ambient";
+import { Weather } from "./weather";
 import { plantTrees, townGeometry, treeGeometry, vehicleGeometry, type BodyKind, type Tree, type TreeKind } from "./town";
 
 const PAINTS = ["#f4f1ea", "#d8dadb", "#3b4046", "#b83227", "#2e5f94", "#e3b23a", "#5f7f5a", "#8a8f94"];
@@ -203,7 +205,10 @@ export class View {
   onPlan: (plan: Plan | null) => void = () => {};
   onNote: (text: string) => void = () => {};
   private scene = new Scene();
-  private sun = new DirectionalLight("#ffe6bd", 3.2);
+  private sun = new DirectionalLight();
+  private sky = new HemisphereLight();
+  /** Dia de pico cujo sol está aceso. */
+  private lit = "";
   private paint = textured("obra", { vertexColors: true, roughness: 0.92 });
   private roads = new Mesh(undefined, this.paint);
   private ghost = new Mesh(undefined, new MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.72, side: DoubleSide }));
@@ -218,6 +223,7 @@ export class View {
   private trees: Tree[];
   private treeMesh = new Map<TreeKind, InstancedMesh>();
   private bodies = new Map<BodyKind, InstancedMesh>();
+  private weather: Weather;
   private handles: { node: number; g: Group }[] = [];
   private control = new Group();
   private lamps: { node: Node; key: string; mats: Record<"verde" | "amarelo" | "vermelho", MeshBasicMaterial>; bar: MeshBasicMaterial }[] = [];
@@ -257,13 +263,11 @@ export class View {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
     this.renderer.toneMapping = ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.95;
-    this.clouds = addClouds(this.scene);
+        this.clouds = addClouds(this.scene);
 
-    this.scene.add(new HemisphereLight("#cfe2f5", "#6f6a48", 1.75));
+    this.scene.add(this.sky);
     // A sombra cobre a maquete inteira, também nos mapas maiores.
     const big = Math.max(1, WORLD.x / 340, WORLD.z / 260);
-    this.sun.position.set(-260 * big, 265 * big, -165 * big);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.setScalar(touch ? 2048 : 4096);
     const sc = this.sun.shadow.camera;
@@ -272,6 +276,8 @@ export class View {
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.radius = 2.5;
     this.scene.add(this.sun);
+    this.weather = new Weather(this.scene, this.sun);
+    this.daylight();
 
     const lawn = new Mesh(
       new PlaneGeometry(EDGE.x * 2, EDGE.z * 2).rotateX(-Math.PI / 2),
@@ -397,6 +403,23 @@ export class View {
     new ResizeObserver(() => this.fit()).observe(canvas.parentElement!);
     this.fit();
     this.refresh();
+  }
+
+  /** Acende o sol do dia de pico escolhido; a chuva escurece a partir dele. */
+  private daylight() {
+    const { day } = this.game;
+    const l = lightFor(day.id);
+    this.lit = day.id;
+    // A sombra cobre a maquete inteira, também nos mapas maiores.
+    const big = Math.max(1, WORLD.x / 340, WORLD.z / 260);
+    this.sun.color.set(l.sun);
+    this.sun.position.set(...l.from).multiplyScalar(big);
+    this.sky.color.set(l.sky);
+    this.sky.groundColor.set(l.ground);
+    this.sky.intensity = l.fill;
+    this.renderer.toneMappingExposure = l.exposure;
+    (this.clouds.material as MeshBasicMaterial).color.set(l.clouds);
+    this.weather.base(l.power, l.clouds);
   }
 
   /** A ferramenta atual cuida do mouse? */
@@ -1202,6 +1225,8 @@ export class View {
     const t = this.controls.target;
     t.x = Math.max(-REACH.x, Math.min(REACH.x, t.x));
     t.z = Math.max(-REACH.z, Math.min(REACH.z, t.z));
+    if (g.day.id !== this.lit) this.daylight();
+    this.weather.update(now, g, t);
     this.renderer.render(this.scene, this.camera);
   }
 }

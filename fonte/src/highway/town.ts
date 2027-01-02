@@ -14,6 +14,11 @@ type Spot = { x: number; z: number; r: number };
 function window_(m: Mesher, x: number, y: number, z: number, w = 1.1, h = 1.1) {
   m.box(x, y - 0.12, z, w + 0.3, h + 0.24, 0.1, "#fbf6ea");
   m.box(x, y, z + 0.04, w, h, 0.1, "#3f5a66");
+  // Caixilho em cruz, peitoril e verga.
+  m.box(x, y, z + 0.08, 0.08, h, 0.06, "#e8e2d4");
+  m.box(x, y + h * 0.58, z + 0.08, w, 0.07, 0.06, "#e8e2d4");
+  m.box(x, y - 0.24, z + 0.1, w + 0.46, 0.12, 0.28, "#bdb4a4", "#d9d2c4");
+  m.box(x, y + h + 0.1, z + 0.08, w + 0.4, 0.14, 0.2, "#c9c0b0");
 }
 
 /** Casa de frente para +z, dentro de um lote murado. */
@@ -33,8 +38,25 @@ function house(m: Mesher, x: number, z: number, rot: number, r: () => number) {
   m.box(w * 0.1, 0, front, 1.1, 2.2, 0.16, "#6d4330");
   window_(m, w * 0.34, 1.2, front);
   if (two) for (const k of [-0.28, 0.05, 0.34]) window_(m, w * k, 3.9, front);
+  // Batente, degrau, marquise e maçaneta da porta.
+  m.box(w * 0.1, 2.2, front + 0.04, 1.4, 0.14, 0.14, "#fbf6ea");
+  m.box(w * 0.1, 0, front + 0.35, 1.7, 0.18, 0.7, "#a59d8e", "#b9b1a2");
+  m.box(w * 0.1, 2.5, front + 0.45, 2, 0.12, 0.95, "#8c4432");
+  m.box(w * 0.1 + 0.32, 1.05, front + 0.12, 0.1, 0.1, 0.06, "#d9b45a");
+  if (two) m.box(0, 3.05, -0.6, w + 0.24, 0.2, d + 0.24, "#e8e0d0");
+  // Arbustos no jardim e, de um lado, o ar-condicionado.
+  for (const k of [-4.9, -4, -2.9]) m.blob(k, 0.45, front + 1.6, 0.42 + r() * 0.2, 0.8, "#2f4a20", "#5f8236", r);
+  m.box(w / 2 + 0.2, 1.7, -1.4, 0.4, 0.6, 0.9, "#d8d8d2");
   if (r() < 0.68) {
-    m.roof(0, h, -0.6, w + 1.2, 1.9, d + 1.2, r() < 0.5 ? 2.4 : 0, tile, wall);
+    const hip = r() < 0.5 ? 2.4 : 0;
+    m.roof(0, h, -0.6, w + 1.2, 1.9, d + 1.2, hip, tile, wall);
+    // Beiral, cumeeira e, às vezes, chaminé.
+    m.box(0, h - 0.16, -0.6, w + 1.24, 0.16, d + 1.24, "#e6dccb", "#6a4a3a");
+    m.box(0, h + 1.84, -0.6, w + 1.2 - hip * 2, 0.16, 0.34, "#6f3629");
+    if (r() < 0.35) {
+      m.box(-w * 0.26, h + 0.6, -2, 0.7, 1.7, 0.7, "#b08068");
+      m.box(-w * 0.26, h + 2.3, -2, 0.9, 0.16, 0.9, "#6d655a");
+    }
   } else {
     // Laje com caixa d'água.
     m.box(0, h, -0.6, w + 0.3, 0.5, d + 0.3, "#d9d0bf", "#bdb4a4");
@@ -67,6 +89,14 @@ function shop(m: Mesher, x: number, z: number, rot: number, r: () => number) {
   m.rod(2.6, h, -2, 1, 1.25, 1.6, "#3f86b8", 9);
   m.box(-2.6, h, -1.6, 2.6, 1.3, 2.2, "#9aa0a0");
   m.box(0, 0.3, 5.5, w - 1.4, 2.7, 0.12, "#35505c");
+  // Vitrine dividida, porta, letreiro, cornijas e calha.
+  for (let k = -w / 2 + 1.9; k < w / 2 - 1; k += 1.45) m.box(k, 0.3, 5.58, 0.1, 2.7, 0.08, "#d9d4c8");
+  m.box(0, 0.3, 5.6, 1.3, 2.4, 0.08, "#4a3a30");
+  m.box(0, 3.65, 5.55, w - 1.6, 0.6, 0.14, "#2c3336");
+  for (let i = 0; i < 9; i++) m.box(-2.6 + i * 0.65, 3.8, 5.64, 0.34, 0.3, 0.04, "#e9e2cf");
+  for (let f = 1; f <= floors; f++) m.box(0, 1 + f * 3.1 - 0.22, 0, w + 0.24, 0.2, 11.24, "#d6cdbb");
+  for (const k of [-w / 2 - 0.08, w / 2 + 0.08]) m.box(k, 0, 5.4, 0.16, h, 0.16, "#6f7478");
+  for (let f = 1; f < floors; f++) if (r() < 0.6) m.box(r() < 0.5 ? -2.4 : 2.4, 0.9 + f * 3.1, 5.7, 0.9, 0.55, 0.4, "#d8d8d2");
   const tint = ["#c8442f", "#1f7a6c", "#e0a021", "#2d5f9a"][Math.floor(r() * 4)];
   for (let i = 0; i < 8; i++) {
     const a = -w / 2 + 0.6 + (i * (w - 1.2)) / 8;
@@ -96,6 +126,17 @@ function church(m: Mesher, x: number, z: number, rot: number) {
   m.roof(0, 12, 7.2, 4.6, 3.4, 4.6, 2.3, "#b9573a", "#b9573a");
   m.box(0, 15.2, 7.2, 0.25, 2, 0.25, "#3a3a38");
   m.box(0, 16.2, 7.2, 1.1, 0.25, 0.25, "#3a3a38");
+  // Vitrais e contrafortes dos lados, portal e degraus na frente.
+  for (const s of [-1, 1]) for (let k = -8; k <= 2; k += 3.3) {
+    m.box(s * 4.54, 2, k, 0.1, 2.6, 1.1, "#fbf6ea");
+    m.box(s * 4.6, 2.2, k, 0.1, 2.2, 0.7, "#2f4450");
+    m.box(s * 4.75, 0, k + 1.65, 0.55, 5.6, 0.5, "#e6dfcf", "#b9573a");
+  }
+  m.box(0, 3, 9.38, 2.4, 0.35, 0.2, "#e6dfcf");
+  for (const k of [-1.1, 1.1]) m.box(k, 0, 9.38, 0.3, 3, 0.2, "#e6dfcf");
+  m.box(0, 0, 10, 3.4, 0.35, 1.4, "#b9b1a2", "#cfc8b8");
+  m.box(0, 5.4, 9.33, 1.5, 1.5, 0.1, "#fbf6ea");
+  m.box(0, 5.65, 9.4, 1, 1, 0.08, "#2f4450");
 }
 
 /** Campinho de terra com as duas traves. */
@@ -135,8 +176,25 @@ function tower(m: Mesher, x: number, z: number, rot: number, floors: number, r: 
   const h = 3.4 + floors * 3;
   m.box(0, 3.4, 0, w, h - 3.4, d, wall, "#b8ae9e");
   const stripes = r() < 0.35;
+  const balcony = !stripes && r() < 0.45;
+  // Portaria com marquise.
+  m.box(0, 0, d / 2 + 0.55, 2.6, 2.6, 0.1, "#35505c");
+  m.box(0, 0, d / 2 + 0.62, 0.12, 2.6, 0.06, "#cfc8ba");
+  m.box(0, 2.75, d / 2 + 1.1, 4, 0.2, 1.4, "#5c554b", "#8f877a");
+  for (const s of [-1, 1]) for (const k of [-w / 2, w / 2]) m.box(k, 3.4, s * (d / 2), 0.45, h - 3.4, 0.45, "#cfc6b6");
   for (let f = 0; f < floors; f++) {
     const [y0, y1] = [4.3 + f * 3, 5.9 + f * 3];
+    // Laje aparente a cada andar, caixilhos e, em alguns, sacadas.
+    m.box(0, y0 - 0.9, 0, w + 0.22, 0.18, d + 0.22, "#d9d2c3");
+    for (const s of [-1, 1]) {
+      for (const k of stripes ? [-0.3, -0.15, 0, 0.15, 0.3] : [-0.36, 0, 0.36]) m.box(k * w, y0, s * (d / 2 + 0.09), 0.09, y1 - y0, 0.06, "#e6e0d2");
+      if (!stripes) for (const k of [-0.36, 0, 0.36]) m.box(k * w, y0 - 0.14, s * (d / 2 + 0.12), 2.4, 0.12, 0.24, "#c9c0b0");
+      if (balcony) {
+        m.box(0, y0 - 0.5, s * (d / 2 + 0.55), 2.8, 0.14, 1.1, "#d9d2c3");
+        m.box(0, y0 - 0.36, s * (d / 2 + 1.07), 2.8, 0.8, 0.08, "#5d6b70");
+        for (const k of [-1.38, 1.38]) m.box(k, y0 - 0.36, s * (d / 2 + 0.55), 0.08, 0.8, 1.05, "#5d6b70");
+      }
+    }
     for (const s of [-1, 1]) {
       const face = (ax: number, bx: number) => {
         const q: P3[] = [[ax, y0, s * (d / 2 + 0.05)], [bx, y0, s * (d / 2 + 0.05)], [bx, y1, s * (d / 2 + 0.05)], [ax, y1, s * (d / 2 + 0.05)]];
@@ -152,6 +210,17 @@ function tower(m: Mesher, x: number, z: number, rot: number, floors: number, r: 
     }
   }
   m.box(0, h, 0, w * 0.45, 2.4, d * 0.45, "#a79d8d");
+  // Platibanda e máquinas de ar na cobertura.
+  for (const s of [-1, 1]) {
+    m.box(0, h, s * (d / 2 - 0.1), w, 0.6, 0.2, wall, "#e6dfd0");
+    m.box(s * (w / 2 - 0.1), h, 0, 0.2, 0.6, d, wall, "#e6dfd0");
+  }
+  for (let i = 0; i < 3; i++) {
+    const [ax, az] = [-w * 0.32 + i * 1.5, d * 0.34];
+    m.box(ax, h, az, 1.1, 0.7, 1, "#b9bdbc", "#d3d6d4");
+    m.rod(ax, h + 0.7, az, 0.35, 0.35, 0.12, "#4d5254", 8);
+  }
+  m.rod(-w * 0.15, h + 2.4, -d * 0.1, 0.07, 0.05, 2.6, "#6f7478", 4);
   if (r() < 0.5) m.rod(w * 0.28, h, -d * 0.2, 1, 1.2, 1.6, "#3f86b8", 9);
   if (floors > 11) m.rod(0, h + 2.4, 0, 0.16, 0.06, 8, "#b83227", 5);
 }
@@ -511,78 +580,129 @@ export function plantTrees(taken: Spot[], net: Net): Tree[] {
 
 export type BodyKind = "hatch" | "sedan" | "picape" | "moto" | "onibus" | "caminhao";
 
+/** Sólido convexo: o perfil de lado (x, y), em sentido anti-horário, esticado na largura; `w` muda com a altura. */
+function prism(m: Mesher, pts: [number, number][], w: (y: number) => number, color: string, z = 0) {
+  const side = (p: [number, number], s: number): P3 => [p[0], p[1], z + s * w(p[1])];
+  for (let i = 0; i < pts.length; i++) {
+    const [p, q] = [pts[i], pts[(i + 1) % pts.length]];
+    m.quad(side(p, 1), side(p, -1), side(q, -1), side(q, 1), color);
+  }
+  for (let i = 2; i < pts.length; i++) {
+    m.tri(side(pts[0], 1), side(pts[i - 1], 1), side(pts[i], 1), color);
+    m.tri(side(pts[0], -1), side(pts[i], -1), side(pts[i - 1], -1), color);
+  }
+}
+
 /** Veículos de frente para +x, com o centro na origem. Branco vira a cor sorteada. */
 export function vehicleGeometry(kind: BodyKind) {
   const m = new Mesher();
   const paint = "#ffffff";
-  const glass = "#24343d";
-  const wheel = "#1b1b1d";
-  const wheels = (xs: number[], w: number, r: number) => {
-    for (const x of xs) for (const s of [-1, 1]) m.box(x, 0.02, s * w, r * 2, r * 2, 0.28, wheel);
+  const glass = "#1c2b35";
+  const tyre = "#141416";
+  const trim = "#2a2d30";
+  const rim = "#a9aeb2";
+  /** Roda redonda com calota. */
+  const wheel = (x: number, z: number, r: number) => {
+    const ring = (rad: number) => Array.from({ length: 10 }, (_, i): [number, number] => [x + Math.cos((i / 5) * Math.PI) * rad, r + 0.02 + Math.sin((i / 5) * Math.PI) * rad]);
+    prism(m, ring(r), () => 0.15, tyre, z);
+    prism(m, ring(r * 0.56), () => 0.17, rim, z);
   };
-  const cabin = (x0: number, x1: number, y: number, h: number, w: number, rake0: number, rake1: number) => {
-    const t = w * 0.8;
-    const A = (x: number, yy: number, z: number): [number, number, number] => [x, yy, z];
-    const [b0, b1, t0, t1, top] = [x0, x1, x0 + rake0, x1 - rake1, y + h];
-    m.quad(A(b1, y, w), A(b1, y, -w), A(t1, top, -t), A(t1, top, t), glass);
-    m.quad(A(b0, y, -w), A(b0, y, w), A(t0, top, t), A(t0, top, -t), glass);
-    m.quad(A(b0, y, w), A(b1, y, w), A(t1, top, t), A(t0, top, t), glass);
-    m.quad(A(b1, y, -w), A(b0, y, -w), A(t0, top, -t), A(t1, top, -t), glass);
-    m.box((t0 + t1) / 2, top, 0, t1 - t0 + 0.1, 0.07, t * 2 + 0.1, paint);
+  const wheels = (xs: number[], z: number, r: number) => {
+    for (const x of xs) for (const s of [-1, 1]) wheel(x, s * z, r);
   };
-  const lamps = (x: number, w: number, y: number) => {
+  const lamps = (front: number, back: number, w: number, y: number) => {
     for (const s of [-1, 1]) {
-      m.box(x, y, s * w, 0.08, 0.2, 0.38, "#fff3c0");
-      m.box(-x, y, s * w, 0.08, 0.2, 0.38, "#d1281e");
+      m.box(front, y, s * w, 0.08, 0.17, 0.36, "#fff3c0");
+      m.box(back, y, s * w, 0.08, 0.17, 0.36, "#d1281e");
     }
+    m.box(front, y - 0.22, 0, 0.06, 0.13, 0.5, "#e8e8e4");
+    m.box(back, y - 0.18, 0, 0.06, 0.13, 0.5, "#e8e8e4");
   };
-  /** Carroceria com as quinas de cima e as pontas chanfradas, para o carro não parecer um bloco. */
-  const hull = (y0: number, y1: number, x: number, z: number, cut: number) => {
-    const mid = y1 - cut;
-    m.box(0, y0, 0, x * 2, mid - y0, z * 2, paint);
-    const [a, b]: [P3[], P3[]] = [
-      [[-x, mid, z], [x, mid, z], [x, mid, -z], [-x, mid, -z]],
-      [[-x + cut * 1.6, y1, z - cut], [x - cut * 1.6, y1, z - cut], [x - cut * 1.6, y1, -z + cut], [-x + cut * 1.6, y1, -z + cut]],
-    ];
-    for (let i = 0; i < 4; i++) m.quad(a[i], a[(i + 1) % 4], b[(i + 1) % 4], b[i], paint);
-    m.quad(b[0], b[1], b[2], b[3], paint);
+  const mirrors = (x: number, y: number, w: number) => {
+    for (const s of [-1, 1]) m.box(x, y, s * (w + 0.1), 0.16, 0.16, 0.24, paint);
+  };
+  /** Cabine: vidro inclinado, colunas e teto da cor do carro. `a`..`d` são as pontas na base e no teto. */
+  const cabin = (a: number, b: number, c: number, d: number, y0: number, y1: number, w: number, posts: number[]) => {
+    const wide = (y: number) => w - ((y - y0) / (y1 - y0)) * 0.17;
+    prism(m, [[a, y0], [d, y0], [c, y1], [b, y1]], wide, glass);
+    prism(m, [[b - 0.04, y1], [c + 0.04, y1], [c - 0.06, y1 + 0.09], [b + 0.06, y1 + 0.09]], () => wide(y1) + 0.02, paint);
+    for (const x of posts) prism(m, [[x - 0.06, y0], [x + 0.06, y0], [x + 0.04, y1], [x - 0.08, y1]], (y) => wide(y) + 0.015, paint);
+    // Quinas da frente e de trás.
+    for (const s of [-1, 1]) for (const [lo, hi] of [[d, c], [a, b]]) {
+      const q: P3[] = [[lo - 0.07, y0, s * (wide(y0) + 0.012)], [lo + 0.02, y0, s * (wide(y0) + 0.012)], [hi + 0.02, y1, s * (wide(y1) + 0.012)], [hi - 0.07, y1, s * (wide(y1) + 0.012)]];
+      if (s > 0) m.quad(q[0], q[1], q[2], q[3], paint);
+      else m.quad(q[1], q[0], q[3], q[2], paint);
+    }
   };
   if (kind === "onibus") {
-    m.box(0, 0.4, 0, 9.9, 2.6, 2.5, paint);
-    m.box(0, 0.4, 0, 9.94, 0.5, 2.54, "#2c6f8f");
-    m.box(0, 1.65, 0, 9.3, 0.85, 2.56, glass);
-    m.box(4.95, 1.3, 0, 0.08, 1.3, 2.2, glass);
-    m.box(-1.5, 3, 0, 2.4, 0.3, 1.5, "#c8ccc8");
+    prism(m, [[-4.95, 0.5], [4.85, 0.5], [4.97, 1], [4.9, 2.75], [4.6, 3.05], [-4.8, 3.05], [-4.97, 2.8]], () => 1.25, paint);
+    m.box(0, 0.4, 0, 9.96, 0.36, 2.54, trim);
+    m.box(0, 0.98, 0, 9.96, 0.16, 2.53, "#2c6f8f");
+    m.box(-0.2, 1.6, 0, 8.9, 0.95, 2.53, glass);
+    for (let x = -3.9; x <= 3.6; x += 1.25) m.box(x, 1.6, 0, 0.12, 0.95, 2.56, paint);
+    // Portas do lado direito e para-brisa.
+    for (const x of [-0.6, 4.1]) {
+      m.box(x, 0.55, 1.26, 0.95, 2, 0.04, glass);
+      m.box(x, 0.55, 1.285, 0.07, 2, 0.02, trim);
+    }
+    m.box(4.93, 1.35, 0, 0.1, 1.25, 2.2, glass);
+    m.box(4.9, 2.68, 0, 0.14, 0.24, 1.5, "#f0a92a");
+    m.box(-1.5, 3.05, 0, 2.8, 0.26, 1.6, "#c8ccc8");
+    for (const x of [-2.3, -0.8]) m.rod(x, 3.31, 0, 0.42, 0.42, 0.05, "#5b6164", 10);
+    m.box(2.4, 3.05, 0, 1.1, 0.1, 1.1, "#dfe2df");
+    mirrors(4.75, 2.1, 1.28);
     wheels([-3.1, 3.2], 1.14, 0.48);
-    lamps(4.98, 0.85, 0.75);
+    lamps(4.99, -4.99, 0.85, 0.75);
   } else if (kind === "caminhao") {
-    m.box(-1, 0.75, 0, 6.6, 2.7, 2.5, "#e9e4da", "#f4f1ea");
-    m.box(-1, 1.6, 0, 6.64, 0.6, 2.54, paint);
-    m.box(0, 0.4, 0, 8.8, 0.4, 1.6, "#3a3d40");
-    m.box(3.6, 0.5, 0, 1.8, 2, 2.4, paint);
-    m.box(3.75, 1.45, 0, 1.62, 0.8, 2.44, glass);
-    wheels([-3.2, -1.9, 3.3], 1.1, 0.46);
-    lamps(4.5, 0.85, 0.7);
+    // Baú com frisos, chassi e cavalo com para-brisa inclinado.
+    m.box(-1, 0.95, 0, 6.6, 2.5, 2.5, "#e9e4da", "#f4f1ea");
+    for (let x = -3.9; x <= 2; x += 0.72) m.box(x, 1, 0, 0.07, 2.4, 2.54, "#cdc8bd");
+    m.box(-1, 1.5, 0, 6.64, 0.5, 2.56, paint);
+    m.box(-4.32, 1, 0, 0.04, 2.35, 0.06, trim);
+    m.box(0, 0.6, 0, 8.8, 0.35, 1.5, trim);
+    prism(m, [[2.7, 0.65], [4.45, 0.65], [4.52, 1.45], [4.2, 2.55], [3.9, 2.75], [2.7, 2.75]], () => 1.2, paint);
+    prism(m, [[3.5, 1.6], [4.505, 1.6], [4.24, 2.42], [3.5, 2.42]], () => 1.215, glass);
+    m.box(4.52, 0.55, 0, 0.16, 0.34, 2.4, trim);
+    m.box(4.52, 0.98, 0, 0.06, 0.4, 1.2, "#4d5356");
+    for (const s of [-1, 1]) {
+      m.box(4.15, 1.5, s * 1.42, 0.14, 0.6, 0.18, trim);
+      m.box(-3.75, 0.25, s * 1.1, 0.08, 0.5, 0.42, tyre);
+      m.box(0.9, 0.5, s * 0.95, 1.3, 0.45, 0.4, "#6d7478");
+    }
+    wheels([-3.15, -2.1, 3.5], 1.08, 0.48);
+    lamps(4.61, -4.32, 0.85, 0.65);
   } else if (kind === "moto") {
-    m.box(0, 0.35, 0, 1.5, 0.4, 0.34, paint);
-    m.box(0.78, 0, 0, 0.6, 0.6, 0.16, wheel);
-    m.box(-0.78, 0, 0, 0.6, 0.6, 0.16, wheel);
-    m.box(-0.1, 0.72, 0, 0.42, 0.7, 0.5, "#37485c");
-    m.box(-0.02, 1.42, 0, 0.34, 0.34, 0.34, "#e8c22c");
-    m.box(0.55, 0.85, 0, 0.1, 0.1, 0.8, "#333333");
-    m.box(-0.75, 0.72, 0, 0.5, 0.5, 0.5, "#c33a2a");
+    wheel(0.76, 0, 0.32);
+    wheel(-0.76, 0, 0.32);
+    prism(m, [[-0.75, 0.55], [0.35, 0.45], [0.62, 0.9], [0.15, 0.98], [-0.7, 0.82]], () => 0.17, paint);
+    m.box(-0.35, 0.86, 0, 0.7, 0.14, 0.26, trim);
+    m.box(0.05, 0.35, 0, 0.6, 0.28, 0.3, "#6d7478");
+    for (const s of [-1, 1]) m.box(-0.05, 0.6, s * 0.18, 0.18, 0.5, 0.14, "#2c3a4a");
+    prism(m, [[-0.35, 0.98], [0.02, 0.98], [0.28, 1.55], [-0.12, 1.6]], () => 0.24, "#37485c");
+    for (const s of [-1, 1]) m.box(0.3, 1.25, s * 0.26, 0.42, 0.1, 0.1, "#37485c");
+    m.blob(0.12, 1.8, 0, 0.21, 1, "#c99a14", "#f0cf3a", rng(3));
+    m.box(0.55, 1, 0, 0.08, 0.08, 0.8, trim);
+    m.box(-0.75, 0.9, 0, 0.5, 0.46, 0.5, "#c33a2a");
+    m.box(0.86, 0.72, 0, 0.1, 0.16, 0.18, "#fff3c0");
   } else {
     const w = 0.9;
-    hull(0.3, 0.88, 2.1, w, 0.18);
-    if (kind === "hatch") cabin(-2, 1.05, 0.85, 0.66, w - 0.06, 0.35, 0.75);
-    if (kind === "sedan") cabin(-1.45, 1.05, 0.85, 0.6, w - 0.06, 0.6, 0.75);
+    // Carroceria: para-choques arredondados e capô que desce.
+    const nose = kind === "picape" ? 0.98 : 0.86;
+    prism(m, [[-2.02, 0.28], [2.02, 0.28], [2.13, 0.5], [2.06, nose - 0.14], [1.45, nose], [-2, 0.96], [-2.11, 0.72], [-2.11, 0.46]], (y) => (y > 0.8 ? w - 0.07 : y < 0.35 ? w - 0.05 : w), paint);
+    m.box(0, 0.24, 0, 4.16, 0.2, w * 2 - 0.06, trim);
+    m.box(2.11, 0.48, 0, 0.06, 0.2, 1.1, "#3a3f43");
+    for (const x of [-1.32, 1.32]) for (const s of [-1, 1]) m.box(x, 0.28, s * (w - 0.02), 0.86, 0.46, 0.06, trim);
+    if (kind === "hatch") cabin(-2, -1.72, 0.25, 1.05, 0.9, 1.48, w - 0.08, [-0.5]);
+    if (kind === "sedan") cabin(-1.5, -0.95, 0.3, 1.08, 0.91, 1.44, w - 0.08, [-0.28]);
     if (kind === "picape") {
-      cabin(-0.5, 1.15, 0.95, 0.68, w - 0.06, 0.2, 0.6);
-      m.box(0, 0.7, 0, 4.2, 0.25, w * 2, paint);
-      m.box(-1.3, 0.96, 0, 1.4, 0.03, w * 1.6, "#2d2d30");
+      cabin(-0.48, -0.32, 0.6, 1.2, 0.94, 1.6, w - 0.08, [0.16]);
+      m.box(-1.3, 0.96, 0, 1.4, 0.04, w * 1.55, trim);
+      for (const s of [-1, 1]) m.box(-1.3, 0.96, s * (w - 0.12), 1.5, 0.18, 0.1, paint);
+      m.box(-2.02, 0.96, 0, 0.1, 0.18, w * 1.7, paint);
     }
-    wheels([-1.3, 1.3], w - 0.08, 0.32);
-    lamps(2.1, 0.62, 0.55);
+    mirrors(0.95, 0.98, w - 0.06);
+    wheels([-1.32, 1.32], w - 0.09, 0.34);
+    lamps(2.1, -2.12, 0.6, 0.62);
   }
   return m.build();
 }
