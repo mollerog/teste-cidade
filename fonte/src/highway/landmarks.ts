@@ -1,5 +1,6 @@
-import { dist, rng, type V } from "./geo";
+import { dist, Path, rng, type V } from "./geo";
 import { PUSH, WORLD, type Level } from "./levels";
+import { bezierLine } from "./net";
 import type { Mesher, P3 } from "./mesher";
 import { CELL, type Relief } from "./relief";
 
@@ -250,6 +251,22 @@ export function wetlands(m: Mesher, level: Level, keep: Keep) {
   m.place();
 }
 
+/** Teatro Amazonas: o casarão rosado e a cúpula nas cores da bandeira. */
+function opera(m: Mesher, x: number, z: number, keep: Keep) {
+  m.place(x, z);
+  m.box(0, 0, 0, 44, 0.4, 34, "#c9b79c");
+  m.box(0, 0.4, 0, 30, 10, 22, "#d98b7c");
+  m.roof(0, 10.4, 0, 31, 4, 23, 14, "#8a4a3a", "#d98b7c");
+  for (let a = -10; a <= 10; a += 5) m.rod(a, 0.4, 13, 0.6, 0.6, 7, "#fbfaf5", 8);
+  m.box(0, 7.4, 12.6, 24, 1.4, 2.2, "#fbfaf5");
+  m.rod(0, 13, -2, 7, 7, 3, "#f4f2ea", 16);
+  const tints = ["#2f8f4e", "#e9b02c", "#2f6aa8"];
+  for (let i = 0; i < 6; i++) m.rod(0, 16 + i * 1.2, -2, 7 * Math.cos(i * 0.26), 7 * Math.cos((i + 1) * 0.26), 1.2, tints[i % 3], 16);
+  m.rod(0, 23, -2, 0.5, 0.1, 3.5, "#e9b02c", 6);
+  m.place();
+  keep(x, z, 24);
+}
+
 /** Marcos de cada missão que não é a Grande São Paulo. */
 export function themed(m: Mesher, level: Level, keep: Keep) {
   // O que está ao norte da obra recua com ela nos mapas maiores.
@@ -271,6 +288,18 @@ export function themed(m: Mesher, level: Level, keep: Keep) {
   if (level.theme === "pantanal") {
     const farm = out(-220, 170);
     ranch(m, farm.x, farm.z, keep);
+    return;
+  }
+  if (level.theme === "amazonia") {
+    const house_ = out(-205, 160);
+    opera(m, house_.x, house_.z, keep);
+    // Barcos no meio do Rio Negro, longe das pontas.
+    const water = new Path(bezierLine(level.river.line));
+    for (const [i, k] of [0.22, 0.4, 0.63, 0.8].entries()) {
+      const s = water.length * k;
+      const p = water.at(s), d = water.dir(s);
+      sail(m, p.x, p.z + (i % 2 ? 11 : -11), Math.atan2(-d.z, d.x));
+    }
     return;
   }
   const shore = level.sea!;
@@ -301,6 +330,8 @@ export function downtown(level: Level, p: V) {
     ? [[-190 - PUSH.x / 2, 132 + PUSH.z, 0.5], [210 + PUSH.x, 120 + PUSH.z, 0.4]]
     : level.theme === "pantanal"
     ? [[100, 170 + PUSH.z, 0.1]]
+    : level.theme === "amazonia"
+    ? [[-50, -175 - PUSH.z, 0.7], [140 + PUSH.x / 2, -150 - PUSH.z, 0.2]]
     : [[-120 - PUSH.x / 2, 150 + PUSH.z, 1], [140 + PUSH.x / 2, 150 + PUSH.z, 0.9]];
   return Math.max(...spots.map(([x, z, top]) => top - Math.hypot((p.x - x) / (190 + PUSH.x), (p.z - z) / 110)));
 }
