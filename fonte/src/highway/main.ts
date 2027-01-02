@@ -78,8 +78,8 @@ function restart(brush: Brush) {
   location.reload();
 }
 const SCENERY: Record<Brush, string> = {
-  cidade: "Clique onde fica a cidade. A tecla R gira a saída de 15 em 15 graus. Até 8 cidades.",
-  rodovia: "Aponte para uma beira do mapa: a rodovia entra por ali e traz trânsito de fora. A tecla R inclina. Até 6.",
+  cidade: "Clique onde fica a cidade. R gira a saída, Shift+R gira ao contrário. Clique numa cidade pronta para girar ela.",
+  rodovia: "Aponte para uma beira do mapa: a rodovia entra por ali e traz trânsito de fora. R inclina, Shift+R inclina ao contrário. Clique numa pronta para girar ela.",
   rio: "Clique nos pontos por onde o rio passa e depois em Terminar rio. Um rio novo troca o antigo.",
   arvores: "Cada clique planta um grupo de árvores.",
   apagar: "Clique numa cidade, rodovia de fora, árvores ou rio para apagar.",
@@ -666,7 +666,8 @@ const OPTIONS = {
   cena: [
     ...BRUSHES.map(([brush, name, icon]) => tool(name, icon, setTool({ kind: "cena", brush }))),
     tool("Terminar rio", ICON.manter, () => (view.hand as SceneryHand).finishRiver()),
-    spin(tool("Girar", ICON.girarE, () => (view.hand as SceneryHand).turn(-1)), "["), spin(tool("Girar", ICON.girarD, () => (view.hand as SceneryHand).turn(1)), "] ou R"),
+    spin(tool("Girar", ICON.girarE, () => (view.hand as SceneryHand).turn(-1)), "["), spin(tool("Girar", ICON.girarD, () => (view.hand as SceneryHand).turn(1)), "R"),
+    tool("Confirmar", ICON.manter, () => (view.hand as SceneryHand).apply()),
   ],
 };
 OPTIONS.copiar.forEach((b, i) => b.setAttribute("aria-label", ["Girar à esquerda", "Girar à direita", "Espelhar os lados", "Espelhar em cima e embaixo"][i]));
@@ -677,7 +678,8 @@ function options() {
   BRUSHES.forEach(([brush], i) => press(OPTIONS.cena[i], t.kind === "cena" && t.brush === brush));
   const brush = t.kind === "cena" ? t.brush : "";
   OPTIONS.cena[5].hidden = brush !== "rio";
-  OPTIONS.cena[6].hidden = OPTIONS.cena[7].hidden = brush !== "cidade" && brush !== "rodovia";
+  // Girar pela barra só com algo escolhido; antes do clique, é na tecla R.
+  for (const b of OPTIONS.cena.slice(6)) b.hidden = !(view.hand instanceof SceneryHand && view.hand.picked);
   press(OPTIONS.faixa[0], t.kind === "faixa" && t.by === 1);
   press(OPTIONS.faixa[1], t.kind === "faixa" && t.by === -1);
   press(OPTIONS.demolir[0], t.kind === "demolir" && !t.whole);
@@ -990,7 +992,8 @@ addEventListener("keydown", (e) => {
   if (e.key === "Escape") goBack();
   if (view.hand instanceof SceneryHand && !e.ctrlKey && !e.metaKey && !e.altKey) {
     if (e.key === "[") view.hand.turn(-1);
-    if (e.key === "]" || e.code === "KeyR") view.hand.turn(1);
+    if (e.key === "]") view.hand.turn(1);
+    if (e.code === "KeyR") view.hand.turn(e.shiftKey ? -1 : 1);
   }
   if (view.tool.kind === "copiar" && copier()?.clip && !e.ctrlKey && !e.metaKey) {
     if (e.key === "[") copier().turn(-1);
@@ -1013,7 +1016,7 @@ function grip() {
   view.hand = tool.kind === "demolir" ? new StretchHand(view, net, hooks, "demolir", tool.whole)
     : tool.kind === "faixa" ? new StretchHand(view, net, hooks, tool.by)
     : tool.kind === "copiar" ? new CopyHand(view, net, hooks)
-    : tool.kind === "cena" ? new SceneryHand(view, net, tool.brush, note, () => restart(tool.brush)) : null;
+    : tool.kind === "cena" ? new SceneryHand(view, net, tool.brush, note, () => restart(tool.brush), () => draw()) : null;
   was?.cancel();
 }
 view.widener = new StretchHand(view, net, hooks, 1);

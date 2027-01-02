@@ -213,9 +213,13 @@ export class Net {
   /** Mapa livre: põe as cidades novas numa obra salva e solta as vias das que saíram. */
   syncPlaces() {
     const lines = this.level.places.map((p) => new Path(p.line));
-    const known = (id?: string) => this.level.places.some((p) => p.id === id);
+    // Cidade ou rodovia girada conta como nova: a avenida antiga sai.
+    const known = (n: Node) => {
+      const i = this.level.places.findIndex((p) => p.id === n.place);
+      return i >= 0 && [...this.edges.values()].every((e) => (e.a !== n.id && e.b !== n.id) || lines[i].nearest(this.path(e).at(this.path(e).length / 2)).d < 1);
+    };
     for (const n of [...this.nodes.values()]) {
-      if (!n.place || known(n.place)) continue;
+      if (!n.place || known(n)) continue;
       for (const e of [...this.edges.values()]) if (e.a === n.id || e.b === n.id) this.edges.delete(e.id);
       this.nodes.delete(n.id);
     }
