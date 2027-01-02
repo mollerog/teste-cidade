@@ -14,6 +14,7 @@ Abra o `index.html` da raiz com dois cliques. É um arquivo só e não precisa d
 
    Cruzar outra via no chão abre um cruzamento sozinho.
    Uma via de mão única pode sair do centro da outra ou de uma faixa, em qualquer ângulo. Segure Shift para ela não encaixar na via e ficar solta ao lado.
+   Com **Demolir**, um clique tira um pedaço da via. Segure Shift, ou escolha **Só uma faixa**, para tirar só a faixa debaixo do mouse.
 3. Clique num cruzamento para editar:
    - **Rotas**: para quais faixas cada faixa pode ir. Se ninguém mais atravessa, o cruzamento some e a via passa direto.
    - **Preferência**: qual faixa passa direto, cede a vez ou para sempre.

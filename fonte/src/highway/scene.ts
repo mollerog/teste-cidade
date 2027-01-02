@@ -168,11 +168,13 @@ const REACH = { x: Math.max(230, BUILD.x), z: Math.max(170, BUILD.z) };
 const STEP = Math.PI / 12;
 
 export type Draw = "reta" | "curva" | "arco" | "rotatoria";
-export type Tool = { kind: "via"; cls: Cls; level: Height; draw: Draw } | { kind: "trocar"; cls: Cls } | { kind: "demolir"; whole: boolean } | { kind: "faixa"; by: 1 | -1 } | { kind: "copiar" } | { kind: "cena"; brush: Brush } | { kind: "nada" };
+export type Tool = { kind: "via"; cls: Cls; level: Height; draw: Draw } | { kind: "trocar"; cls: Cls } | { kind: "demolir"; whole: boolean; /** Uma faixa de cada vez, como com o Shift apertado. */ single?: boolean } | { kind: "faixa"; by: 1 | -1 } | { kind: "copiar" } | { kind: "cena"; brush: Brush } | { kind: "nada" };
 /** Ferramenta que trata o próprio mouse no mapa. */
 export interface Hand {
   /** O que o clique faria agora. */
   readonly tip: string;
+  /** O que o clique faria com o Shift apertado. */
+  readonly more?: string;
   /** Há um passo a desfazer com o botão direito. */
   readonly busy: boolean;
   /** Arrastar é da ferramenta, não da câmera. */
@@ -198,6 +200,8 @@ export class View {
   /** Ferramenta emprestada pelo Construir quando o mouse está na beira de uma via: ela ganha uma faixa. */
   widener: (Hand & { beside(p: V): boolean }) | null = null;
   private shift = false;
+  /** Último movimento do mouse no mapa, para o Shift valer sem precisar mexer nele. */
+  private moved: PointerEvent | null = null;
   /** Ajudas de encaixe. */
   aids = { ligar: true, guias: true, angulo: false, grade: false, emendar: true };
   /** Em que o ponto sob o mouse encaixou, em palavras; vazio quando está solto. */
@@ -350,10 +354,19 @@ export class View {
       // Com dois dedos é câmera, não obra.
       if (!e.isPrimary) this.down = null;
       if (e.isPrimary && e.button === 0) this.lend(this.at(e), e);
-      if (this.down && this.handy) this.hand!.down?.(e, this.at(e));
+      if (this.down && this.handy) {
+        this.hand!.down?.(e, this.at(e));
+        // Vale já no primeiro movimento: com Shift, arrastar giraria a câmera no meio da obra.
+        this.controls.enablePan = this.controls.enableRotate = !this.hand!.grabs;
+      }
       else if (!e.isPrimary && this.hand?.grabs) this.hand.cancel();
     });
-    canvas.addEventListener("pointermove", (e) => this.move(e));
+    canvas.addEventListener("pointermove", (e) => this.move((this.moved = e)));
+    for (const type of ["keydown", "keyup"] as const) addEventListener(type, (k) => {
+      const e = this.moved;
+      if (k.key !== "Shift" || k.repeat || !e || e.pointerType === "touch" || !this.handy) return;
+      this.move(new PointerEvent("pointermove", { clientX: e.clientX, clientY: e.clientY, pointerType: e.pointerType, buttons: e.buttons, shiftKey: type === "keydown" }));
+    });
     canvas.addEventListener("pointerup", (e) => {
       if (!this.down || !e.isPrimary) return;
       const still = Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) < 8;
@@ -367,6 +380,7 @@ export class View {
       if (this.hand?.grabs) this.hand.cancel();
     });
     canvas.addEventListener("pointerleave", () => {
+      this.moved = null;
       this.over = null;
       // Sem centro marcado, a prévia da rotatória só existe debaixo do mouse.
       if (!this.from && this.plan?.ring) this.cancel();
@@ -698,6 +712,7 @@ export class View {
       return;
     }
     this.controls.enablePan = !(this.down?.touch && this.from) && !this.hand?.grabs;
+    this.controls.enableRotate = !this.hand?.grabs;
     if (this.hand) {
       this.spot.visible = false;
       this.over = this.hand.move(p, e) ? "via" : null;
@@ -1151,6 +1166,7 @@ export class View {
     this.model.visible = this.hasModel && building && this.selected === null && (this.over !== null || this.modelHeld);
     this.over3.visible &&= building && this.selected === null;
     this.controls.enablePan = !(this.down?.touch && this.from) && !(this.handy && this.hand!.grabs);
+    this.controls.enableRotate = !(this.handy && this.hand!.grabs);
     if (!building) this.spot.visible = this.ghost.visible = false;
     // Na obra, com a aba Semáforo aberta, as luzes mostram a fase que está sendo editada.
     const shown = building && this.selected !== null && this.sheet.tab === "sinal" ? this.net.nodes.get(this.selected) : undefined;

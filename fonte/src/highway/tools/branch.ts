@@ -97,7 +97,7 @@ function join(net: Net, n: Node, side: Side, leaving: boolean, heading: V, strip
     const line = run.path.cut(st.s0, st.s1);
     const flows = atEnd === leaving;
     const tip = atEnd ? st.s0 > 1 : st.s1 < run.path.length - 1;
-    const inner = Math.abs(sidesOf(edge.cls)[oneWay(edge.cls) || side.k > 0 ? 1 : 0]);
+    const inner = sidesOf(edge.cls)[oneWay(edge.cls) || side.k > 0 ? 1 : 0];
     strips.push({ pts: flows ? line : line.reverse(), from: inner, to: inner + extra * LANE, open: leaving && tip, close: !leaving && tip });
     for (let i = 0; i < extra; i++) {
       const again = i ? runOf(net, wide(at!).edge.id)! : run;

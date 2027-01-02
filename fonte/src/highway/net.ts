@@ -29,6 +29,10 @@ const BASE: Record<Base, Spec> = {
   "rodovia-tripla": { name: "Única, 3 faixas", group: "Rodovia", lanes: [3, 0], median: 0, speed: 22, rate: 8.5, tight: 26 },
 };
 export const baseOf = (c: Cls) => c.split("~")[0] as Base;
+/** Números depois do til: faixas de ida, de volta e as que saíram pela esquerda. */
+const tuned = (c: Cls) => c.split("~")[1]?.split("-").map(Number);
+/** Faixas que esta via de mão única já perdeu pela esquerda. */
+export const lostLeft = (c: Cls) => tuned(c)?.[2] ?? 0;
 const made = new Map<string, Spec>();
 /** Os tipos do menu e, sob demanda, as variações com faixa a mais ou a menos. */
 export const SPEC = new Proxy(BASE, {
@@ -37,7 +41,7 @@ export const SPEC = new Proxy(BASE, {
     if (c in menu) return menu[c as Base];
     if (!made.has(c)) {
       const spec = menu[baseOf(c as Cls)];
-      const lanes = c.split("~")[1]?.split("-").map(Number) as [number, number] | undefined;
+      const lanes = tuned(c as Cls)?.slice(0, 2) as [number, number] | undefined;
       if (!spec || !lanes) return undefined;
       made.set(c, { ...spec, lanes, rate: (spec.rate * (lanes[0] + lanes[1])) / (spec.lanes[0] + spec.lanes[1]) });
     }
@@ -45,25 +49,30 @@ export const SPEC = new Proxy(BASE, {
   },
 }) as Record<Cls, Spec>;
 export const MAX_LANES = 3;
-/** O mesmo tipo de via com outras faixas. O eixo não sai do lugar: a faixa a mais cresce só para fora. */
-export function withLanes(c: Cls, lanes: [number, number]): Cls {
+/** O mesmo tipo de via com outras faixas. O eixo não sai do lugar: a faixa a mais cresce só para fora, e `lost` conta as que saíram pela esquerda. */
+export function withLanes(c: Cls, lanes: [number, number], lost = lostLeft(c)): Cls {
+  if (lost) return `${baseOf(c)}~${lanes[0]}-${lanes[1]}-${lost}`;
   return BASE[baseOf(c)].lanes.join() === lanes.join() ? baseOf(c) : `${baseOf(c)}~${lanes[0]}-${lanes[1]}`;
 }
 /** Via principal de rodovia; a alça é só o acesso. */
 export const isHighway = (c: Cls) => SPEC[c].group === "Rodovia" && baseOf(c) !== "alca";
 export const isFast = (c: Cls) => SPEC[c].group === "Rodovia";
 export const oneWay = (c: Cls) => SPEC[c].lanes[1] === 0;
-/** Do eixo até as bordas, à esquerda e à direita do desenho. Na mão dupla o eixo é a divisa; na única, o meio da via original. */
+/** Do eixo até as bordas, à esquerda e à direita do desenho. Na mão dupla o eixo é a divisa; na única, o meio da via original, e a borda esquerda pode até passar dele. */
 export function sidesOf(c: Cls): [number, number] {
   const { lanes: [go, back], median } = SPEC[c];
   if (back) return [median + back * LANE, median + go * LANE];
-  const left = (BASE[baseOf(c)].lanes[0] * LANE) / 2;
+  const was = BASE[baseOf(c)];
+  // Mão dupla que perdeu um sentido: o outro continua do seu lado da divisa.
+  const left = (was.lanes[1] ? -was.median : (was.lanes[0] * LANE) / 2) - lostLeft(c) * LANE;
   return [left, go * LANE - left];
 }
 /** Da borda mais distante até o eixo. */
 export const halfOf = (c: Cls) => Math.max(...sidesOf(c));
 /** Do eixo da via ao meio da faixa, para a direita de quem anda nela; 0 é a faixa da esquerda. */
 export const laneAt = (c: Cls, lane: number) => (oneWay(c) ? LANE * (lane + 0.5) - sidesOf(c)[0] : SPEC[c].median + LANE * (lane + 0.5));
+/** Numa emenda, quantas faixas a contagem de `b` está atrás da de `a`, porque uma delas perdeu faixa pela esquerda. */
+export const laneShift = (a: Cls, b: Cls) => (baseOf(a) === baseOf(b) ? Math.round((laneAt(a, 0) - laneAt(b, 0)) / LANE) : 0);
 /** Quanto o metro encarece em cada altura. */
 export const TIMES: Record<Height, number> = { [-3]: 7, [-2]: 5, [-1]: 3, 0: 1, 1: 2, 2: 3, 3: 4 } as Record<Height, number>;
 export const minCurve = (p: Path) => minRadius(p.pts);
@@ -1322,6 +1331,16 @@ export class Net {
     return n.id;
   }
 
+  /** Redesenha a via ao contrário, sem mudar nada no chão nem nos ajustes dos cruzamentos. */
+  reverse(e: Edge): Edge {
+    const { id, a, b, pts, cls, level, cost } = e;
+    this.edges.delete(id);
+    const back = this.addEdge(b, a, [...pts].reverse(), cls, level, { cost });
+    this.rekey(a, `${id}a`, `${back.id}b`);
+    this.rekey(b, `${id}b`, `${back.id}a`);
+    return back;
+  }
+
   /** A via mudou de número, mas os ajustes do cruzamento continuam valendo. */
   private rekey(node: number, was: string, is: string) {
     const n = this.nodes.get(node)!;
@@ -1639,6 +1658,16 @@ export class Net {
         const [f, g] = [baseOf(from.edge.cls), baseOf(to.edge.cls)];
         if (f === "alca" && g === "alca" && arms.filter((a) => baseOf(a.edge.cls) === "rodovia").length === 2) continue;
         if (turn === "esquerda" && ((f === "alca" && g === "rodovia") || (f === "rodovia" && g === "alca"))) continue;
+        // Numa emenda em que a via perdeu faixa pela esquerda, quem está na faixa que continua segue reto nela.
+        const shift = arms.length === 2 ? laneShift(from.edge.cls, to.edge.cls) : 0;
+        if (shift) {
+          for (let lane = 0; lane < lanes; lane++) {
+            const spot = (l: number) => Math.max(0, Math.min(width - 1, l + shift));
+            const [lo, hi] = [lane ? spot(lane) : 0, lane === lanes - 1 ? width - 1 : spot(lane)];
+            out.push({ from, to, turn, lane, outLanes: Array.from({ length: Math.max(1, hi - lo + 1) }, (_, i) => Math.min(lo, hi) + i) });
+          }
+          continue;
+        }
         const every = Array.from({ length: lanes }, (_, i) => i);
         const spread = Array.from({ length: width }, (_, i) => i);
         // Quem vira usa a faixa do seu lado, a não ser que todos virem para lá.
