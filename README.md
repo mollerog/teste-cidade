@@ -29,12 +29,13 @@ Abra o `index.html` da raiz com dois cliques. É um arquivo só e não precisa d
    - **Semáforo**: fases, ordem, tempo de verde, atraso do ciclo e posição do poste.
 4. **Solte o trânsito**. Os carros trocam de faixa no meio da via para pegar a saída, fugir da fila e ultrapassar. Se a fila alcança a placa de uma cidade, o teste acaba.
    Durante o teste, as vias ficam verdes, amarelas ou vermelhas conforme a lentidão, e **Onde a fila trava** numera os cruzamentos que mais seguram o trânsito. O resultado continua no mapa quando você volta à obra.
-5. São três dias, cada um mais cheio (na Grande São Paulo: Domingo, Dia útil e Véspera de feriado). Cada dia dá até três estrelas: aguentar o pico, ficar no orçamento e manter a espera média baixa.
+5. São três dias, cada um mais cheio (na Grande São Paulo: Domingo, Dia útil e Véspera de feriado). Cada dia dá até três estrelas: aguentar o pico, ficar no orçamento e manter a espera média baixa. O segundo dia de cada missão tem um carro quebrado, que fecha a faixa até o guincho chegar; o terceiro tem chuva e um carro quebrado.
 
 No **Sandbox**, em cima do mapa:
 
 - **Trânsito**: quantos veículos saem de cada cidade ou rodovia de fora por minuto, e a parte de caminhões e de ônibus. Quem tem mais trânsito também recebe mais. Dá para mudar com os carros andando.
 - **Mapas**: cria, abre, renomeia, duplica e apaga mapas. O mapa aberto se salva sozinho, no próprio navegador.
+- **Quebrar um carro** e **Fazer chover**: com o trânsito solto, os botões ficam junto da velocidade.
 
 **Desfazer** e **Refazer** (Ctrl+Z e Ctrl+Shift+Z ou Ctrl+Y) valem para as vias e os cruzamentos, não para o cenário.
 
@@ -56,6 +57,14 @@ npm run check:missions  # confere as outras missões
 npm run types    # confere os tipos
 npm run build    # gera ../index.html
 ```
+
+A versão que aparece no canto da tela de início é a `version` de `fonte/package.json`, no formato `A.B.C`, e sobe em toda publicação (`npm version X.Y.Z --no-git-tag-version`, antes do `npm run build`):
+
+- **A** é a fase: `0` é alfa. Passa para `1` (beta) só quando a Milena pedir.
+- **B** sobe numa mudança significativa, e o último número volta a zero.
+- **C** sobe quando a mudança é muito pequena.
+
+Se a `main` andar antes de o seu pull request entrar, junte-a, escolha o número seguinte e gere o `index.html` de novo.
 
 Tudo fica em `fonte/src/highway`:
 

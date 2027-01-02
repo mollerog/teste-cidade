@@ -58,6 +58,7 @@
           <button id="menu-voltar" class="voltar" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H5M11 6l-6 6 6 6"/></svg>Voltar</button>
         </div>
       </div>
+      <small id="inicio-versao"><!--versao--></small>
     </section>
     <div id="topo">
       <div id="painel">
@@ -88,6 +89,7 @@
     </section>
     <section id="folha" hidden></section>
     <p id="nota" role="status"></p>
+    <p id="quebrado" hidden></p>
     <section id="mesa" aria-label="Painel de obra">
       <div id="obra" data-carta="via">
         <div id="cartas" class="grupo" role="group" aria-label="Parte do painel">
@@ -117,6 +119,10 @@
       <div id="ferramentas" role="group" aria-label="Ferramentas"></div>
       <div id="opcoes" role="group" aria-label="Opções da ferramenta"></div>
       <p id="ajuda"></p>
+      <div id="imprevistos" class="grupo" role="group" aria-label="Imprevistos" hidden>
+        <button id="quebrar" type="button">Quebrar um carro</button>
+        <button id="chover" type="button">Fazer chover</button>
+      </div>
       <div id="velocidade" class="grupo" role="group" aria-label="Velocidade">
         <button type="button" data-vel="1">1×</button>
         <button type="button" data-vel="2">2×</button>

@@ -1,7 +1,7 @@
 import "./style.css";
 import { Path } from "./geo";
 import { ICON, sceneIcon, heightIcon, profileIcon, roadIcon, SIGNS, TURN_ICON } from "./icons";
-import { LEVELS, MODE_KEY, PLAY, saveKey, type Cls, type Height } from "./levels";
+import { LEVELS, MODE_KEY, PLAY, saveKey, type Cls, type Day, type Height } from "./levels";
 import { Jam, type Culprit } from "./jam";
 import { buildInterchange } from "./interchange";
 import { openMenu } from "./menu";
@@ -958,6 +958,22 @@ function travel(from: State[], to: State[]) {
   sheet();
 }
 const chosen = () => (view.selected === null ? undefined : net.nodes.get(view.selected));
+/** O que o dia promete, para o jogador se preparar; vazio num dia comum e no Sandbox. */
+function forecast(d: Day) {
+  return level.free ? "" : [d.rain && "chuva", d.crash && "um carro quebrado"].filter(Boolean).join(" e ");
+}
+game.onEvent = (what) => {
+  if (what === "chuva") note("Começou a chover: todos andam mais devagar e mais separados.", 7);
+  else if (what === "sol") note("A chuva passou.", 4);
+  else if (what === "quebrou") note("Um carro quebrou e fechou a faixa. O guincho está a caminho.", 7);
+  else note("O guincho levou o carro. A faixa está livre.", 4);
+};
+$("quebrar").onclick = () => {
+  if (!game.breakdown()) note(game.broken ? "Já há um carro quebrado. Espere o guincho." : "Nenhum carro está num lugar em que dá para parar. Tente de novo em instantes.", 5);
+};
+$("chover").onclick = () => {
+  if (!game.shower()) note("Já está chovendo.", 4);
+};
 // Lista de dias, no lugar da lista do navegador.
 const day = $<HTMLButtonElement>("dia");
 const dayList = $("dias-lista");
@@ -968,12 +984,20 @@ const dayRows = level.days.map((d) => {
   row.setAttribute("role", "option");
   const name = document.createElement("span");
   name.textContent = d.name;
+  const what = forecast(d);
+  if (what) {
+    const warn = document.createElement("em");
+    warn.textContent = what;
+    name.append(warn);
+  }
   row.append(name, document.createElement("small"));
   row.onclick = () => {
     game.day = d;
     panels.refresh();
     foldDays(false);
     draw();
+    const what = forecast(d);
+    if (what) note(`Previsão para ${d.name.toLowerCase()}: ${what}.`, 6);
   };
   return row;
 });
@@ -1020,7 +1044,8 @@ $("soltar").onclick = () => {
     view.heat.load(jam.strips);
     ranking = [];
     painted = tested = true;
-    note(level.free ? "Trânsito solto. Ele roda até você parar." : "Trânsito solto. Não deixe a fila chegar à placa de nenhuma cidade.");
+    const what = forecast(game.day);
+    note(level.free ? "Trânsito solto. Ele roda até você parar." : `Trânsito solto. Não deixe a fila chegar à placa de nenhuma cidade.${what ? ` Previsão: ${what}.` : ""}`, what ? 7 : undefined);
   } else game.togglePause();
   draw();
   sheet();
@@ -1302,6 +1327,7 @@ function draw() {
   });
   $("parar").hidden = building;
   $("velocidade").hidden = building;
+  $("imprevistos").hidden = building || !level.free;
   for (const b of all("[data-vel]")) press(b, Number(b.dataset.vel) === speed);
   $("soltar").textContent = p === "pico" ? "Pausar" : p === "pausa" ? "Continuar" : "Soltar trânsito";
 }
@@ -1331,7 +1357,7 @@ function finish() {
   $("fim-titulo").textContent = won ? `${day.name}: a cidade andou` : `A fila chegou a ${cityName(game.lostAt!)}`;
   $("fim-texto").textContent = won
     ? `Passaram ${game.served} veículos.`
-    : `Travou aos ${Math.round(game.clock)} s. ${ranking.length ? `Quem segurou a fila de ${cityName(game.lostAt!)} foi o número 1. ${remedy(ranking[0].node)}` : "Pode faltar faixa, outro caminho ou uma sinalização melhor."}`;
+    : `Travou aos ${Math.round(game.clock)} s${game.broken ? ", com um carro quebrado na pista" : game.rain > 0 ? ", debaixo de chuva" : ""}. ${ranking.length ? `Quem segurou a fila de ${cityName(game.lostAt!)} foi o número 1. ${remedy(ranking[0].node)}` : "Pode faltar faixa, outro caminho ou uma sinalização melhor."}`;
   $("fim-piores").hidden = !ranking.length;
   $("fim-piores").replaceChildren(...culpritRows((id) => {
     back();
@@ -1412,6 +1438,14 @@ function loop(now: number) {
     if (frames % 6 === 0) t.tick?.();
   }
   pointerAids();
+  const stalled = game.broken;
+  $("quebrado").hidden = !stalled || view.selected !== null;
+  if (stalled) {
+    const { p, y } = game.spot(stalled.car, stalled.car.len / 2);
+    const at = view.project(p.x, y + 6, p.z);
+    $("quebrado").style.transform = `translate(${at.x}px, ${at.y}px) translate(-50%, -100%)`;
+    $("quebrado").textContent = `⚠ Carro quebrado · guincho em ${Math.ceil(stalled.left)} s`;
+  }
   $("nota").classList.toggle("visivel", now < noteUntil);
   frames++;
   if (now - since > 1000) {
