@@ -842,6 +842,10 @@ const heightsUi = ([-3, -2, -1, 0, 1, 2, 3] as Height[]).map((h) => {
   $("alturas").append(b);
   return { h, b };
 });
+// Os pop-ups de altura e de via ganham uma foto grande, no mesmo estilo dos botões.
+const HEIGHTS = [-3, -2, -1, 0, 1, 2, 3] as Height[];
+const profiles = new Map(photo ? HEIGHTS.map((h) => [h, photo.profile(h)]) : []);
+const wides = new Map(photo ? (Object.keys(SPEC) as Cls[]).map((c) => [c, photo.wide(c)]) : []);
 photo?.done();
 // ---- Pop-up explicativo, acima do botão ----
 let cardTimer = 0;
@@ -899,7 +903,7 @@ function heightInfo(h: Height): Info {
     tone: h ? (h > 0 ? "elevado" : "tunel") : "chao",
     name: h ? `Nível ${Math.abs(h)}` : "No chão",
     keys: TOUCH ? [] : ["PgUp", "PgDn"],
-    art: profileIcon(h, rampOf(h), spanOf(h), RISE),
+    art: profiles.get(h) ?? profileIcon(h, rampOf(h), spanOf(h), RISE),
     text: h
       ? `${h > 0 ? "Sobe" : "Desce"} ${meters} m, com rampa de ${rampOf(h)} m em cada ponta.`
       : "Vias que se cruzam aqui viram cruzamento.",
@@ -912,7 +916,7 @@ for (const { h, b } of heightsUi) explain(b, () => heightInfo(h));
 for (const { cls, b } of roadsUi) explain(b, () => {
   const { group, name, rate } = SPEC[cls];
   const kind = cls === "alca" ? "Alça" : group;
-  return { tag: kind, tone: "obra", name, art: roadIcon(cls), text: sentence(USE[kind]), facts: [["Preço", `${money(rate * 100)} / 100 m`]] };
+  return { tag: kind, tone: "obra", name, art: wides.get(cls) ?? roadIcon(cls), text: sentence(USE[kind]), facts: [["Preço", `${money(rate * 100)} / 100 m`]] };
 });
 for (const { k, b } of aids) explain(b, () => ({
   tag: "Encaixe", tone: view.aids[k] ? "chao" : "obra", name: AIDS[k],
