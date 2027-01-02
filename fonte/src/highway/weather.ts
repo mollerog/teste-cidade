@@ -9,6 +9,7 @@ const DROPS = 2200;
 const HALF = 230;
 const TALL = 150;
 const CLOUDY = new Color("#8d9aa3");
+const WHITE = new Color("#ffffff");
 
 /** O que se vê dos imprevistos: a chuva, o pisca-alerta e o guincho. */
 export class Weather {
@@ -17,12 +18,13 @@ export class Weather {
   private lights = new Group();
   private blink = new MeshBasicMaterial({ color: "#ffa51f", toneMapped: false });
   private tow = new Group();
-  private sunny: number;
-  /** Cor do fundo e das nuvens num dia limpo, lida na primeira vez. */
-  private sky: Color | null = null;
+  private sunny = 0;
+  /** Cor do sol sem chuva; debaixo dela ele perde o tom. */
+  private warm = new Color();
+  /** Cor do fundo e das nuvens num dia limpo. */
+  private sky = new Color();
 
   constructor(private scene: Scene, private sun: DirectionalLight) {
-    this.sunny = sun.intensity;
     const geometry = new BufferGeometry();
     geometry.setAttribute("position", new BufferAttribute(new Float32Array(DROPS * 6), 3));
     this.drops = new LineSegments(geometry, new LineBasicMaterial({ color: "#dcebf5", transparent: true, depthWrite: false }));
@@ -51,14 +53,21 @@ export class Weather {
     }
   }
 
+  /** A força do sol e o tom das nuvens sem chuva. */
+  base(sunny: number, sky: string) {
+    this.warm.copy(this.sun.color);
+    this.sunny = sunny;
+    this.sky.set(sky);
+  }
+
   update(now: number, game: Traffic, look: Vector3) {
     const wet = game.wet;
     // O fundo e as nuvens da beira do mapa escurecem juntos, para não aparecer emenda.
     const back = this.scene.background as Color;
-    this.sky ??= back.clone();
     back.copy(this.sky).lerp(CLOUDY, wet);
     this.scene.fog?.color.copy(back);
-    this.sun.intensity = this.sunny * (1 - 0.5 * wet);
+    this.sun.intensity = this.sunny * (1 - 0.4 * wet);
+    this.sun.color.copy(this.warm).lerp(WHITE, 0.75 * wet);
     this.drops.visible = wet > 0;
     if (wet > 0) this.fall(now, wet, look);
 

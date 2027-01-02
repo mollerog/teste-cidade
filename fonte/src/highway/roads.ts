@@ -1,14 +1,14 @@
-import { add, arc, bezier, cross, dist, dot, neg, Path, right, type V } from "./geo";
+import { add, arc, bezier, cross, dist, dot, neg, Path, right, rng, type V } from "./geo";
 import { BUILD, type Cls } from "./levels";
 import { axisOf, shapeOf } from "./junction";
 import { Mesher } from "./mesher";
 import { cutOf, gapOf, halfOf, sidesOf, isFast, LANE, laneKey, lanesIn, lanesOut, laneAt, Net, oneWay, PORTAL, SPEC, spurFrame, type Arm, type Edge, type Node, type Plan, type Spur, laneShift } from "./net";
 
 const C = {
-  walk: "#c9bda6", shoulder: "#b9ae97", kerb: "#e6dcc8", road: "#474a50", fast: "#3f4349", white: "#f2eee2", yellow: "#f0b62e",
+  walk: "#a7a194", shoulder: "#938d7d", kerb: "#c4bdae", road: "#44464a", fast: "#3b3e42", white: "#e4e1d6", yellow: "#d9a52c",
   concrete: "#cfc8ba", shade: "#a39c8e", dark: "#16191b",
 };
-const WALK = 2.3;
+const WALK = 0.8;
 /** Altura de cada camada sobre o chão. */
 export const Y = { walk: 0.14, kerb: 0.17, road: 0.2, mark: 0.235 };
 const tone = (c: Cls) => (isFast(c) ? C.fast : C.road);
@@ -492,8 +492,38 @@ function raise(m: Mesher, net: Net, e: Edge, d: Deck, s0: number, s1: number) {
         d.wall(a, b, k, Y.walk, slab ? (h) => h - 0.9 : () => -0.1, slab ? C.concrete : C.shade);
         a = b;
       }
-      d.bar(from, to, k * 0.985, 0.22, 0.1, 0.95, C.concrete, "#e9e2d3");
+      // Viga sob a borda e friso claro onde há laje.
+      for (let x = from; x < to; x += 2) {
+        const end = Math.min(to, x + 2);
+        if (d.rise(x) <= 2.9 && !wet(x)) continue;
+        d.wall(x, end, k * 0.93, -0.55, (h) => h - 1.55, C.shade);
+        d.wall(x, end, k * 1.012, Y.walk + 0.02, (h) => h - 0.22, "#e9e2d3");
+      }
+      // Guarda-corpo: mureta baixa, montantes e corrimão de metal.
+      d.bar(from, to, k * 0.985, 0.26, 0.1, 0.5, C.concrete, "#ddd7ca");
+      for (let x = from + 1; x < to; x += 2.6) d.bar(x, Math.min(to, x + 0.18), k * 0.985, 0.14, 0.5, 1.12, "#6c7478");
+      d.bar(from, to, k * 0.985, 0.16, 1.12, 1.26, "#aeb6ba", "#d3d9dc");
     }
+    const high = (x: number) => d.rise(x) > 1.2 || net.inWater(path.at(x), 1);
+    // Juntas de dilatação no tabuleiro.
+    for (let x = from + 7; x < to - 2; x += 14) if (high(x)) d.band(x, x + 0.22, -left, side, Y.road + 0.008, "#26272a");
+    // Postes de luz, um de cada lado, alternados.
+    for (let x = from + 5, n = 0; x < to - 3; x += 15, n++) {
+      if (!high(x)) continue;
+      const k = n % 2 ? 1 : -1;
+      const edge = k > 0 ? side + WALK : -left - WALK;
+      const p = add(path.at(x), right(path.dir(x)), edge);
+      const t = path.dir(x);
+      // +z local cruza a pista; o braço vai para o lado de dentro.
+      m.place(p.x, p.z, Math.atan2(-t.z, t.x));
+      const y = d.rise(x);
+      m.rod(0, y + 0.1, 0, 0.16, 0.1, 5.2, "#7b8388", 6);
+      m.box(0, y + 5.2, -k * 0.75, 0.12, 0.12, 1.6, "#7b8388");
+      m.box(0, y + 5.08, -k * 1.5, 0.34, 0.16, 0.6, "#5c6468", "#c9cfd2");
+      m.box(0, y + 5.04, -k * 1.5, 0.24, 0.05, 0.44, "#ffe9b0");
+      m.place();
+    }
+    if (e.level === 0) arches(m, net, d, from, to, -left - WALK, side + WALK);
     from = -1;
   }
   for (let s = s0 + 6; s < s1 - 6; s += e.level > 0 ? 12 : 9) {
@@ -504,13 +534,61 @@ function raise(m: Mesher, net: Net, e: Edge, d: Deck, s0: number, s1: number) {
     if (others.some((o) => net.path(o).nearest(p).d < halfOf(o.cls) + half * 0.6 + 1.4)) continue;
     const t = path.dir(s);
     m.place(p.x, p.z, Math.atan2(-t.z, t.x));
-    for (const k of [-0.55, 0.55]) m.rod(0, -0.1, k * half, 0.75, 0.75, h - 0.6, C.shade, 8);
-    m.box(0, h - 1.5, 0, 1.7, 0.9, half * 1.9, C.concrete);
+    // Sapata, pilares afinando para o alto, viga de apoio; na água, o quebra-correnteza.
+    const water = net.inWater(p, 0);
+    for (const k of [-0.55, 0.55]) {
+      m.box(0, -0.1, k * half, 2.4, 0.5, 2.4, C.shade, "#b8b1a3");
+      m.rod(0, -0.1, k * half, 0.92, 0.62, h - 1.3, "#b4ad9f", 12);
+    }
+    if (water) for (const x of [-1, 1]) m.rod(x * 1.5, -0.1, 0, 1.1, 0.15, 1.3, C.shade, 4);
+    if (water) m.box(0, -0.1, 0, 3, 0.9, half * 1.5, C.shade, "#b8b1a3");
+    m.box(0, h - 1.65, 0, 1.5, 0.45, half * 1.5, C.shade);
+    m.box(0, h - 1.25, 0, 1.9, 0.7, half * 2, C.concrete, "#e9e2d3");
     m.place();
   }
 }
 
-/** Boca do túnel com o morrinho por cima. */
+/** Arcos brancos com tirantes nas pontes no nível do chão que atravessam água larga. */
+function arches(m: Mesher, net: Net, d: Deck, from: number, to: number, l: number, r: number) {
+  const { path } = d;
+  let a = -1;
+  for (let s = from; s <= to + 1; s += 1) {
+    const wet = s <= to && net.inWater(path.at(s), 0);
+    if (wet && a < 0) a = s;
+    if (wet || a < 0) continue;
+    const [s0, s1] = [Math.max(from, a - 3), Math.min(to, s + 2)];
+    a = -1;
+    if (s1 - s0 < 24) continue;
+    const rise = Math.min(11, (s1 - s0) * 0.22);
+    const n = 20;
+    for (const lat of [l - 0.15, r + 0.15]) {
+      const at = (i: number) => {
+        const x = s0 + ((s1 - s0) * i) / n;
+        const t = path.dir(x);
+        const p = add(path.at(x), right(t), lat);
+        return { x, p, t, y: d.rise(x) + 0.3 + rise * 4 * (i / n) * (1 - i / n) };
+      };
+      for (let i = 0; i < n; i++) {
+        const [p, q] = [at(i), at(i + 1)];
+        const [sp, sq] = [right(p.t), right(q.t)];
+        const c = (o: typeof p, side: { x: number; z: number }, w: number, h: number): [number, number, number] => [o.p.x + side.x * w, o.y + h, o.p.z + side.z * w];
+        const ring = (o: typeof p, side: { x: number; z: number }) => [c(o, side, -0.28, 0), c(o, side, 0.28, 0), c(o, side, 0.28, 0.55), c(o, side, -0.28, 0.55)];
+        const [u, v] = [ring(p, sp), ring(q, sq)];
+        for (let k = 0; k < 4; k++) both(m, u[k], u[(k + 1) % 4], v[(k + 1) % 4], v[k], "#e8ebe9");
+        if (i % 2 === 0 && i) m.rod(p.p.x, d.rise(p.x) + 0.3, p.p.z, 0.07, 0.07, p.y - d.rise(p.x) - 0.3, "#c3c9cb", 4);
+      }
+    }
+  }
+}
+
+type Q = [number, number, number];
+/** Quadrilátero visto dos dois lados. */
+function both(m: Mesher, a: Q, b: Q, c: Q, d: Q, color: string) {
+  m.quad(a, b, c, d, color);
+  m.quad(d, c, b, a, color);
+}
+
+/** Boca do túnel: fachada em arco, alas de contenção, interior escuro e o morro por cima. */
 function portal(m: Mesher, path: Path, atA: boolean, half: number) {
   const s = atA ? PORTAL : path.length - PORTAL;
   const p = path.at(s);
@@ -518,18 +596,70 @@ function portal(m: Mesher, path: Path, atA: boolean, half: number) {
   // +x local aponta para dentro do túnel.
   const k = atA ? 1 : -1;
   m.place(p.x, p.z, Math.atan2(-t.z * k, t.x * k));
-  const w = half + 1.2;
-  m.box(0.4, 0.21, 0, 0.3, 4.6, half * 2, C.dark);
-  for (const z of [-w, w]) m.box(0, 0, z, 1.6, 5.4, 1.6, C.concrete);
-  m.box(0, 4.7, 0, 1.7, 1.5, w * 2 + 1.7, C.concrete, "#e9e2d3");
-  const g = "#7f964e";
-  const [x0, x1, y] = [0.7, 9.5, 5.6];
-  const z0 = w + 0.7;
-  m.quad([x0, y, z0], [x1, 0, z0 + 1.5], [x1, 0, -z0 - 1.5], [x0, y, -z0], g);
-  m.tri([x0, 0, z0 + 3], [x1, 0, z0 + 1.5], [x0, y, z0], "#73894a");
-  m.tri([x0, 0, -z0 - 3], [x0, y, -z0], [x1, 0, -z0 - 1.5], "#73894a");
-  m.tri([x0, 0, z0 + 3], [x0, y, z0], [x0, 0, z0 - 1], C.shade);
-  m.tri([x0, 0, -z0 - 3], [x0, 0, -z0 + 1], [x0, y, -z0], C.shade);
+  const span = half + 0.5;
+  const w = span + 1.4;
+  const top = 6.4;
+  const face = "#b9b2a4";
+  const n = 12;
+  const arch = (z: number) => 3.5 + 1.6 * Math.sqrt(Math.max(0, 1 - (z / span) ** 2));
+  for (let i = 0; i < n; i++) {
+    const [z0, z1] = [-span + (i * 2 * span) / n, -span + ((i + 1) * 2 * span) / n];
+    const [y0, y1] = [arch(z0), arch(z1)];
+    both(m, [-0.25, y0, z0], [-0.25, y1, z1], [-0.25, top, z1], [-0.25, top, z0], i % 2 ? face : "#b1aa9c");
+    // Aduelas em volta do vão e o teto da entrada.
+    both(m, [-0.4, y0, z0], [-0.4, y1, z1], [-0.4, y1 + 0.55, z1], [-0.4, y0 + 0.55, z0], i % 2 ? "#e4ddcd" : "#d2cabb");
+    both(m, [-0.4, y0, z0], [-0.4, y1, z1], [1, y1, z1], [1, y0, z0], "#6a665d");
+    // Galeria por dentro: teto que escurece, piso de asfalto e o fundo preto.
+    both(m, [1, y0, z0], [1, y1, z1], [3.4, y1 - 0.2, z1], [3.4, y0 - 0.2, z0], "#2c2d2c");
+    both(m, [0.9, 0.21, z0], [0.9, 0.21, z1], [3.4, 0.21, z1], [3.4, 0.21, z0], "#26282a");
+    // Fundo escuro, mais preto junto ao chão.
+    both(m, [3.4, 0.21, z0], [3.4, 0.21, z1], [3.4, y1 - 0.2, z1], [3.4, y0 - 0.2, z0], "#050607");
+  }
+  for (const side of [-1, 1]) {
+    m.box(0.3, 0, side * (span + 0.7), 1.3, top, 1.4, face, "#d6cfc0");
+    // Lâmpadas logo na entrada.
+    m.box(2, 0.2, side * (span - 0.05), 2.8, 3.3, 0.1, "#3d3f3d");
+    for (const x of [0.5, 1.9]) m.box(x, 3.1, side * (span - 0.15), 0.5, 0.22, 0.16, "#ffd27a");
+    // Faixas de alerta ao lado do vão.
+    for (let y = 0.3; y < 2.6; y += 0.5) m.box(-0.45, y, side * (span + 0.35), 0.1, 0.25, 0.6, "#f0b62e", "#1c1d1f");
+    // Ala de contenção que desce acompanhando a chegada.
+    const [zi, zo] = [side * (w - 0.5), side * (w + 0.2)];
+    const [a, b] = [-0.3, -7];
+    both(m, [b, 0, zi], [a, 0, zi], [a, 4.6, zi], [b, 0.9, zi], face);
+    both(m, [b, 0, zo], [a, 0, zo], [a, 4.6, zo], [b, 0.9, zo], "#a8a193");
+    both(m, [b, 0.9, zi], [a, 4.6, zi], [a, 4.6, zo], [b, 0.9, zo], "#e4ddcd");
+    both(m, [b, 0, zi], [b, 0, zo], [b, 0.9, zo], [b, 0.9, zi], face);
+  }
+  // Cornija e parapeito.
+  m.box(0.25, top, 0, 1.5, 0.45, w * 2 + 0.5, "#d6cfc0", "#ebe5d8");
+  m.box(0.35, top + 0.45, 0, 0.7, 0.55, w * 2, face, "#d6cfc0");
+  // Marco no alto do arco.
+  m.box(-0.5, 5.05, 0, 0.3, 0.95, 0.8, "#e4ddcd", "#ebe5d8");
+
+  // Morro arredondado por cima da entrada, coberto de mato.
+  const reach = w + 3;
+  const height = (x: number, z: number) => {
+    const back = Math.max(0, Math.min(1, (x - 1) / 8.5));
+    const out = Math.max(0, Math.min(1, (Math.abs(z) - w + 1.2) / (reach - w + 1.2)));
+    return 6.1 * (1 - back * back * (3 - 2 * back)) * Math.cos((out * Math.PI) / 2);
+  };
+  const greens = ["#647a3f", "#6c8144", "#5d733a", "#718647"];
+  const r = rng(Math.round(Math.abs(p.x * 7 + p.z * 13)) + 5);
+  const [nx, nz] = [8, 16];
+  for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+    const [x0, x1] = [1 + (i * 8.5) / nx, 1 + ((i + 1) * 8.5) / nx];
+    const [z0, z1] = [-reach + (j * 2 * reach) / nz, -reach + ((j + 1) * 2 * reach) / nz];
+    both(m, [x0, height(x0, z0), z0], [x0, height(x0, z1), z1], [x1, height(x1, z1), z1], [x1, height(x1, z0), z0], greens[Math.floor(r() * 4)]);
+  }
+  for (let j = 0; j < nz; j++) {
+    const [z0, z1] = [-reach + (j * 2 * reach) / nz, -reach + ((j + 1) * 2 * reach) / nz];
+    if (z0 >= -w && z1 <= w) continue;
+    both(m, [1, 0, z0], [1, 0, z1], [1, height(1, z1), z1], [1, height(1, z0), z0], "#8d8272");
+  }
+  for (let i = 0; i < 26; i++) {
+    const [x, z] = [1.6 + r() * 6, (r() * 2 - 1) * (reach - 0.8)];
+    m.blob(x, height(x, z) + 0.2, z, 0.5 + r() * 0.6, 0.8, "#2b441d", "#577832", r);
+  }
   m.place();
 }
 

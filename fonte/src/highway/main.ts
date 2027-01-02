@@ -1,5 +1,6 @@
 import "./style.css";
 import { Path } from "./geo";
+import { studio } from "./thumbs";
 import { ICON, sceneIcon, heightIcon, profileIcon, roadIcon, SIGNS, TURN_ICON } from "./icons";
 import { LEVELS, MODE_KEY, PLAY, saveKey, type Cls, type Day, type Height } from "./levels";
 import { Jam, type Culprit } from "./jam";
@@ -697,6 +698,8 @@ function pickTool(change: Partial<Road>) {
   if (change.draw) view.cancel();
   draw();
 }
+/** Fotos em 3D para os botões; sem um segundo 3D, ficam os desenhos. */
+const photo = studio();
 function tool(text: string, icon: string, run: () => void) {
   const b = button("", run);
   b.innerHTML = icon;
@@ -706,10 +709,10 @@ function tool(text: string, icon: string, run: () => void) {
   return b;
 }
 const shapes: Record<Draw, HTMLButtonElement> = {
-  reta: tool("Reta", ICON.reta, () => pickTool({ draw: "reta" })),
-  curva: tool("Curva", ICON.curva, () => pickTool({ draw: "curva" })),
-  arco: tool("Arco", ICON.arco, () => pickTool({ draw: "arco" })),
-  rotatoria: tool("Rotatória", ICON.rotatoria, () => pickTool({ draw: "rotatoria" })),
+  reta: tool("Reta", photo?.shape("reta") ?? ICON.reta, () => pickTool({ draw: "reta" })),
+  curva: tool("Curva", photo?.shape("curva") ?? ICON.curva, () => pickTool({ draw: "curva" })),
+  arco: tool("Arco", photo?.shape("arco") ?? ICON.arco, () => pickTool({ draw: "arco" })),
+  rotatoria: tool("Rotatória", photo?.shape("rotatoria") ?? ICON.rotatoria, () => pickTool({ draw: "rotatoria" })),
 };
 /** Troca de ferramenta; tocar de novo na que está ligada volta a construir. */
 function choose(next: View["tool"]) {
@@ -719,12 +722,12 @@ function choose(next: View["tool"]) {
   draw();
 }
 const TOOLS = {
-  via: tool("Construir", ICON.construir, () => choose(last)),
-  trocar: tool("Trocar", ICON.trocar, () => choose({ kind: "trocar", cls: last.cls })),
-  faixa: tool("Faixas", ICON.faixas, () => choose({ kind: "faixa", by: 1 })),
-  copiar: tool("Copiar", ICON.copiar, () => choose({ kind: "copiar" })),
-  demolir: tool("Demolir", ICON.demolir, () => choose({ kind: "demolir", whole: false })),
-  cena: tool("Cenário", ICON.cena, () => choose({ kind: "cena", brush: "cidade" })),
+  via: tool("Construir", photo?.action("via") ?? ICON.construir, () => choose(last)),
+  trocar: tool("Trocar", photo?.action("trocar") ?? ICON.trocar, () => choose({ kind: "trocar", cls: last.cls })),
+  faixa: tool("Faixas", photo?.action("faixa") ?? ICON.faixas, () => choose({ kind: "faixa", by: 1 })),
+  copiar: tool("Copiar", photo?.action("copiar") ?? ICON.copiar, () => choose({ kind: "copiar" })),
+  demolir: tool("Demolir", photo?.action("demolir") ?? ICON.demolir, () => choose({ kind: "demolir", whole: false })),
+  cena: tool("Cenário", photo?.action("cena") ?? ICON.cena, () => choose({ kind: "cena", brush: "cidade" })),
 };
 TOOLS.cena.hidden = !level.free;
 const undoer = tool("Desfazer", ICON.desfazer, () => {});
@@ -753,7 +756,7 @@ const OPTIONS = {
     spin(tool("Espelhar", ICON.espelharX, () => copier().flip("x")), "F"), spin(tool("Espelhar", ICON.espelharZ, () => copier().flip("z")), "G"),
   ],
   cena: [
-    ...BRUSHES.map(([brush, name]) => tool(name, sceneIcon(brush), setTool({ kind: "cena", brush }))),
+    ...BRUSHES.map(([brush, name]) => tool(name, photo?.brush(brush) ?? sceneIcon(brush), setTool({ kind: "cena", brush }))),
     tool("Terminar rio", ICON.confirmar, () => (view.hand as SceneryHand).finishRiver()),
     spin(tool("Girar", ICON.girarE, () => (view.hand as SceneryHand).turn(-1)), "["), spin(tool("Girar", ICON.girarD, () => (view.hand as SceneryHand).turn(1)), "R"),
     tool("Confirmar", ICON.confirmar, () => (view.hand as SceneryHand).apply()),
@@ -812,7 +815,7 @@ for (const group of ["Rua", "Avenida", "Rodovia"] as const) {
   title.textContent = group;
   const list = document.createElement("div");
   for (const cls of (Object.keys(SPEC) as Cls[]).filter((c) => SPEC[c].group === group)) {
-    const b = tool(SPEC[cls].name, roadIcon(cls), () => pickTool({ cls }));
+    const b = tool(SPEC[cls].name, photo?.road(cls) ?? roadIcon(cls), () => pickTool({ cls }));
     roadsUi.push({ cls, b });
     list.append(b);
   }
@@ -821,7 +824,7 @@ for (const group of ["Rua", "Avenida", "Rodovia"] as const) {
 }
 const sentence = (t: string) => t[0].toUpperCase() + t.slice(1);
 const heightsUi = ([-3, -2, -1, 0, 1, 2, 3] as Height[]).map((h) => {
-  const b = tool(h ? `${TIMES[h].toFixed(1).replace(".", ",").replace(",0", "")}×` : "Chão", heightIcon(h), () => {
+  const b = tool(h ? `${TIMES[h].toFixed(1).replace(".", ",").replace(",0", "")}×` : "Chão", photo?.height(h) ?? heightIcon(h), () => {
     pickTool({ level: h });
     if (TOUCH) showHeight(h, 4000);
   });
@@ -829,6 +832,7 @@ const heightsUi = ([-3, -2, -1, 0, 1, 2, 3] as Height[]).map((h) => {
   $("alturas").append(b);
   return { h, b };
 });
+photo?.done();
 // ---- Pop-up explicativo, acima do botão ----
 let cardTimer = 0;
 function hideCard() {

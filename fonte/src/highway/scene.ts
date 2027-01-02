@@ -1,14 +1,17 @@
 import {
-  ACESFilmicToneMapping, CanvasTexture, type Texture, CircleGeometry, Color, DirectionalLight, DoubleSide, Group, HemisphereLight,
+  ACESFilmicToneMapping, CanvasTexture, PMREMGenerator, type Texture, CircleGeometry, Color, DirectionalLight, DoubleSide, Group, HemisphereLight,
   InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, MOUSE, PCFShadowMap, PerspectiveCamera, Plane,
-  PlaneGeometry, Quaternion, Raycaster, RepeatWrapping, Scene, SRGBColorSpace, TOUCH, Vector2, Vector3,
+  PlaneGeometry, Quaternion, Raycaster, Scene, SRGBColorSpace, TOUCH, Vector2, Vector3,
   WebGLRenderer, type Material,
 } from "three";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { MapControls } from "three/examples/jsm/controls/MapControls.js";
 import { Path, rng, type V } from "./geo";
 import { addClouds, EDGE } from "./clouds";
 import { BUILD, WORLD, type Cls, type Height, type Place } from "./levels";
 import { HeatMap } from "./heat";
+import { lightFor } from "./light";
+import { groundTexture, textured } from "./look";
 import { Mesher } from "./mesher";
 import { cutOf, flips, gapOf, halfOf, laneKey, lanesIn, lanesOut, LANE, laneAt, Net, oneWay, SPEC, type Arm, type Node, type Plan, type Route, type Snap, type Turn } from "./net";
 import { movements, type Movement } from "./tools/links";
@@ -23,45 +26,6 @@ import { plantTrees, townGeometry, treeGeometry, vehicleGeometry, type BodyKind,
 const PAINTS = ["#f4f1ea", "#d8dadb", "#3b4046", "#b83227", "#2e5f94", "#e3b23a", "#5f7f5a", "#8a8f94"];
 const LAMP = { verde: "#35e07a", amarelo: "#ffc531", vermelho: "#ff4433" } as const;
 const MAX = 220;
-
-function grassTexture() {
-  const c = document.createElement("canvas");
-  c.width = c.height = 1024;
-  const x = c.getContext("2d")!;
-  const r = rng(5);
-  x.fillStyle = "#8a9f58";
-  x.fillRect(0, 0, 1024, 1024);
-  // Desenha também nas bordas opostas, para a textura repetir sem emenda.
-  const spot = (px: number, py: number, rad: number, tone: string, a: number) => {
-    for (const dx of [-1024, 0, 1024]) for (const dy of [-1024, 0, 1024]) {
-      if (px + dx < -rad || px + dx > 1024 + rad || py + dy < -rad || py + dy > 1024 + rad) continue;
-      const g = x.createRadialGradient(px + dx, py + dy, 0, px + dx, py + dy, rad);
-      g.addColorStop(0, tone);
-      g.addColorStop(1, `${tone}00`);
-      x.globalAlpha = a;
-      x.fillStyle = g;
-      x.fillRect(px + dx - rad, py + dy - rad, rad * 2, rad * 2);
-    }
-  };
-  for (let i = 0; i < 90; i++) spot(r() * 1024, r() * 1024, 50 + r() * 150, ["#748c48", "#9dab62", "#a9a264", "#7b9250"][i % 4], 0.5);
-  for (let i = 0; i < 16; i++) spot(r() * 1024, r() * 1024, 22 + r() * 46, "#bd8a58", 0.42);
-  x.globalAlpha = 0.5;
-  for (let i = 0; i < 9000; i++) {
-    x.fillStyle = r() < 0.5 ? "#71893f" : "#a8b56b";
-    x.fillRect(r() * 1024, r() * 1024, 1.5, 2 + r() * 3);
-  }
-  x.globalAlpha = 0.9;
-  for (let i = 0; i < 260; i++) {
-    x.fillStyle = r() < 0.6 ? "#fff6da" : "#f0cf4a";
-    x.fillRect(r() * 1024, r() * 1024, 2.4, 2.4);
-  }
-  const t = new CanvasTexture(c);
-  t.colorSpace = SRGBColorSpace;
-  t.wrapS = t.wrapT = RepeatWrapping;
-  t.repeat.set(7 * Math.max(1, WORLD.x / 340), 5.4 * Math.max(1, WORLD.z / 260));
-  t.anisotropy = 8;
-  return t;
-}
 
 function signTexture(kind: "pare" | "preferencia") {
   const c = document.createElement("canvas");
@@ -159,6 +123,22 @@ function plateTexture(p: Place) {
   return t;
 }
 
+/** Vizinhas das árvores de fora da obra, longe das ruas do cenário e da água. */
+function thicken(trees: Tree[], net: Net): Tree[] {
+  const r = rng(812);
+  const roads = [...net.edges.values()].map((e) => ({ path: net.path(e), pad: halfOf(e.cls) + 5 }));
+  return trees.flatMap((t) => {
+    if (Math.abs(t.x) < BUILD.x + 14 && Math.abs(t.z) < BUILD.z + 14) return [];
+    const kind = t.kind === "palmeira" ? "mata" as const : t.kind;
+    // Onde já é mata, o bosque fecha de vez.
+    return Array.from({ length: t.kind === "mata" ? 2 : 1 }, () => {
+      const a = r() * Math.PI * 2;
+      const d = 2.8 + r() * 2.2;
+      return { x: t.x + Math.cos(a) * d, z: t.z + Math.sin(a) * d, size: t.size * (0.6 + r() * 0.35), turn: r() * 7, kind };
+    }).filter((n) => !net.inWater(n, 5) && !roads.some((e) => e.path.nearest(n).d < e.pad));
+  });
+}
+
 /** Teclas da câmera: direita, frente e giro. */
 const MOVE: Record<string, [number, number, number]> = {
   KeyW: [0, 1, 0], KeyS: [0, -1, 0], KeyA: [-1, 0, 0], KeyD: [1, 0, 0], KeyQ: [0, 0, 1], KeyE: [0, 0, -1],
@@ -225,8 +205,11 @@ export class View {
   onPlan: (plan: Plan | null) => void = () => {};
   onNote: (text: string) => void = () => {};
   private scene = new Scene();
-  private sun = new DirectionalLight("#fff0d2", 3.1);
-  private paint = new MeshStandardMaterial({ vertexColors: true, roughness: 0.92 });
+  private sun = new DirectionalLight();
+  private sky = new HemisphereLight();
+  /** Dia de pico cujo sol está aceso. */
+  private lit = "";
+  private paint = textured("obra", { vertexColors: true, roughness: 0.92 });
   private roads = new Mesh(undefined, this.paint);
   private ghost = new Mesh(undefined, new MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.72, side: DoubleSide }));
   /** Destaque das ferramentas por cima das vias. */
@@ -280,25 +263,25 @@ export class View {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
     this.renderer.toneMapping = ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.92;
-    this.clouds = addClouds(this.scene);
+        this.clouds = addClouds(this.scene);
 
-    this.scene.add(new HemisphereLight("#dff1ff", "#a98d5c", 1.7));
+    this.scene.add(this.sky);
     // A sombra cobre a maquete inteira, também nos mapas maiores.
     const big = Math.max(1, WORLD.x / 340, WORLD.z / 260);
-    this.sun.position.set(-237 * big, 300 * big, -150 * big);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.setScalar(touch ? 2048 : 4096);
     const sc = this.sun.shadow.camera;
     sc.left = -370 * big; sc.right = 370 * big; sc.top = 300 * big; sc.bottom = -300 * big; sc.near = 20; sc.far = 800 * big;
     this.sun.shadow.normalBias = 0.5;
     this.sun.shadow.bias = -0.0004;
+    this.sun.shadow.radius = 2.5;
     this.scene.add(this.sun);
     this.weather = new Weather(this.scene, this.sun);
+    this.daylight();
 
     const lawn = new Mesh(
       new PlaneGeometry(EDGE.x * 2, EDGE.z * 2).rotateX(-Math.PI / 2),
-      new MeshStandardMaterial({ map: grassTexture(), roughness: 1 }),
+      textured("chao", { map: groundTexture(EDGE.x * 2, EDGE.z * 2), roughness: 1 }),
     );
     lawn.receiveShadow = true;
     this.scene.add(lawn);
@@ -312,14 +295,19 @@ export class View {
     for (const p of net.level.places) this.gantry(p);
 
     this.trees = plantTrees(town.taken, around);
+    const foliage = textured("folha", { vertexColors: true, roughness: 1 });
+    // Fora da obra a mata fecha: cada árvore ganha uma vizinha menor.
+    if (!net.level.free) this.trees = this.trees.concat(thicken(this.trees, around));
     for (const kind of ["mangueira", "ipe", "palmeira", "mata"] as TreeKind[]) {
-      const mesh = new InstancedMesh(treeGeometry(kind), this.paint, net.level.free ? 1500 : this.trees.filter((t) => t.kind === kind).length);
+      const mesh = new InstancedMesh(treeGeometry(kind), foliage, net.level.free ? 1500 : this.trees.filter((t) => t.kind === kind).length);
       mesh.castShadow = mesh.receiveShadow = true;
       mesh.frustumCulled = false;
       this.treeMesh.set(kind, mesh);
       this.scene.add(mesh);
     }
-    const shell = new MeshStandardMaterial({ vertexColors: true, roughness: 0.45 });
+    // A lataria reflete um céu de estúdio, e só ela, para o resto não pagar por isso.
+    const sky = new PMREMGenerator(this.renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+    const shell = new MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.15, envMap: sky, envMapIntensity: 0.55 });
     for (const kind of ["hatch", "sedan", "picape", "moto", "onibus", "caminhao"] as BodyKind[]) {
       const mesh = new InstancedMesh(vehicleGeometry(kind), shell, MAX);
       for (let i = 0; i < MAX; i++) mesh.setColorAt(i, new Color("#fff"));
@@ -415,6 +403,23 @@ export class View {
     new ResizeObserver(() => this.fit()).observe(canvas.parentElement!);
     this.fit();
     this.refresh();
+  }
+
+  /** Acende o sol do dia de pico escolhido; a chuva escurece a partir dele. */
+  private daylight() {
+    const { day } = this.game;
+    const l = lightFor(day.id);
+    this.lit = day.id;
+    // A sombra cobre a maquete inteira, também nos mapas maiores.
+    const big = Math.max(1, WORLD.x / 340, WORLD.z / 260);
+    this.sun.color.set(l.sun);
+    this.sun.position.set(...l.from).multiplyScalar(big);
+    this.sky.color.set(l.sky);
+    this.sky.groundColor.set(l.ground);
+    this.sky.intensity = l.fill;
+    this.renderer.toneMappingExposure = l.exposure;
+    (this.clouds.material as MeshBasicMaterial).color.set(l.clouds);
+    this.weather.base(l.power, l.clouds);
   }
 
   /** A ferramenta atual cuida do mouse? */
@@ -1220,6 +1225,7 @@ export class View {
     const t = this.controls.target;
     t.x = Math.max(-REACH.x, Math.min(REACH.x, t.x));
     t.z = Math.max(-REACH.z, Math.min(REACH.z, t.z));
+    if (g.day.id !== this.lit) this.daylight();
     this.weather.update(now, g, t);
     this.renderer.render(this.scene, this.camera);
   }
