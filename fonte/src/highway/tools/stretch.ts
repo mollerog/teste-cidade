@@ -1,5 +1,5 @@
 import { cross, dist, dot, Path, right, type V } from "../geo";
-import { armKey, lanesIn, lanesOut, lostLeft, MAX_LANES, Net, oneWay, sidesOf, signature, SPEC, withLanes, type Edge, type Node } from "../net";
+import { armKey, lanesIn, lanesOut, lostLeft, maxLanes, Net, oneWay, sidesOf, signature, SPEC, withLanes, type Edge, type Node } from "../net";
 import { widenEnds } from "./branch";
 
 /** Via contínua de um cruzamento a outro, mesmo que tenha emendas no meio. */
@@ -230,7 +230,7 @@ export function changeLanes(net: Net, at: Stretch, along: boolean, by: 1 | -1): 
     const same = dot(path.dir(mid), at.run.path.dir(at.run.path.nearest(path.at(mid)).s)) > 0;
     const side = oneWay(e.cls) || same === along ? 0 : 1;
     const lanes = [...SPEC[e.cls].lanes] as [number, number];
-    if (lanes[side] + by > MAX_LANES || lanes[side] + by < 1) continue;
+    if (lanes[side] + by > maxLanes(e.cls) || lanes[side] + by < 1) continue;
     lanes[side] += by;
     const was = SPEC[e.cls].rate;
     e.cls = withLanes(e.cls, lanes);
@@ -238,7 +238,7 @@ export function changeLanes(net: Net, at: Stretch, along: boolean, by: 1 | -1): 
     fresh.push(e.id);
     for (const id of [e.a, e.b]) carry(net, net.nodes.get(id)!, e, by > 0);
   }
-  if (!fresh.length) return by > 0 ? `Cada sentido vai até ${MAX_LANES} faixas.` : "É a última faixa deste sentido.";
+  if (!fresh.length) return by > 0 ? `Cada sentido vai até ${maxLanes(parts[0].cls)} faixas.` : "É a última faixa deste sentido.";
   net.layout();
   // Confere o espaço em volta de cada pedaço, numa obra em que ele ainda não existe.
   const now = net.save();
