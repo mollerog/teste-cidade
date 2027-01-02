@@ -685,6 +685,7 @@ export class View {
       this.canvas.style.cursor = this.over ? "pointer" : "grab";
       return;
     }
+    this.gated = 0;
     const s = this.aim(p);
     this.canvas.style.cursor = s.kind === "free" && !this.from ? "grab" : "crosshair";
     this.over = s.kind === "free" ? "chao" : "ponto";
@@ -713,7 +714,16 @@ export class View {
     const draw = this.tool.kind === "via" ? this.tool.draw : "reta";
     const origin = draw === "arco" && this.bend ? this.bend : from?.p;
     const s = this.net.snap(p, from, this.aids.ligar);
-    if (s.kind === "node") return this.hold(s, "na ponta da via");
+    if (s.kind === "node") {
+      const cls = this.tool.kind === "via" ? this.tool.cls : null;
+      const gates = cls ? this.net.gates(s.id, cls, !this.from) : [];
+      if (!cls || !gates.length) return this.hold(s, "na ponta da via");
+      const on = this.shift ? s : this.net.sided(s, p, cls, !this.from);
+      const side = on.kind === "node" ? on.side : undefined;
+      this.gates(s.p, gates, side?.lane);
+      this.gated = s.id;
+      return this.hold(on, side ? (gates.length > 1 ? `na faixa ${side.lane ? "de fora" : "de dentro"} da ponta` : "nas faixas deste sentido") : "no centro da ponta");
+    }
     if (s.kind === "edge") {
       const cls = this.tool.kind === "via" ? this.tool.cls : null;
       if (cls && oneWay(cls) && !this.net.edges.get(s.id)!.ring) {
@@ -784,6 +794,23 @@ export class View {
       const d = on ? 1.9 : 1.1;
       m.poly([at(0, d, 0), at(0, 0, d), at(0, -d, 0), at(0, 0, -d)], 0.72, on ? "#1fa37a" : "#14201f");
       m.poly([at(0, d * 0.5, 0), at(0, 0, d * 0.5), at(0, -d * 0.5, 0), at(0, 0, -d * 0.5)], 0.74, "#ffffff");
+    }
+    this.rail.geometry.dispose();
+    this.rail.geometry = m.build();
+    this.rail.visible = true;
+  }
+
+  /** Ponta com os lugares à mostra: o anel dela some para não cobrir. */
+  private gated = 0;
+  /** O mesmo na ponta da via: um ponto por faixa e o losango no centro. */
+  private gates(c: V, list: { side: { k: number; lane: number }; p: V }[], on?: number) {
+    const m = new Mesher();
+    const round = (o: V, rad: number, y: number, color: string, n = 20) => m.poly(Array.from({ length: n }, (_, i) => ({ x: o.x + Math.cos((i / n) * Math.PI * 2) * rad, z: o.z + Math.sin((i / n) * Math.PI * 2) * rad })), y, color);
+    round(c, on === undefined ? 1.9 : 1.1, 0.66, on === undefined ? "#1fa37a" : "#14201f", 4);
+    for (const g of list) if (Math.hypot(g.p.x - c.x, g.p.z - c.z) > 0.5) {
+      const now = g.side.lane === on;
+      round(g.p, now ? 2 : 1.45, 0.66, now ? "#1fa37a" : "#14201f");
+      round(g.p, now ? 0.9 : 0.6, 0.7, "#ffffff");
     }
     this.rail.geometry.dispose();
     this.rail.geometry = m.build();
@@ -1055,7 +1082,7 @@ export class View {
     const building = g.phase === "obra";
     const pulse = 1 + Math.sin(now / 260) * 0.09;
     for (const h of this.handles) {
-      h.g.visible = building && this.tool.kind === "via";
+      h.g.visible = building && this.tool.kind === "via" && !(h.node === this.gated && this.rail.visible);
       h.g.scale.setScalar(this.from?.kind === "node" && this.from.id === h.node ? 1.25 : pulse);
     }
     this.showGrid();
