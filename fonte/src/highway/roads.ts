@@ -608,15 +608,18 @@ function portal(m: Mesher, path: Path, atA: boolean, half: number) {
     both(m, [-0.25, y0, z0], [-0.25, y1, z1], [-0.25, top, z1], [-0.25, top, z0], i % 2 ? face : "#b1aa9c");
     // Aduelas em volta do vão e o teto da entrada.
     both(m, [-0.4, y0, z0], [-0.4, y1, z1], [-0.4, y1 + 0.55, z1], [-0.4, y0 + 0.55, z0], i % 2 ? "#e4ddcd" : "#d2cabb");
-    both(m, [-0.4, y0, z0], [-0.4, y1, z1], [1, y1, z1], [1, y0, z0], "#57544d");
+    both(m, [-0.4, y0, z0], [-0.4, y1, z1], [1, y1, z1], [1, y0, z0], "#6a665d");
+    // Galeria por dentro: teto que escurece, piso de asfalto e o fundo preto.
+    both(m, [1, y0, z0], [1, y1, z1], [3.4, y1 - 0.2, z1], [3.4, y0 - 0.2, z0], "#2c2d2c");
+    both(m, [0.9, 0.21, z0], [0.9, 0.21, z1], [3.4, 0.21, z1], [3.4, 0.21, z0], "#26282a");
     // Fundo escuro, mais preto junto ao chão.
-    both(m, [1, 0.21, z0], [1, 0.21, z1], [1, y1 * 0.55, z1], [1, y0 * 0.55, z0], "#07090a");
-    both(m, [1, y0 * 0.55, z0], [1, y1 * 0.55, z1], [1, y1, z1], [1, y0, z0], "#1d2124");
+    both(m, [3.4, 0.21, z0], [3.4, 0.21, z1], [3.4, y1 - 0.2, z1], [3.4, y0 - 0.2, z0], "#050607");
   }
   for (const side of [-1, 1]) {
     m.box(0.3, 0, side * (span + 0.7), 1.3, top, 1.4, face, "#d6cfc0");
     // Lâmpadas logo na entrada.
-    m.box(0.6, 3.1, side * (span - 0.15), 0.5, 0.22, 0.16, "#ffd27a");
+    m.box(2, 0.2, side * (span - 0.05), 2.8, 3.3, 0.1, "#3d3f3d");
+    for (const x of [0.5, 1.9]) m.box(x, 3.1, side * (span - 0.15), 0.5, 0.22, 0.16, "#ffd27a");
     // Faixas de alerta ao lado do vão.
     for (let y = 0.3; y < 2.6; y += 0.5) m.box(-0.45, y, side * (span + 0.35), 0.1, 0.25, 0.6, "#f0b62e", "#1c1d1f");
     // Ala de contenção que desce acompanhando a chegada.
@@ -630,8 +633,8 @@ function portal(m: Mesher, path: Path, atA: boolean, half: number) {
   // Cornija e parapeito.
   m.box(0.25, top, 0, 1.5, 0.45, w * 2 + 0.5, "#d6cfc0", "#ebe5d8");
   m.box(0.35, top + 0.45, 0, 0.7, 0.55, w * 2, face, "#d6cfc0");
-  m.box(-0.52, 5.5, 0, 0.1, 0.55, 3.2, "#1d2a33");
-  m.box(-0.58, 5.68, 0, 0.04, 0.2, 2.4, "#f2eee2");
+  // Marco no alto do arco.
+  m.box(-0.5, 5.05, 0, 0.3, 0.95, 0.8, "#e4ddcd", "#ebe5d8");
 
   // Morro arredondado por cima da entrada, coberto de mato.
   const reach = w + 3;
