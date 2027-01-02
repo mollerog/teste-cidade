@@ -42,24 +42,24 @@ const serra: Level = {
     ],
     more: {
       medio: {
-        brief: "A serra separa o planalto do litoral. Na garganta só cabe uma via de 2 + 2; no resto, só túnel. Agora São Paulo também desce para a praia.",
+        brief: "A serra separa o planalto do litoral. Na garganta só cabe uma via de 2 + 2; no resto, só túnel. Agora a Imigrantes traz mais gente de fora para a praia.",
         budget: 16000,
-        places: [{ id: "saopaulo", name: "São Paulo", road: "Rod. dos Imigrantes", tint: "#1f7a4d", cls: "rodovia", line: [{ x: 86, z: -281 }, { x: 86, z: -137 }] }],
-        demand: [...both("saopaulo", "cubatao", 5), ...both("saopaulo", "bertioga", 6)],
+        places: [{ id: "imigrantes", name: "Imigrantes", road: "Rodovia", tint: "#7d3c4f", cls: "rodovia", gate: true, line: [{ x: 86, z: -281 }, { x: 86, z: -137 }] }],
+        demand: [...both("imigrantes", "cubatao", 5), ...both("imigrantes", "bertioga", 6)],
         blocks: [{ x: -110, z: 125, r: 20, look: "casas" }],
         streets: [],
       },
       dificil: {
-        brief: "A serra separa o planalto do litoral. Na garganta só cabe uma via de 2 + 2; no resto, só túnel. São seis cidades e mais a Ayrton Senna chegando de fora.",
-        budget: 32000,
+        brief: "A serra separa o planalto do litoral. Na garganta só cabe uma via de 2 + 2; no resto, só túnel. São cinco cidades, mais a Imigrantes e a Ayrton Senna chegando de fora.",
+        budget: 30000,
         places: [
-          { id: "saopaulo", name: "São Paulo", road: "Rod. dos Imigrantes", tint: "#1f7a4d", cls: "rodovia", line: [{ x: 120, z: -351 }, { x: 120, z: -207 }] },
-          { id: "santos", name: "Santos", road: "Av. Nossa Sra. de Fátima", tint: "#c77700", cls: "avenida", line: [{ x: -80, z: 351 }, { x: -80, z: 207 }] },
-          { id: "ayrton", name: "Ayrton Senna", road: "Rodovia", tint: "#39656b", cls: "rodovia", gate: true, line: [{ x: -140, z: -351 }, { x: -140, z: -207 }] },
+          { id: "imigrantes", name: "Imigrantes", road: "Rodovia", tint: "#7d3c4f", cls: "rodovia", gate: true, line: [{ x: 120, z: -351 }, { x: 120, z: -207 }] },
+          { id: "santos", name: "Santos", road: "Av. Nossa Sra. de Fátima", tint: "#c77700", cls: "avenida", line: [{ x: -120, z: 351 }, { x: -120, z: 207 }] },
+          { id: "ayrton", name: "Ayrton Senna", road: "Rodovia", tint: "#39656b", cls: "rodovia", gate: true, line: [{ x: -160, z: -351 }, { x: -160, z: -207 }] },
         ],
         demand: [
-          ...both("saopaulo", "cubatao", 4), ...both("saopaulo", "bertioga", 5), ...both("santos", "saopaulo", 6), ...both("santos", "saobernardo", 4),
-          ...both("ayrton", "mogi", 5), ...both("ayrton", "cubatao", 4),
+          ...both("imigrantes", "cubatao", 3), ...both("imigrantes", "bertioga", 4), ...both("santos", "imigrantes", 6), ...both("santos", "saobernardo", 3),
+          ...both("ayrton", "mogi", 5), ...both("ayrton", "cubatao", 2),
         ],
         blocks: [{ x: -230, z: -190, r: 20, look: "casas" }, { x: 130, z: 190, r: 20, look: "casas" }, { x: -200, z: 200, r: 21, look: "campo" }, { x: 230, z: -195, r: 20, look: "casas" }],
         streets: [],
@@ -91,9 +91,9 @@ const santista: Level = {
     },
     demand: [...both("saopaulo", "guaruja", 7), ...both("santos", "guaruja", 6), ...both("saopaulo", "santos", 8), ...both("santos", "bertioga", 4), ...both("bertioga", "guaruja", 6)],
     days: [
-      { id: "inverno", name: "Baixa temporada", load: 0.8, wait: 13 },
-      { id: "verao", name: "Fim de semana de verão", load: 1.3, wait: 18 },
-      { id: "reveillon", name: "Réveillon", load: 1.7, wait: 19 },
+      { id: "inverno", name: "Baixa temporada", load: 0.8, wait: 14 },
+      { id: "verao", name: "Fim de semana de verão", load: 1.3, wait: 19 },
+      { id: "reveillon", name: "Réveillon", load: 1.7, wait: 21 },
     ],
     blocks: [{ x: -40, z: 84, r: 19, look: "porto" }, { x: 62, z: -44, r: 20, look: "casas" }, { x: -128, z: -20, r: 18, look: "casas" }],
     streets: [
@@ -103,26 +103,26 @@ const santista: Level = {
     ],
     more: {
       medio: {
-        brief: "O canal do porto corta a Baixada no meio, e só uma travessia é permitida: ponte ou túnel. Praia Grande também entra na conta.",
+        brief: "O canal do porto corta a Baixada no meio, e só uma travessia é permitida: ponte ou túnel. Agora a Manoel da Nóbrega traz mais gente de fora.",
         budget: 10000,
-        places: [{ id: "praiagrande", name: "Praia Grande", road: "Rod. Pe. Manoel da Nóbrega", tint: "#8a4fa3", cls: "avenida", line: [{ x: -362, z: -66 }, { x: -206, z: -60 }] }],
-        demand: [...both("praiagrande", "guaruja", 3), ...both("praiagrande", "santos", 5)],
+        places: [{ id: "nobrega", name: "Manoel da Nóbrega", road: "Rodovia", tint: "#4b5d67", cls: "rodovia", gate: true, line: [{ x: -362, z: -66 }, { x: -206, z: -60 }] }],
+        demand: [...both("nobrega", "guaruja", 3), ...both("nobrega", "santos", 5)],
         blocks: [{ x: 176, z: 0, r: 20, look: "casas" }],
         streets: [],
       },
       dificil: {
-        brief: "O canal do porto corta a Baixada no meio, e só duas travessias são permitidas: pontes ou túneis. São seis cidades e mais a Imigrantes chegando de fora.",
-        budget: 22000,
+        brief: "O canal do porto corta a Baixada no meio, e só duas travessias são permitidas: pontes ou túneis. São cinco cidades, mais a Imigrantes e a Mogi-Bertioga chegando de fora.",
+        budget: 20000,
         places: [
-          { id: "praiagrande", name: "Praia Grande", road: "Rod. Pe. Manoel da Nóbrega", tint: "#8a4fa3", cls: "avenida", line: [{ x: -452, z: -66 }, { x: -296, z: -60 }] },
-          { id: "mogi", name: "Mogi das Cruzes", road: "Rod. Mogi-Bertioga", tint: "#1d5fa8", cls: "avenida", line: [{ x: 210, z: -351 }, { x: 210, z: -207 }] },
+          { id: "praiagrande", name: "Praia Grande", road: "Rod. Pe. Manoel da Nóbrega", tint: "#8a4fa3", cls: "avenida", line: [{ x: -452, z: -102 }, { x: -296, z: -96 }] },
+          { id: "mogi", name: "Mogi-Bertioga", road: "Rodovia", tint: "#39656b", cls: "rodovia", gate: true, line: [{ x: 210, z: -351 }, { x: 210, z: -207 }] },
           { id: "imigrantes", name: "Imigrantes", road: "Rodovia", tint: "#7d3c4f", cls: "rodovia", gate: true, line: [{ x: -60, z: -351 }, { x: -60, z: -207 }] },
         ],
         demand: [
           ...both("praiagrande", "guaruja", 3), ...both("praiagrande", "santos", 5), ...both("mogi", "guaruja", 5), ...both("mogi", "santos", 3),
           ...both("imigrantes", "santos", 5), ...both("imigrantes", "guaruja", 3),
         ],
-        blocks: [{ x: 250, z: 0, r: 20, look: "casas" }, { x: -60, z: -110, r: 20, look: "casas" }, { x: 130, z: 180, r: 21, look: "campo" }, { x: -210, z: 185, r: 20, look: "casas" }],
+        blocks: [{ x: 250, z: 0, r: 20, look: "casas" }, { x: 130, z: -130, r: 20, look: "casas" }, { x: 130, z: 180, r: 21, look: "campo" }, { x: -210, z: 185, r: 20, look: "casas" }],
         streets: [],
       },
     },
@@ -134,7 +134,11 @@ const santista: Level = {
   theme: "litoral",
 };
 
-/** As missões da campanha, na ordem do menu. */
+/**
+ * As missões da campanha, na ordem do menu. A dificuldade sobe em faixas de umas dez missões.
+ * Nesta primeira faixa: 3 ou 4 cidades no fácil, 4 e uma rodovia de fora no médio, 5 e duas no difícil.
+ * A faixa seguinte começa acima disso nos três tamanhos.
+ */
 export const MISSIONS: { id: string; level: Level }[] = [
   { id: "grande-sao-paulo", level: LEVELS[0] },
   { id: "serra-do-mar", level: serra },
