@@ -8,7 +8,7 @@ import { MapControls } from "three/examples/jsm/controls/MapControls.js";
 import { Path, rng, type V } from "./geo";
 import { BUILD, WORLD, type Cls, type Height, type Place } from "./levels";
 import { Mesher } from "./mesher";
-import { flips, gapOf, halfOf, laneKey, lanesIn, LANE, laneAt, Net, oneWay, SPEC, type Arm, type Node, type Plan, type Route, type Snap, type Turn } from "./net";
+import { cutOf, flips, gapOf, halfOf, laneKey, lanesIn, LANE, laneAt, Net, oneWay, SPEC, type Arm, type Node, type Plan, type Route, type Snap, type Turn } from "./net";
 import { movements, type Movement } from "./tools/links";
 import { routePath, shapeOf } from "./junction";
 import { finalGeometry, ghostGeometry, poleSpot, roadGeometry, routeGeometry, tripGeometry, Y } from "./roads";
@@ -550,7 +550,7 @@ export class View {
   /** Onde fica cada faixa do cruzamento aberto, na tela. */
   lanePoint(n: Node, arm: Arm, lane: number, out: boolean) {
     const stop = this.net.stopOf(n.id, arm);
-    const d = Math.min(arm.out.length, out ? arm.setback + 2 : arm.setback + gapOf(arm.edge) + stop.back + 3.2);
+    const d = Math.min(arm.out.length, out ? cutOf(arm, false) + 2 : cutOf(arm) + gapOf(arm) + stop.back + 3.2);
     const p = arm.out.at(d);
     const t = arm.out.dir(d);
     const spot = (l: number) => {
@@ -570,7 +570,7 @@ export class View {
 
   /** Um ponto à frente da faixa, para a linha até o mouse sair no sentido dela. */
   laneAhead(n: Node, arm: Arm, lane: number) {
-    const d = arm.setback + gapOf(arm.edge) + this.net.stopOf(n.id, arm).back;
+    const d = cutOf(arm) + gapOf(arm) + this.net.stopOf(n.id, arm).back;
     const p = arm.out.at(d);
     const t = arm.out.dir(d);
     const k = -laneAt(arm.edge.cls, lane);
@@ -586,7 +586,7 @@ export class View {
       const [c, u] = [arm.out.at(s), arm.out.dir(s)];
       return this.project(c.x - u.z * (arm.right + 5), 0.4, c.z + u.x * (arm.right + 5));
     }
-    const d = Math.min(arm.out.length, arm.setback + gapOf(arm.edge) + this.net.stopOf(n.id, arm).back + 7 + lanes * 3.4);
+    const d = Math.min(arm.out.length, cutOf(arm) + gapOf(arm) + this.net.stopOf(n.id, arm).back + 7 + lanes * 3.4);
     const p = arm.out.at(d);
     const t = arm.out.dir(d);
     const k = -laneAt(arm.edge.cls, (lanes - 1) / 2);
@@ -607,7 +607,7 @@ export class View {
     const c = arm.out.at(s);
     const t = arm.out.dir(s);
     const side = (p.x - c.x) * t.z - (p.z - c.z) * t.x;
-    this.net.moveStop(n, arm, s - arm.setback - gapOf(arm.edge), side < 0);
+    this.net.moveStop(n, arm, s - cutOf(arm) - gapOf(arm), side < 0);
     this.signal();
   }
 
@@ -656,7 +656,7 @@ export class View {
   private junctionAt(p: V) {
     for (const n of this.net.nodes.values()) {
       if (!this.net.isJunction(n) || n.id === this.selected) continue;
-      if (Math.hypot(n.x - p.x, n.z - p.z) < Math.max(...this.net.armsOf(n.id).map((a) => a.setback))) return n;
+      if (Math.hypot(n.x - p.x, n.z - p.z) < (this.net.spurAt(n) ? 4 : Math.max(...this.net.armsOf(n.id).map((a) => a.setback)))) return n;
     }
     return null;
   }
@@ -742,7 +742,11 @@ export class View {
     if (this.from && this.tool.kind === "via" && this.tool.draw === "rotatoria") return { kind: "free", p };
     const draw = this.tool.kind === "via" ? this.tool.draw : "reta";
     const origin = draw === "arco" && this.bend ? this.bend : from?.p;
-    const s = this.net.snap(p, from, this.aids.ligar);
+    let s = this.net.snap(p, from, this.aids.ligar);
+    if (s.kind === "node" && !this.shift && this.tool.kind === "via" && this.net.spurAt(this.net.nodes.get(s.id)!)) {
+      const on = this.net.sided(s, p, this.tool.cls, !this.from || flips(this.from));
+      if (on.kind === "edge") s = { kind: "edge", id: on.id, s: on.s, p: on.p };
+    }
     if (s.kind === "node") {
       const cls = this.tool.kind === "via" ? this.tool.cls : null;
       const gates = cls ? this.net.gates(s.id, cls, this.from ? flips(this.from) : undefined) : [];
@@ -759,7 +763,7 @@ export class View {
         const on = this.shift ? s : this.net.sided(s, p, cls, !this.from || flips(this.from));
         this.choices(on, cls);
         if (on.kind === "edge" && on.side) {
-          const n = SPEC[this.net.edges.get(s.id)!.cls].lanes[on.side.k > 0 ? 0 : 1];
+          const n = SPEC[this.net.edges.get(on.id)!.cls].lanes[on.side.k > 0 ? 0 : 1];
           const which = n < 2 ? "" : on.side.lane === n - 1 ? "na faixa de fora, " : on.side.lane ? "na faixa do meio, " : "na faixa de dentro, ";
           return this.hold(on, `${which}só deste sentido${matchMedia("(pointer: coarse)").matches ? "" : " (Shift: centro)"}`);
         }

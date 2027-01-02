@@ -946,7 +946,7 @@ function leftAction(): string {
   if (!view.from) return view.snapped ? `Começar ${view.snapped}` : "";
   if (tool.draw === "arco" && !view.bend) return "Marcar o canto";
   const p = view.planned;
-  return p ? (p.ok ? `${p.ring ? `Raio ${p.ring.r} m. ` : p.wider ? "A rotatória abre. " : ""}Construir ${p.ring ? "" : `${p.meters} m `}por ${money(p.cost)}${p.strips?.length ? " com a faixa nova" : ""}${view.snapped ? `, ${view.snapped}` : ""}` : p.why) : "";
+  return p ? (p.ok ? `${p.ring ? `Raio ${p.ring.r} m. ` : p.wider ? "A rotatória abre. " : ""}Construir ${p.ring ? "" : `${p.meters} m `}por ${money(p.cost)}${p.arc ? `, raio ${p.arc.r} m, curva ${p.arc.deg}°` : ""}${p.strips?.length ? " com a faixa nova" : ""}${view.snapped ? `, ${view.snapped}` : ""}` : p.why) : "";
 }
 
 function pointerAids() {

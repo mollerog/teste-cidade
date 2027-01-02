@@ -93,7 +93,8 @@ function join(net: Net, n: Node, side: Side, leaving: boolean, heading: V, strip
   const [come, go] = [lanesIn(before), lanesOut(after)];
   // À direita da primeira faixa da saída, todos saem: quem seguisse reto dali cruzaria a saída.
   const pass = leaving ? first + 1 : come;
-  for (let l = 0; l < pass; l++) for (let m = l; m < (l === pass - 1 && leaving ? Math.max(go, l + 1) : l + 1); m++) link(before, l, after, Math.min(m, go - 1));
+  // Faixa que acaba aqui vira a saída; não volta para a via.
+  for (let l = 0; l < pass; l++) if (!(leaving && l >= go && l >= first)) for (let m = l; m < (l === pass - 1 && leaving ? Math.max(go, l + 1) : l + 1); m++) link(before, l, after, Math.min(m, go - 1));
   if (leaving) for (let m = 0; m < need; m++) link(before, Math.min(first + m, come - 1), own, m);
   else for (let m = 0; m < need; m++) link(own, m, after, Math.min(first + m, go - 1));
   // Quem vem no outro sentido só segue em frente.

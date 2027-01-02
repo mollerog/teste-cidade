@@ -85,7 +85,9 @@ const TIGHT = "Curva fechada demais.";
 const WATER_TIMES = 2.4;
 export const STOP_GAP = 4.6;
 /** Da boca do cruzamento até a linha de parada; dentro da rotatória não há faixa de pedestre, então a linha fica mais perto. */
-export const gapOf = (e: Edge) => (e.ring ? 1 : STOP_GAP);
+export const gapOf = (a: Arm) => a.gap;
+/** Onde os carros de um sentido entram no cruzamento, ou saem dele. */
+export const cutOf = (a: Arm, arriving = true) => (arriving ? a.clear?.in : a.clear?.out) ?? a.setback;
 /** Trecho plano na ponta do elevado, para o cruzamento caber; já conta dentro da rampa. */
 export const LEAD = 16;
 /** Metros que cada nível sobe ou desce. */
@@ -138,7 +140,9 @@ export type Node = {
 };
 export type Edge = { id: number; a: number; b: number; pts: V[]; cls: Cls; level: Height; fixed?: boolean; deco?: boolean; cost: number; /** Trechos da mesma rotatória têm o mesmo número. */ ring?: number };
 export type State = { nodes: Node[]; edges: Edge[]; next: number };
-export type Arm = { edge: Edge; atA: boolean; out: Path; dir: V; half: number; /** Do eixo às bordas, à esquerda e à direita de quem sai. */ left: number; right: number; setback: number; angle: number };
+export type Arm = { edge: Edge; atA: boolean; out: Path; dir: V; half: number; /** Do eixo às bordas, à esquerda e à direita de quem sai. */ left: number; right: number; setback: number; /** Numa saída lateral só um dos sentidos recua mais do que o asfalto. */ clear?: { in?: number; out?: number }; /** Da linha de parada até o cruzamento. */ gap: number; angle: number; /** Saída ou entrada lateral: de onde a calçada de cada lado existe, e se ela chega a se separar da via. */ spur?: { outer: number; inner: number; apart: boolean } };
+/** Saída ou entrada lateral: quem chega, quem segue ao lado dela e a própria via nova; `f` é o rumo dos carros. */
+export type Spur = { kid: Arm; along: Arm; other: Arm; f: V; leaving: boolean };
 export type Turn = "reto" | "direita" | "esquerda";
 type Move = { from: Arm; to: Arm; turn: Turn; lane: number; outLanes: number[] };
 /** Uma faixa de chegada ligada a uma faixa de saída. */
@@ -158,7 +162,7 @@ export type Snap =
 /** Começou numa faixa em que os carros vêm da via nova: ela é construída ao contrário do desenho. */
 export const tipOf = (s: Snap): V => (s.kind === "edge" && s.side?.at) || s.p;
 export const flips = (s: Snap | null) => s?.kind === "node" && s.side?.k === -1;
-export type Plan = { pts: V[]; ok: boolean; why: string; cost: number; meters: number; from: Snap; to: Snap; cls: Cls; level: Height; ring?: { c: V; r: number }; /** Rotatória que precisa abrir para esta via caber. */ wider?: Wider; /** Onde está o problema, em metros desde o começo. */ snag?: number; /** Faixas que a via de onde ela sai, ou onde entra, ganha junto. */ strips?: Strip[] };
+export type Plan = { pts: V[]; ok: boolean; why: string; cost: number; meters: number; from: Snap; to: Snap; cls: Cls; level: Height; ring?: { c: V; r: number }; /** Rotatória que precisa abrir para esta via caber. */ wider?: Wider; /** Raio e graus de um arco. */ arc?: { r: number; deg: number }; /** Onde está o problema, em metros desde o começo. */ snag?: number; /** Faixas que a via de onde ela sai, ou onde entra, ganha junto. */ strips?: Strip[] };
 export type Wider = { ring: number; r: number; rim: V[]; cls: Cls; /** Ela tinha ajustes de cruzamento, que se perdem. */ tuned: boolean };
 
 const smooth = (t: number) => {
@@ -173,7 +177,7 @@ export function turnOf(from: Arm, to: Arm, arms: number): Turn {
   const a = Math.atan2(cross(head, to.dir), dot(head, to.dir));
   // Quem nasce ao lado do eixo é saída ou entrada, mesmo quase paralela.
   const aside = dist(from.out.at(0), to.out.at(0)) > 0.5;
-  return Math.abs(a) < (aside ? 0.15 : 0.62) || arms === 2 ? "reto" : a > 0 ? "direita" : "esquerda";
+  return Math.abs(a) < (aside ? 0.03 : 0.62) || arms === 2 ? "reto" : a > 0 ? "direita" : "esquerda";
 }
 
 export type Block = { x: number; z: number; r: number };
@@ -372,7 +376,7 @@ export class Net {
         const out = atA ? p : new Path([...e.pts].reverse());
         const dir = unit(out.at(0), out.at(Math.min(7, out.length)));
         const [l, r] = sidesOf(e.cls);
-        this.arms.get(atA ? e.a : e.b)!.push({ edge: e, atA, out, dir, half: halfOf(e.cls), left: atA ? l : r, right: atA ? r : l, setback: 0, angle: Math.atan2(dir.z, dir.x) });
+        this.arms.get(atA ? e.a : e.b)!.push({ edge: e, atA, out, dir, half: halfOf(e.cls), left: atA ? l : r, right: atA ? r : l, setback: 0, gap: e.ring ? 1 : STOP_GAP, angle: Math.atan2(dir.z, dir.x) });
       }
     }
     for (const [id, arms] of this.arms) {
@@ -398,6 +402,11 @@ export class Net {
         for (const a of arms) a.setback = 9;
         continue;
       }
+      const spur = this.spurAt(n);
+      if (spur) {
+        this.settleSpur(n, spur);
+        continue;
+      }
       arms.forEach((a, i) => {
         const b = arms[(i + 1) % arms.length];
         const phi = (b.angle - a.angle + Math.PI * 2) % (Math.PI * 2);
@@ -413,6 +422,82 @@ export class Net {
         b.setback = Math.max(b.setback, reach(eb, ea));
       });
     }
+    // Saída e entrada vizinhas: o espaço que passa do outro nó continua na via depois dele.
+    for (const e of this.edges.values()) {
+      const ends = [true, false].map((atA) => this.armsOf(atA ? e.a : e.b).find((x) => x.edge === e && x.atA === atA)!);
+      if (!ends.every((x) => x?.clear)) continue;
+      const long = this.path(e).length;
+      for (const [x, y] of [ends, [...ends].reverse()]) for (const way of ["in", "out"] as const) {
+        const need = x.clear![way];
+        const its = cutOf(y, way === "out");
+        if (!need || need + its < long - 1.1) continue;
+        // Do mesmo lado, as duas repartem o que há.
+        if (its > 6.1) {
+          const cut = Math.max(0.6, (long - 1.2) / (need + its));
+          x.clear![way] = need * cut;
+          y.clear![way === "in" ? "out" : "in"] = its * cut;
+          continue;
+        }
+        x.clear![way] = Math.max(2.1, long - 1.1 - its);
+        const spur = this.spurAt(this.nodes.get(y.atA ? e.a : e.b)!);
+        const next = spur && (spur.along === y ? spur.other : spur.along);
+        if (next && need > long) next.clear = { ...next.clear, [way]: Math.max(next.clear?.[way] ?? 2.1, need - long) };
+      }
+    }
+  }
+
+  /** Saída ou entrada por um lado só: a via principal passa direto e a nova encosta numa faixa. */
+  spurAt(n: Node): Spur | null {
+    const arms = this.armsOf(n.id);
+    if (arms.length !== 3 || n.deco || arms.some((a) => a.edge.ring) || this.forkAt(n)) return null;
+    for (const kid of arms) {
+      const [a, b] = arms.filter((x) => x !== kid);
+      if (!oneWay(kid.edge.cls) || dot(a.dir, b.dir) > -0.9) continue;
+      const q = kid.out.at(0);
+      const off = { x: q.x - n.x, z: q.z - n.z };
+      const own = Math.hypot(off.x, off.z) > 0.5;
+      if (own && [a, b].some((x) => dist(x.out.at(0), n) > 0.5)) continue;
+      const f = dot(right(a.dir), own ? off : kid.dir) > 0 ? a.dir : b.dir;
+      const [next, back] = f === a.dir ? [a, b] : [b, a];
+      const leaving = lanesOut(kid) > 0;
+      if (!lanesIn(back) || !lanesOut(next)) continue;
+      if (!own) {
+        // Obras de antes nascem no eixo: só vale se ninguém do outro sentido usa a via nova.
+        const all = Object.entries(n.custom?.routes ?? {});
+        const mine = armKey(kid);
+        const uses = all.flatMap(([k, list]) => list.map((o) => [k.slice(0, -1), o.slice(0, -1)])).filter((x) => x.includes(mine));
+        const want = leaving ? [armKey(back), mine] : [mine, armKey(next)];
+        if (!uses.length || uses.some((x) => x.join() !== want.join()) || this.lanesIn(n).some((l) => !n.custom!.routes[l.key])) continue;
+      }
+      return { kid, along: leaving ? next : back, other: leaving ? back : next, f, leaving };
+    }
+    return null;
+  }
+
+  /** Recuos da saída lateral: só até os carros de cada via não se tocarem. */
+  private settleSpur(n: Node, { kid, along, other, f, leaving }: Spur) {
+    const r = right(f);
+    const lat = (s: number, side = 0) => { const p = kid.out.at(s); const d = right(kid.out.dir(s)); return (p.x + d.x * side - n.x) * r.x + (p.z + d.z * side - n.z) * r.z; };
+    const edge = (a: Arm) => (dot(a.dir, f) > 0 ? a.right : a.left);
+    const own = dist(kid.out.at(0), n) > 0.5;
+    const lane = own ? lat(0) : edge(along) - kid.half;
+    const end = Math.min(32, kid.out.length);
+    const first = (ok: (s: number) => boolean) => { let s = 0; while (s < end && !ok(s)) s += 0.25; return s; };
+    const away = first((s) => lat(s) >= lane + 2.7);
+    // No desenho de quem sai do nó, o lado de fora é o direito na saída e o esquerdo na entrada.
+    const k = leaving ? 1 : -1;
+    kid.spur = {
+      apart: away < end - 0.5,
+      outer: first((s) => lat(s, k * (k > 0 ? kid.right : kid.left)) >= edge(other)),
+      inner: first((s) => lat(s, -k * (k > 0 ? kid.left : kid.right)) >= edge(along) + 2),
+    };
+    const q = kid.out.at(away);
+    kid.setback = Math.max(2.5, away);
+    along.setback = other.setback = 2.1;
+    along.clear = { [leaving ? "out" : "in"]: Math.max(2.1, dot(along.dir, { x: q.x - n.x, z: q.z - n.z }) + 1) };
+    other.clear = { [leaving ? "in" : "out"]: 2.1 + (own ? 3.5 * Math.abs(cross(f, kid.dir)) : 0) };
+    along.gap = other.gap = 0;
+    kid.gap = 0.5;
   }
 
   /** Ponta de via repartida por faixa: a via que chega e as de mão única que seguem dela, lado a lado. */
@@ -567,7 +652,7 @@ export class Net {
   /** De quão longe um nó puxa a ponta da via; na rotatória pequena, menos, para a entrada do lado continuar livre. */
   private pull(id: number, usual: number) {
     const ring = this.armsOf(id).find((a) => a.edge.ring)?.edge.ring;
-    if (!ring) return usual;
+    if (!ring) return this.spurAt(this.nodes.get(id)!) ? 5.5 : usual;
     return this.passes(id) ? 2 : Math.min(usual, dist(this.ringCentre(ring), this.nodes.get(id)!) * 0.55);
   }
 
@@ -648,14 +733,12 @@ export class Net {
   }
 
   leave(s: Snap, toward: V, ramp?: "sai" | "entra"): V | null {
-    const aim = unit(tipOf(s), toward);
     if (s.kind === "free") return null;
+    const aim = unit(tipOf(s), toward);
     if (s.kind === "edge" && s.side?.flow && ramp) {
-      // A saída nasce rente à faixa e abre conforme o lado para onde o mouse vai.
+      // A saída nasce no rumo da faixa; quem abre é a curva.
       const go = ramp === "sai" ? s.side.flow : neg(s.side.flow);
-      const open = Math.max(0.28, Math.min(1.25, Math.acos(Math.max(-1, Math.min(1, dot(go, aim)))) * 0.55));
-      const out = right(s.side.flow);
-      return { x: go.x * Math.cos(open) + out.x * Math.sin(open), z: go.z * Math.cos(open) + out.z * Math.sin(open) };
+      return go;
     }
     const through = s.kind === "node" && ramp ? this.armsOf(s.id).filter((a) => isHighway(a.edge.cls)) : [];
     if (s.kind === "edge" || through.length === 2) {
@@ -700,10 +783,26 @@ export class Net {
     const u = unit(a, b);
     const turn = even && da && !db ? 2 * dot(u, da) : 0;
     const round = turn > 0.2 && da ? { x: da.x - turn * u.x, z: da.z - turn * u.z } : null;
-    const k = d * (round ? 0.36 : 0.42);
+    const k = Math.min(d * (round ? 0.36 : 0.42), aside(from) || aside(to) ? 26 : 1e9);
     let pts: V[];
+    let arcInfo: Plan["arc"];
     if (bend) pts = bezier(a, lerp(a, bend, 2 / 3), lerp(b, bend, 2 / 3), b, Math.max(24, Math.round(d / 2.5)));
-    else if (!da && !db) pts = bezier(a, add(a, unit(a, b), d / 3), add(b, unit(b, a), d / 3), b, 24);
+    else if ((aside(from) || aside(to) || (from.kind === "node" && from.side) || (to.kind === "node" && to.side)) && !da !== !db) {
+      // Com uma ponta livre, um arco só, tangente à faixa.
+      const [p, t, q] = da ? [a, da, b] : [b, db!, a];
+      const way = unit(p, q);
+      const half = Math.atan2(cross(t, way), dot(t, way));
+      const r = d / (2 * Math.sin(Math.abs(half)) || 1e-9);
+      if (Math.abs(half) < 0.01) pts = [0, 0.5, 1].map((u) => lerp(a, b, u));
+      else {
+        arcInfo = { r: Math.round(r), deg: Math.round((Math.abs(half) * 360) / Math.PI) };
+        const n = Math.max(12, Math.round((r * 2 * Math.abs(half)) / 2));
+        const c = add(p, right(t), Math.sign(half) * r);
+        const from = { x: p.x - c.x, z: p.z - c.z };
+        pts = Array.from({ length: n + 1 }, (_, i) => { const w = (2 * half * i) / n; return { x: c.x + from.x * Math.cos(w) - from.z * Math.sin(w), z: c.z + from.x * Math.sin(w) + from.z * Math.cos(w) }; });
+        if (!da) pts.reverse();
+      }
+    } else if (!da && !db) pts = bezier(a, add(a, unit(a, b), d / 3), add(b, unit(b, a), d / 3), b, 24);
     else {
       const c1 = da ? add(a, da, k) : null;
       const c2 = db ?? round ? add(b, (db ?? round)!, k) : null;
@@ -727,7 +826,7 @@ export class Net {
         if (bend < worst) [worst, this.snag] = [bend, s];
       }
     }
-    const plan: Plan = { ...(why && this.snag >= 0 ? { snag: this.snag } : {}), pts, ok: !why, why, cost: Math.round(this.price(path, cls, level) + extra.cost), meters: Math.round(path.length), from, to, cls, level, strips: extra.strips };
+    const plan: Plan = { arc: arcInfo, ...(why && this.snag >= 0 ? { snag: this.snag } : {}), pts, ok: !why, why, cost: Math.round(this.price(path, cls, level) + extra.cost), meters: Math.round(path.length), from, to, cls, level, strips: extra.strips };
     return why === NO_DOOR && !wide ? (this.planWider(plan, shape, even) ?? plan) : plan;
   }
 
@@ -739,6 +838,14 @@ export class Net {
 
   /** Escolhe o sentido e a faixa sob o mouse para uma via de mão única; perto do meio, a via inteira. */
   sided(s: Snap, p: V, cls: Cls, leaving = true, start = false): Snap {
+    const spur = s.kind === "node" && oneWay(cls) && this.spurAt(this.nodes.get(s.id)!);
+    if (spur) {
+      // Em cima de outra saída, a nova começa logo ao lado.
+      const [a] = [spur.along, spur.other].sort((x, y) => x.out.nearest(p).d - y.out.nearest(p).d || dot(y.dir, unit(s.p, p)) - dot(x.dir, unit(s.p, p)));
+      if (a.out.length < 14) return s;
+      const q = a.out.at(6);
+      return this.sided({ kind: "edge", id: a.edge.id, s: a.atA ? 6 : this.path(a.edge).length - 6, p: q }, p, cls, leaving, start);
+    }
     if (s.kind === "node") {
       const list = this.gates(s.id, cls, start ? undefined : leaving);
       const near = list.reduce((a, b) => (a && dist(a.p, p) <= dist(b.p, p) ? a : b), list[0]);
@@ -747,13 +854,23 @@ export class Net {
       return { ...s, side: near.side, p: near.p };
     }
     if (s.kind !== "edge" || !oneWay(cls) || this.edges.get(s.id)!.ring) return s;
-    const e = this.edges.get(s.id)!;
+    let e = this.edges.get(s.id)!;
     const lat = dot(right(this.path(e).dir(s.s)), { x: p.x - s.p.x, z: p.z - s.p.z });
     const one = oneWay(e.cls);
     if (!one && Math.abs(lat) < (halfOf(e.cls) > 5 ? 1.6 : 1.1)) return s;
-    const k = one || lat > 0 ? 1 : -1;
+    let k: 1 | -1 = one || lat > 0 ? 1 : -1;
+    // Na emenda, quem sai vem do trecho de antes e quem entra vai para o de depois; é ele que diz as faixas.
+    const end = s.s < 0.5 ? e.a : s.s > this.path(e).length - 0.5 ? e.b : 0;
+    const go = this.path(e).dir(s.s);
+    const arm = end && this.armsOf(end).find((a) => dot(a.dir, go) * k * (leaving ? 1 : -1) < 0);
+    if (arm && arm.edge !== e) {
+      const t = this.path(arm.edge).dir(arm.atA ? 0 : this.path(arm.edge).length);
+      k = (dot(t, go) > 0 ? k : -k) as 1 | -1;
+      e = arm.edge;
+      s = { ...s, id: e.id, s: arm.atA ? 0 : this.path(e).length };
+    }
     const lanes = SPEC[e.cls].lanes[k > 0 ? 0 : 1];
-    const over = one ? lat + sidesOf(e.cls)[0] : Math.abs(lat) - SPEC[e.cls].median;
+    const over = oneWay(e.cls) ? lat + sidesOf(e.cls)[0] : Math.abs(lat) - SPEC[e.cls].median;
     // Uma via estreita sai sempre da faixa de fora.
     const lane = Math.max(0, lanes - (leaving ? SPEC[cls].lanes[0] : 1), Math.min(lanes - 1, Math.floor(over / LANE)));
     const t = this.path(e).dir(s.s);
@@ -844,7 +961,7 @@ export class Net {
     if (from.kind === "edge" && to.kind === "edge" && from.id === to.id) return "Ligue a outra via, não à mesma.";
     // Entre duas pontas soltas, um remendo curto religa a via.
     const loose = (s: Snap) => s.kind === "node" && this.degree(s.id) === 1;
-    if (l < (loose(from) && loose(to) ? 9 : 12)) return SHORT;
+    if (l < (loose(from) && loose(to) ? 9 : [from, to].some((s) => s.kind !== "free" && s.side) ? 7 : 12)) return SHORT;
     if (minRadius(path.pts) < SPEC[cls].tight) return TIGHT;
     if (level && l < spanOf(level)) return `${level > 0 ? "Elevado" : "Túnel"} curto: duas rampas de ${rampOf(level)} m pedem ${spanOf(level)} m de via.`;
     for (const p of path.pts) if (Math.abs(p.x) > BUILD.x - 4 || Math.abs(p.z) > BUILD.z - 4) return "Fora da área de obra.";
@@ -860,6 +977,8 @@ export class Net {
         const own = this.edges.get(s.id)!;
         const end = s.s < 0.5 ? own.a : s.s > this.path(own).length - 0.5 ? own.b : 0;
         for (const a of this.armsOf(end)) shared.add(a.edge.id);
+        // Logo depois de outra saída, a via continua sendo a mesma.
+        if (s.side) for (const [id, d] of [[own.a, s.s], [own.b, this.path(own).length - s.s]]) if (d < 45 && this.spurAt(this.nodes.get(id)!)) for (const a of this.armsOf(id)) shared.add(a.edge.id);
         const { ring } = this.edges.get(s.id)!;
         if (ring) for (const e of this.edges.values()) if (e.ring === ring) shared.add(e.id);
       }
@@ -909,7 +1028,7 @@ export class Net {
         if (hit.d > half + halfOf(e.cls) + (kin.has(e.id) ? -0.4 : 1.5) || this.buried(other, e.level, hit.s)) continue;
         if (Math.abs(h - this.heightAt(other, e.level, hit.s)) > 4) continue;
         const known = shared.has(e.id) || knots.length > 0;
-        if (known && fromKnot < 24) continue;
+        if (known && fromKnot < ([from, to].some((s) => s.kind === "edge" && s.side) ? 40 : 24)) continue;
         if (h > 0.25 || this.heightAt(other, e.level, hit.s) > 0.25) {
           if (crossings(path, other).length) continue;
         }
@@ -949,6 +1068,11 @@ export class Net {
         if (spans.some((x, i) => i && x[0] < spans[i - 1][1] - 0.6)) why ||= "Já tem uma via nesta faixa. Escolha outra, ou demola a que está no meio.";
         continue;
       }
+      const spur = this.spurAt(n);
+      if (spur) {
+        if (!spur.kid.spur!.apart) why ||= "Fica rente demais à via. Abra mais o ângulo ou estique.";
+        continue;
+      }
       arms.forEach((a, i) => {
         const gap = (arms[(i + 1) % arms.length].angle - a.angle + Math.PI * 2) % (Math.PI * 2);
         const own = [a, arms[(i + 1) % arms.length]].some((x) => dist(x.out.at(0), n) > 0.5);
@@ -957,7 +1081,11 @@ export class Net {
     }
     for (const e of this.edges.values()) {
       if (e.deco || why) continue;
-      if (this.path(e).length - this.trim(e, true) - this.trim(e, false) < (e.ring ? RING_STRETCH : this.degree(e.a) === 1 || this.degree(e.b) === 1 ? 2 : 7)) why = e.ring ? RING_TIGHT : "Pouco espaço entre os cruzamentos.";
+      const beside = [e.a, e.b].some((id) => this.spurAt(this.nodes.get(id)!));
+      // Ao lado de uma saída, cada sentido tem o próprio espaço.
+      const ways = oneWay(e.cls) ? [[false, true]] : [[false, true], [true, false]];
+      const used = beside ? Math.max(...ways.map(([x, y]) => this.trim(e, true, x) + this.trim(e, false, y))) : this.trim(e, true) + this.trim(e, false);
+      if (this.path(e).length - used < (e.ring ? RING_STRETCH : this.degree(e.a) === 1 || this.degree(e.b) === 1 ? 1 : beside ? 0.9 : 7)) why = e.ring ? RING_TIGHT : "Pouco espaço entre os cruzamentos.";
     }
     return why;
   }
@@ -1057,10 +1185,15 @@ export class Net {
   }
 
   /** Quanto a pista recua antes do cruzamento; quem chega para mais atrás, na linha. */
+  /** Até onde vai o asfalto do cruzamento. */
+  edgeOf(e: Edge, atA: boolean) {
+    return this.armsOf(atA ? e.a : e.b).find((x) => x.edge === e && x.atA === atA)!.setback;
+  }
+
   trim(e: Edge, atA: boolean, arriving = true) {
     const id = atA ? e.a : e.b;
     const arm = this.armsOf(id).find((a) => a.edge === e && a.atA === atA)!;
-    return arm.setback + (arriving && this.isJunction(this.nodes.get(id)!) ? gapOf(e) + this.stopOf(id, arm).back : 0);
+    return cutOf(arm, arriving) + (arriving && this.isJunction(this.nodes.get(id)!) ? gapOf(arm) + this.stopOf(id, arm).back : 0);
   }
 
   insert(pts: V[], from: Snap, to: Snap, cls: Cls, level: Height) {
@@ -1415,7 +1548,7 @@ export class Net {
   /** Muda o poste de lugar; a linha de parada vai junto, até onde a via permite. */
   moveStop(n: Node, arm: Arm, back: number, left: boolean) {
     const key = armKey(arm);
-    const base = arm.setback + gapOf(arm.edge);
+    const base = cutOf(arm) + gapOf(arm);
     const free = arm.out.length - base - this.trim(arm.edge, !arm.atA) - 10;
     const ramp = arm.edge.level < 0 ? PORTAL - 3 - base : arm.edge.level > 0 ? LEAD + 4 - base : 99;
     const limit = Math.max(0, Math.min(30, free, ramp));
