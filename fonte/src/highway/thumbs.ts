@@ -7,7 +7,7 @@ import { rng, type V } from "./geo";
 import type { Cls, Height } from "./levels";
 import { textured } from "./look";
 import { Mesher, type P3 } from "./mesher";
-import { isFast, SPEC } from "./net";
+import { isFast, rampOf, RISE, SPEC } from "./net";
 import { treeGeometry, vehicleGeometry } from "./town";
 import type { Brush } from "./sandbox";
 
@@ -68,14 +68,15 @@ function strip(m: Mesher, cls: Cls, half: number, y = 0, zc = 0) {
   return { lanes, width: w };
 }
 
-function roadModel(cls: Cls): Model {
+function roadModel(cls: Cls, half = 9): Model {
   const m = new Mesher();
   const { lanes: [go, back], median } = SPEC[cls];
-  const half = 9;
   ground(m, half, Math.max(8, ((go + back) * 2.7 + (median ? 1.6 : 0)) / 2 + 1.7), 1.4);
   const { lanes } = strip(m, cls, half);
   const pick = [lanes[0], lanes[lanes.length - 1]];
-  return { mesh: m, extra: [car(3.5, pick[1].z, pick[1].dir > 0 ? 0 : Math.PI), ...(lanes.length > 1 ? [car(-4, pick[0].z, pick[0].dir > 0 ? 0 : Math.PI, "hatch")] : [])] };
+  const extra = [car(3.5, pick[1].z, pick[1].dir > 0 ? 0 : Math.PI), ...(lanes.length > 1 ? [car(-4, pick[0].z, pick[0].dir > 0 ? 0 : Math.PI, "hatch")] : [])];
+  if (half > 9) extra.push(car(half - 5, pick[0].z, pick[0].dir > 0 ? 0 : Math.PI, "picape"), car(5 - half, pick[1].z, pick[1].dir > 0 ? 0 : Math.PI));
+  return { mesh: m, extra };
 }
 
 /** Corte do terreno: ponte sobre pilares, via no chão ou túnel dentro do bloco. */
@@ -114,6 +115,126 @@ function heightModel(h: Height): Model {
   for (let k = 0.8; k < z; k += 1.8) m.box(0, floor + 0.21, k, 0.18, 0.03, 0.9, YELLOW);
   m.box(0, floor, 0.1, 6.8, 4, 0.1, "#0c0e10");
   return { mesh: m, extra: [car(1.6, z - 1.4, -Math.PI / 2, "hatch", floor + 0.2), tree(-3.5, 1, 0.5)] };
+}
+
+// ---- Perfil do pop-up: a rampa inteira, em corte ----
+const LIFT = 2.8, DECK_HALF = 2.7, BLOCK = 22, FLAT = 5;
+const rampLength = (h: number) => 7 + 3 * Math.abs(h);
+const ease = (t: number) => t * t * (3 - 2 * t);
+
+/** Altura da pista no perfil: chão nas pontas, rampa, e o nível no meio. */
+const profileY = (h: Height, x: number) => h * LIFT * ease(Math.max(0, Math.min(1, (FLAT + rampLength(h) - Math.abs(x)) / rampLength(h))));
+
+function profileModel(h: Height): Model {
+  const m = new Mesher();
+  const extra: Part[] = [];
+  const step = 0.5;
+  const xs = Array.from({ length: (BLOCK * 2) / step + 1 }, (_, i) => -BLOCK + i * step);
+  const y = (x: number) => profileY(h, x);
+  type Edge = number | ((x: number) => number);
+  const at = (e: Edge, x: number) => (typeof e === "number" ? e : e(x));
+  /** Faixa deitada sobre a pista, acompanhando a rampa. */
+  const flat = (z0: number, z1: number, up: number, color: string, from = -BLOCK, to = BLOCK) => {
+    for (const x of xs) if (x >= from && x < to) m.quad([x, y(x) + up, z1], [x + step, y(x + step) + up, z1], [x + step, y(x + step) + up, z0], [x, y(x) + up, z0], color);
+  };
+  /** Parede em pé, virada para a frente, entre duas alturas. */
+  const wall = (z: number, low: Edge, high: Edge, color: string) => {
+    for (const x of xs.slice(0, -1)) {
+      const a = at(low, x), b = at(low, x + step), c = Math.max(b, at(high, x + step)), d = Math.max(a, at(high, x));
+      if (c - b > 0.001 || d - a > 0.001) m.quad([x, a, z], [x + step, b, z], [x + step, c, z], [x, d, z], color);
+    }
+  };
+  /** Pista que cruza a outra, no chão. */
+  const cross = (x: number, z0: number, z1: number) => {
+    m.box(x, -0.1, (z0 + z1) / 2, 4.6, 0.16, z1 - z0, WALK);
+    m.box(x, -0.05, (z0 + z1) / 2, 3.4, 0.17, z1 - z0, ASPHALT);
+    for (let z = z0 + 0.5; z < z1 - 1; z += 2.2) m.box(x, 0.12, z + 0.6, 0.16, 0.03, 1.2, YELLOW);
+  };
+  const road = (up: number) => {
+    flat(-DECK_HALF - 0.8, DECK_HALF + 0.8, up, WALK);
+    flat(-DECK_HALF, DECK_HALF, up + 0.04, ASPHALT);
+    for (const z of [-DECK_HALF + 0.3, DECK_HALF - 0.3]) flat(z - 0.08, z + 0.08, up + 0.07, WHITE);
+    for (let x = -BLOCK + 0.5; x < BLOCK - 1; x += 3) flat(-0.11, 0.11, up + 0.08, YELLOW, x, x + 1.5);
+  };
+  const trees = (z: number, spots: number[]) => spots.forEach((x, i) => extra.push(tree(x, z, 0.5 + (i % 3) * 0.08, i % 3 === 1 ? "ipe" : "mata")));
+
+  if (h >= 0) {
+    ground(m, BLOCK, 6, 3.4);
+    road(0.08);
+    trees(-5, [-19, -15, 13, 18]);
+    if (!h) {
+      cross(-2, -6, 6);
+      // Faixa de pedestre nos quatro lados do cruzamento.
+      for (const s of [-1, 1]) for (let z = -2.2; z <= 2.2; z += 0.9) m.box(-2 + s * 3.4, 0.16, z, 1.2, 0.03, 0.45, WHITE);
+      extra.push(car(-12, 1.35), car(9, -1.35, Math.PI, "hatch"), car(-2.9, -4.6, -Math.PI / 2, "picape"));
+    } else {
+      cross(-2, -6, 6);
+      extra.push(car(-2.9, 4.6, -Math.PI / 2, "hatch"));
+      const under = (x: number) => Math.max(0, y(x) - 0.75);
+      // Aterro no começo da rampa; depois, laje solta sobre pilares.
+      const base = (x: number) => (y(x) < 1.5 ? 0 : under(x));
+      for (const s of [-1, 1]) wall(s * DECK_HALF, base, y, CONCRETE);
+      flat(-DECK_HALF, DECK_HALF, -0.75, "#a9a396");
+      for (const x of [-11, -6.5, 2.5, 7, 11.5]) {
+        const top = under(x);
+        if (top < 0.9) continue;
+        m.rod(x, 0, 0, 0.8, 0.65, top - 0.4, "#b9b2a4", 10);
+        m.box(x, top - 0.5, 0, 1.6, 0.5, DECK_HALF * 2 - 0.4, CONCRETE);
+      }
+      for (const s of [-1, 1]) for (const x of xs.slice(0, -1)) {
+        if (y(x) < 0.3) continue;
+        const z = s * (DECK_HALF + 0.05);
+        m.quad([x, y(x) + 0.55, z], [x + step, y(x + step) + 0.55, z], [x + step, y(x + step) + 0.8, z], [x, y(x) + 0.8, z], "#d5dadd");
+      }
+      extra.push(car(3, 1.35, 0, "sedan", h * LIFT + 0.15));
+    }
+    return { mesh: m, extra };
+  }
+
+  const deep = -h * LIFT;
+  const floor = -deep - 3.4;
+  const tall = Math.min(2.4, deep - 0.5);
+  /** Onde a terra volta a fechar por cima da pista. */
+  const mouth = xs.find((x) => x < 0 && -y(x) >= tall + 0.5)!;
+  const covered = (x: number) => x >= mouth && x < -mouth;
+  // Metade de trás, maciça, com a grama em cima.
+  m.box(0, floor, -4.75, BLOCK * 2, -0.5 - floor, 2.5, SOIL);
+  m.box(0, -0.5, -4.75, BLOCK * 2, 0.5, 2.5, SOIL, GRASS);
+  // Corte da frente: a terra debaixo da pista e, no trecho fechado, a de cima.
+  const front = 3.5;
+  wall(front, floor, floor + 1.1, DEEP);
+  wall(front, floor + 1.1, (x) => y(x) - 0.05, SOIL);
+  for (const s of [-1, 1]) {
+    m.quad([s * BLOCK, floor, s * front], [s * BLOCK, floor, -s * front], [s * BLOCK, y(BLOCK), -s * front], [s * BLOCK, y(BLOCK), s * front], SOIL);
+  }
+  road(0.05);
+  // Muro de arrimo na rampa aberta e o fundo escuro da galeria.
+  for (const x of xs.slice(0, -1)) {
+    const a = y(x) + 0.05, b = y(x + step) + 0.05, z = -front + 0.02;
+    if (covered(x)) m.quad([x, a, z], [x + step, b, z], [x + step, b + tall, z], [x, a + tall, z], "#20262a");
+    else m.quad([x, a, z], [x + step, b, z], [x + step, 0.25, z], [x, 0.25, z], "#b7b0a1");
+  }
+  for (let x = mouth; x < -mouth; x += step) {
+    const a = y(x) + tall, b = y(x + step) + tall;
+    // Teto de concreto, terra por cima e grama.
+    m.quad([x, a, front], [x + step, b, front], [x + step, b + 0.4, front], [x, a + 0.4, front], CONCRETE);
+    m.quad([x, a + 0.4, front], [x + step, b + 0.4, front], [x + step, -0.35, front], [x, -0.35, front], SOIL);
+    m.quad([x, -0.35, front], [x + step, -0.35, front], [x + step, 0, front], [x, 0, front], GRASS);
+    m.quad([x, a, -front], [x + step, b, -front], [x + step, b, front], [x, a, front], "#8d877b");
+    m.quad([x, 0, front], [x + step, 0, front], [x + step, 0, -front], [x, 0, -front], GRASS);
+  }
+  // Bocas do túnel e as luzes lá dentro.
+  for (const s of [-1, 1]) {
+    const x = s * -mouth;
+    const base = y(x);
+    m.box(x, base, -front + 0.25, 0.6, tall, 0.5, CONCRETE);
+    m.box(x, base + tall, 0, 0.6, -base - tall + 0.35, front * 2 + 0.1, CONCRETE, KERB);
+  }
+  for (let x = mouth + 2; x < -mouth - 1; x += 3) m.box(x, y(x) + tall - 0.4, -front + 0.15, 0.9, 0.22, 0.2, "#ffd98a");
+  cross(-3, -6, front);
+  extra.push(car(-2.9, -4.2, -Math.PI / 2, "picape", 0.25), car(4, 1.35, 0, "hatch", -deep + 0.15), car(-18, -1.35, Math.PI));
+  trees(-5, [-19, -13, 6, 12, 18]);
+  return { mesh: m, extra };
 }
 
 /** Pista que segue uma linha, para os botões de traçado. */
@@ -251,12 +372,41 @@ function brushModel(b: Brush): Model {
   return { mesh: m, extra };
 }
 
+const ART_W = 312, ART_H = 140;
+
+/** Cotas por cima do corte: quanto sobe ou desce, e o comprimento de uma rampa. */
+function measures(h: Height, on: (p: P3) => [number, number]) {
+  const ramp = rampLength(h);
+  const tag = (x: number, y: number, text: string) => {
+    const w = text.length * 6 + 12;
+    const cx = Math.max(w / 2 + 4, Math.min(ART_W - w / 2 - 4, x));
+    return `<rect x="${cx - w / 2}" y="${y - 8}" width="${w}" height="16" rx="8" fill="#fffbf3" stroke="#0003"/><text x="${cx}" y="${y + 3.8}" text-anchor="middle">${text}</text>`;
+  };
+  const line = (d: string) => `<path d="${d}" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#d24d10" stroke-width="1.8" stroke-linecap="round"/>`;
+  // A altura fica na frente da pista; o comprimento, na terra logo abaixo da rampa.
+  const front = h > 0 ? DECK_HALF : 3.5;
+  const [x, top] = on([8, Math.max(0, h * LIFT), front]);
+  const [, bottom] = on([8, Math.min(0, h * LIFT), front]);
+  const base = h > 0 ? -1.7 : h * LIFT - 1.5;
+  const face = h > 0 ? 6 : 3.5;
+  const [a, ay] = on([-FLAT - ramp, base, face]);
+  const [b, by] = on([-FLAT, base, face]);
+  return line(`M${x} ${top}V${bottom}M${x - 4} ${top}h8M${x - 4} ${bottom}h8`)
+    + line(`M${a} ${ay - 4}v8M${a} ${ay}L${b} ${by}M${b} ${by - 4}v8`)
+    + tag(x + 27, (top + bottom) / 2, `${Math.abs(h) * RISE} m`)
+    // Rampa curta não comporta o número em cima da cota: ele vai para o lado.
+    + tag(b - a < 90 ? b + 44 : (a + b) / 2, b - a < 90 ? by : (ay + by) / 2, `rampa ${rampOf(h)} m`);
+}
+
 export type Thumbs = {
   road(cls: Cls): string;
   height(h: Height): string;
   shape(s: Shape): string;
   action(a: Action): string;
   brush(b: Brush): string;
+  /** Ilustrações grandes dos pop-ups. */
+  profile(h: Height): string;
+  wide(cls: Cls): string;
 };
 
 /** Devolve quem tira as fotos, ou null se o navegador não der um segundo 3D; `done` solta a placa de vídeo. */
@@ -282,7 +432,8 @@ export function studio(): (Thumbs & { done(): void }) | null {
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 400);
   const paint = textured("obra", { vertexColors: true, roughness: 0.9, side: DoubleSide, shadowSide: DoubleSide });
 
-  const shoot = ({ mesh, extra = [], edge }: Model, w: number, h: number, dir: [number, number, number]) => {
+  /** `over` recebe onde um ponto do modelo caiu na foto, para desenhar as medidas por cima. */
+  const shoot = ({ mesh, extra = [], edge }: Model, w: number, h: number, dir: [number, number, number], over?: (on: (p: P3) => [number, number]) => string) => {
     const meshes = [{ geometry: mesh.build() } as Part, ...extra].map((p) => {
       const o = new Mesh(p.geometry, paint);
       if (p.at) o.position.set(...p.at);
@@ -314,12 +465,17 @@ export function studio(): (Thumbs & { done(): void }) | null {
     camera.updateProjectionMatrix();
     renderer.setSize(w * 3, h * 3, false);
     renderer.render(scene, camera);
+    const notes = over?.((p) => {
+      const v = new Vector3(...p).project(camera);
+      return [((v.x + 1) / 2) * w, ((1 - v.y) / 2) * h];
+    });
     const url = renderer.domElement.toDataURL();
     for (const o of meshes) {
       scene.remove(o);
       o.geometry.dispose();
     }
-    return `<img src="${url}" width="${w}" height="${h}" alt="">`;
+    const img = `<img src="${url}" width="${w}" height="${h}" alt="">`;
+    return notes ? `${img}<svg viewBox="0 0 ${w} ${h}" aria-hidden="true">${notes}</svg>` : img;
   };
 
   return {
@@ -328,6 +484,8 @@ export function studio(): (Thumbs & { done(): void }) | null {
     shape: (s) => shoot(shapeModel(s), 44, 30, [-0.25, 1.1, 0.8]),
     action: (a) => shoot(actionModel(a), 36, 28, [-0.6, 0.8, 1]),
     brush: (b) => shoot(brushModel(b), 40, 30, [-0.5, 0.9, 1]),
+    profile: (h) => shoot(profileModel(h), ART_W, ART_H, [-0.1, 0.36, 1], h ? (on) => measures(h, on) : undefined),
+    wide: (cls) => shoot(roadModel(cls, 17), ART_W, ART_H, [-0.35, 0.8, 1]),
     done() {
       paint.dispose();
       renderer.dispose();
