@@ -1,6 +1,6 @@
 /** Miniaturas dos botões: pedacinhos do mapa em 3D, fotografados uma vez quando o jogo abre. */
 import {
-  ACESFilmicToneMapping, Box3, DirectionalLight, DoubleSide, HemisphereLight, Mesh, OrthographicCamera, PCFShadowMap, Scene, Vector3,
+  ACESFilmicToneMapping, Box3, DirectionalLight, DoubleSide, HemisphereLight, Mesh, OrthographicCamera, PCFShadowMap, Plane, Scene, Vector3,
   WebGLRenderer, type BufferGeometry,
 } from "three";
 import { rng, type V } from "./geo";
@@ -15,7 +15,8 @@ const ASPHALT = "#474a50", FAST = "#3b3e43", WALK = "#b3ad9f", KERB = "#d6cfc0",
 const GRASS = "#6f8a45", SOIL = "#9a6c48", DEEP = "#765038", CONCRETE = "#cfc8ba", WATER = "#3f6f6a";
 
 type Part = { geometry: BufferGeometry; at?: [number, number, number]; turn?: number; scale?: number };
-type Model = { mesh: Mesher; extra?: Part[] };
+/** `edge`: meia largura do quadrado; o que passar dele é cortado. */
+type Model = { mesh: Mesher; extra?: Part[]; edge?: number };
 
 /** Bloco de terreno com a grama em cima e a terra cortada dos lados. */
 function ground(m: Mesher, x: number, z: number, depth = 1.2, top = GRASS) {
@@ -127,22 +128,26 @@ export type Shape = "reta" | "curva" | "arco" | "rotatoria";
 function shapeModel(shape: Shape): Model {
   const m = new Mesher();
   ground(m, 9, 9);
-  if (shape === "reta") path(m, curve((t) => ({ x: -9 + 18 * t, z: 6 - 12 * t })));
+  // Reta e arco passam do quadrado de propósito, para saírem cortados rente à borda.
+  if (shape === "reta") path(m, curve((t) => ({ x: -13 + 26 * t, z: 13 - 26 * t })));
   // Um S bem marcado, para não se confundir com a reta.
   if (shape === "curva") path(m, curve((t) => {
     const u = 1 - t;
     return { x: -9 * u * u * u + 9 * u * u * t - 9 * u * t * t + 9 * t * t * t, z: 5 * (u * u * (u + 3 * t) - t * t * (t + 3 * u)) };
   }));
-  if (shape === "arco") path(m, curve((t) => ({ x: -9 + 14 * Math.sin((t * Math.PI) / 2), z: -5 + 14 * Math.cos((t * Math.PI) / 2) })));
+  if (shape === "arco") path(m, curve((t) => {
+    const a = (t * 1.4 - 0.2) * (Math.PI / 2);
+    return { x: -9 + 12 * Math.sin(a), z: -9 + 12 * Math.cos(a) };
+  }));
   if (shape === "rotatoria") {
     for (const a of [0, 1, 2, 3]) {
       const [c, s] = [Math.cos((a * Math.PI) / 2), Math.sin((a * Math.PI) / 2)];
       path(m, curve((t) => ({ x: c * (5 + 4 * t), z: s * (5 + 4 * t) })));
     }
     path(m, curve((t) => ({ x: 5 * Math.cos(t * Math.PI * 2), z: 5 * Math.sin(t * Math.PI * 2) })));
-    return { mesh: m, extra: [tree(0, 0, 0.8, "ipe")] };
+    return { mesh: m, edge: 9 };
   }
-  return { mesh: m, extra: [tree(-5.5, -5.5, 0.7), tree(6, 5.5, 0.6)] };
+  return { mesh: m, extra: [tree(-5.5, -5.5, 0.7), tree(6, 5.5, 0.6)], edge: 9 };
 }
 
 export type Action = "via" | "trocar" | "faixa" | "copiar" | "demolir" | "cena";
@@ -277,7 +282,7 @@ export function studio(): (Thumbs & { done(): void }) | null {
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 400);
   const paint = textured("obra", { vertexColors: true, roughness: 0.9, side: DoubleSide, shadowSide: DoubleSide });
 
-  const shoot = ({ mesh, extra = [] }: Model, w: number, h: number, dir: [number, number, number]) => {
+  const shoot = ({ mesh, extra = [], edge }: Model, w: number, h: number, dir: [number, number, number]) => {
     const meshes = [{ geometry: mesh.build() } as Part, ...extra].map((p) => {
       const o = new Mesh(p.geometry, paint);
       if (p.at) o.position.set(...p.at);
@@ -291,6 +296,12 @@ export function studio(): (Thumbs & { done(): void }) | null {
     // Enquadra o modelo inteiro, com uma folga pequena.
     const box = new Box3();
     for (const o of meshes) box.expandByObject(o);
+    renderer.clippingPlanes = [];
+    if (edge) {
+      box.min.set(-edge, box.min.y, -edge);
+      box.max.set(edge, box.max.y, edge);
+      for (const [x, z] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) renderer.clippingPlanes.push(new Plane(new Vector3(x, 0, z), edge + 0.001));
+    }
     const mid = box.getCenter(new Vector3());
     camera.position.copy(mid).addScaledVector(new Vector3(...dir).normalize(), 100);
     camera.lookAt(mid);
