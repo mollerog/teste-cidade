@@ -2,7 +2,7 @@
 // Escolher um modo recarrega a página, então o jogo já nasce com elas.
 
 export type Settings = {
-  /** 0 a 100. O jogo ainda não tem som: os volumes ficam guardados para quando tiver. */
+  /** Volumes, de 0 a 100. */
   musica: number;
   efeitos: number;
   /** "leve" desliga as sombras e desenha com menos pontos, para computadores mais fracos. */
